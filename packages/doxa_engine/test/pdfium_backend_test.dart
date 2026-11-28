@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:doxa_core/doxa_core.dart';
@@ -90,6 +91,82 @@ void main() {
     }
   });
 
+  test('FR-INK-011 joined strokes leave no unreachable objects and draw', () {
+    final pdf = openPdfium();
+    final dir = Directory.systemTemp.createTempSync('doxa-ink-join-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    backend.open(1, MemorySource(buildMinimalPdf()), null);
+    InkStroke across(double y) => InkStroke(
+      [PdfPoint(20, y), PdfPoint(180, y)],
+      pressures: const [0.8, 0.9],
+    );
+    var ink = InkAnnotation(
+      id: DoxaMarker.newId(),
+      pageIndex: 0,
+      width: 4,
+      strokes: [across(40)],
+      byDoxa: true,
+    );
+    backend.edit(1, AddAnnotationsEdit([ink]));
+    // As the pen joins strokes drawn one after another (FR-INK-011).
+    for (final y in [80.0, 120.0, 160.0]) {
+      ink = ink.copyWith(strokes: [...ink.strokes, across(y)]);
+      backend.edit(1, UpdateAnnotationEdit(ink));
+    }
+    final path = '${dir.path}/joined.pdf';
+    expect(backend.save(1, path), isA<Saved>());
+
+    final bytes = File(path).readAsBytesSync();
+    expect(_unreachableObjects(bytes), isEmpty);
+    expect(backend.open(2, FileSource(path), null), isA<DocumentOpened>());
+    final saved = backend.annotations(2, 0).cast<InkAnnotation>().single;
+    expect(saved.strokes, hasLength(4));
+
+    // Rendered with its appearance, the last stroke shows where it was
+    // added, so the appearance grew with the annotation.
+    final doc = backend.editInstance(2);
+    final page = pdf.FPDF_LoadPage(doc, 0);
+    final bitmap = pdf.FPDFBitmap_Create(200, 200, 0);
+    try {
+      pdf.FPDFBitmap_FillRect(bitmap, 0, 0, 200, 200, 0xFFFFFFFF);
+      pdf.FPDF_RenderPageBitmap(bitmap, page, 0, 0, 200, 200, 0, FPDF_ANNOT);
+      final stride = pdf.FPDFBitmap_GetStride(bitmap);
+      final buffer = pdf.FPDFBitmap_GetBuffer(bitmap).cast<Uint8>();
+      int blue(double x, double y) =>
+          buffer[(200 - y).round() * stride + x.round() * 4];
+      // At x 170, clear of the page's own text.
+      expect(blue(170, 160), lessThan(100));
+      expect(blue(170, 140), greaterThan(200));
+    } finally {
+      pdf.FPDFBitmap_Destroy(bitmap);
+      pdf.FPDF_ClosePage(page);
+    }
+  });
+
+  test('a deleted annotation leaves no unreachable objects after a save', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-delete-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    backend.open(1, MemorySource(buildMinimalPdf()), null);
+    final ink = InkAnnotation(
+      id: DoxaMarker.newId(),
+      pageIndex: 0,
+      width: 4,
+      strokes: [
+        InkStroke(const [PdfPoint(20, 40), PdfPoint(180, 40)]),
+      ],
+      byDoxa: true,
+    );
+    backend
+      ..edit(1, AddAnnotationsEdit([ink]))
+      ..edit(1, DeleteAnnotationsEdit(0, [ink.id]));
+    final path = '${dir.path}/deleted.pdf';
+    expect(backend.save(1, path), isA<Saved>());
+    expect(_unreachableObjects(File(path).readAsBytesSync()), isEmpty);
+    // The fresh editing instance keeps working.
+    backend.edit(1, AddAnnotationsEdit([ink]));
+    expect(backend.annotations(1, 0).single.id, ink.id);
+  });
+
   test('deleting an annotation also deletes its popup', () {
     final pdf = openPdfium();
     final bytes = File(
@@ -115,4 +192,33 @@ void main() {
       isNot(contains(id)),
     );
   });
+}
+
+/// Numbers of the objects in [bytes] that nothing reaches from the trailer:
+/// written by the save but used by no page.
+List<int> _unreachableObjects(List<int> bytes) {
+  final text = String.fromCharCodes(bytes);
+  final bodies = <int, String>{
+    for (final m in RegExp(
+      r'(\d+)\s+0\s+obj(.*?)endobj',
+      dotAll: true,
+    ).allMatches(text))
+      int.parse(m.group(1)!): m
+          .group(2)!
+          .replaceAll(RegExp(r'stream\r?\n.*?endstream', dotAll: true), ''),
+  };
+  final refs = RegExp(r'(\d+)\s+0\s+R');
+  final trailer = text.substring(text.lastIndexOf('trailer'));
+  final seen = <int>{};
+  final pending = [for (final m in refs.allMatches(trailer)) int.parse(m[1]!)];
+  while (pending.isNotEmpty) {
+    final n = pending.removeLast();
+    final body = bodies[n];
+    if (body == null || !seen.add(n)) continue;
+    pending.addAll([for (final m in refs.allMatches(body)) int.parse(m[1]!)]);
+  }
+  return [
+    for (final n in bodies.keys)
+      if (!seen.contains(n)) n,
+  ]..sort();
 }

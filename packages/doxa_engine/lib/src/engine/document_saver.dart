@@ -85,6 +85,27 @@ final class DocumentSaver {
     }
   }
 
+  /// [edit] saved in memory, as [save] would write it; null when PDFium
+  /// cannot save it. The backend loads it as a fresh editing instance, so
+  /// objects removed from the old one are not written again (ADR-0015).
+  Uint8List? snapshot(Pointer<fpdf_document_t__> edit) {
+    final bytes = BytesBuilder(copy: false);
+    final writer = calloc<FPDF_FILEWRITE_>();
+    try {
+      writer.ref
+        ..version = 1
+        ..WriteBlock = _writeBlock;
+      _target = bytes.add;
+      _error = null;
+      // Flags 0: a full save, never an incremental one (ADR-0008).
+      final ok = _pdf.FPDF_SaveAsCopy(edit, writer, 0) != 0;
+      return ok && _error == null ? bytes.takeBytes() : null;
+    } finally {
+      _target = null;
+      calloc.free(writer);
+    }
+  }
+
   int _write(Pointer<fpdf_document_t__> edit, File temp) {
     final out = temp.openSync(mode: FileMode.writeOnly);
     final writer = calloc<FPDF_FILEWRITE_>();
@@ -92,7 +113,7 @@ final class DocumentSaver {
       writer.ref
         ..version = 1
         ..WriteBlock = _writeBlock;
-      _target = out;
+      _target = out.writeFromSync;
       _error = null;
       // Flags 0: a full save, never an incremental one (ADR-0008).
       final ok = _pdf.FPDF_SaveAsCopy(edit, writer, 0) != 0;
@@ -173,7 +194,7 @@ final class _VerifyError implements Exception {
 /// Where PDFium's output goes during one `FPDF_SaveAsCopy`. A static,
 /// because the callback must be a static function; saves run one at a
 /// time on the engine isolate.
-RandomAccessFile? _target;
+void Function(List<int> data)? _target;
 Object? _error;
 
 int _writeBlockImpl(
@@ -182,8 +203,11 @@ int _writeBlockImpl(
   int size,
 ) {
   try {
-    _target!.writeFromSync(
-      size == 0 ? Uint8List(0) : data.cast<Uint8>().asTypedList(size),
+    // A copy: PDFium reuses the block after the callback returns.
+    _target!(
+      size == 0
+          ? Uint8List(0)
+          : Uint8List.fromList(data.cast<Uint8>().asTypedList(size)),
     );
     return 1;
   } on Object catch (error) {
