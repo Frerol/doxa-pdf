@@ -183,6 +183,7 @@ Planned after the Android, Linux and Windows apps are complete. Each area starts
 | FR-LIB-003 | **OPDS** catalogs (1.2 and 2.0): add catalogs by URL, browse and search, HTTP authentication, and download PDF/EPUB files into a library folder. | C | later |
 | FR-LIB-004 | **KoSync**: sync reading progress with a user-configured KOReader sync server (register, log in, push and pull progress per document, matched by the protocol's document hash). Implemented from the protocol, without copying AGPL code. | C | later |
 | FR-LIB-005 | **Cloud storage** accounts (Google Drive, OneDrive, Dropbox): browse, open and save annotations back, with conflict detection; through public REST APIs, never proprietary SDKs. | C | later |
+| FR-LIB-006 | EPUB **fixed-layout study mode** ([#174](https://github.com/Frerol/doxa-pdf/issues/174)): lay a reflowable EPUB out once into fixed-size virtual pages (page size, font, spacing, margins chosen before locking), then annotate them with the PDF pen and markup tools; zoom and resize scale the pages without reflowing, and the original EPUB is not modified. Comes after FR-LIB-001..004; the layout model and annotation storage need an ADR. | C | later |
 
 ## 2. Non-functional requirements
 
