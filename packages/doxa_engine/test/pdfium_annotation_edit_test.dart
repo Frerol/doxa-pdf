@@ -269,6 +269,35 @@ void main() {
     });
   });
 
+  test('FR-INK-001 changing only the line style survives a save', () async {
+    final doc = await openCopy('annotations.pdf');
+    final ink = InkAnnotation(
+      id: DoxaMarker.newId(),
+      pageIndex: 0,
+      width: 3,
+      strokes: [
+        InkStroke(const [PdfPoint(72, 120), PdfPoint(192, 120)]),
+      ],
+      byDoxa: true,
+    );
+    await engine.addAnnotations(doc, [ink]);
+    final stored = await find<InkAnnotation>(doc, 0, ink.id);
+    await engine.updateAnnotation(
+      doc,
+      stored.copyWith(lineStyle: InkLineStyle.dashed),
+    );
+    final dir = Directory.systemTemp.createTempSync('doxa-ink-update-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/updated.pdf';
+    expect(await engine.save(doc, path), isA<Saved>());
+    final reopened =
+        ((await engine.open(FileSource(path))) as DocumentOpened).handle;
+    addTearDown(() => engine.close(reopened));
+    final read = await find<InkAnnotation>(reopened, 0, ink.id);
+    expect(read.lineStyle, InkLineStyle.dashed);
+    expect(read.strokes, stored.strokes);
+  });
+
   test(
     'edits survive a save and reopen through the engine (FR-SAVE-002)',
     () async {

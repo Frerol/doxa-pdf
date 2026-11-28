@@ -42,6 +42,54 @@ void main() {
     expect(identical(backend.pageText(1, 0), first), isTrue);
   });
 
+  test('FR-INK-001 every line style saves its centreline and appearance', () {
+    final pdf = openPdfium();
+    final dir = Directory.systemTemp.createTempSync('doxa-ink-styles-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    backend.open(1, MemorySource(buildMinimalPdf()), null);
+    final inks = [
+      for (final style in InkLineStyle.values)
+        InkAnnotation(
+          id: DoxaMarker.newId(),
+          pageIndex: 0,
+          width: 3,
+          lineStyle: style,
+          tool: InkTool.highlighter,
+          strokes: [
+            InkStroke(const [PdfPoint(72, 120), PdfPoint(192, 120)]),
+            InkStroke(const [PdfPoint(72, 150), PdfPoint(192, 150)]),
+          ],
+          byDoxa: true,
+        ),
+    ];
+    backend.edit(1, AddAnnotationsEdit(inks));
+    final path = '${dir.path}/styles.pdf';
+    expect(backend.save(1, path), isA<Saved>());
+    expect(backend.open(2, FileSource(path), null), isA<DocumentOpened>());
+    final saved = backend.annotations(2, 0).cast<InkAnnotation>();
+    expect(saved.map((ink) => ink.id), inks.map((ink) => ink.id));
+    final page = pdf.FPDF_LoadPage(backend.editInstance(2), 0);
+    try {
+      for (final (index, ink) in saved.indexed) {
+        expect(ink.lineStyle, inks[index].lineStyle);
+        expect(ink.strokes, inks[index].strokes);
+        final annot = pdf.FPDFPage_GetAnnot(page, index);
+        try {
+          expect(
+            pdf.FPDFAnnot_GetObjectCount(annot),
+            ink.lineStyle == InkLineStyle.solid
+                ? ink.strokes.length
+                : greaterThan(ink.strokes.length),
+          );
+        } finally {
+          pdf.FPDFPage_CloseAnnot(annot);
+        }
+      }
+    } finally {
+      pdf.FPDF_ClosePage(page);
+    }
+  });
+
   test('deleting an annotation also deletes its popup', () {
     final pdf = openPdfium();
     final bytes = File(

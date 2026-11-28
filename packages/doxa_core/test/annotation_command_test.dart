@@ -46,6 +46,7 @@ final class _Gen {
           strokes: [for (var i = 0; i <= random.nextInt(3); i++) _stroke()],
           width: 0.5 + random.nextDouble() * 4,
           tool: InkTool.values[random.nextInt(InkTool.values.length)],
+          lineStyle: InkLineStyle.values[_next % InkLineStyle.values.length],
           color: color,
           opacity: random.nextDouble(),
           author: random.nextBool() ? 'Reader' : null,

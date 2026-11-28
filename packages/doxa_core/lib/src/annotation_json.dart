@@ -28,19 +28,26 @@ abstract final class AnnotationJson {
         'quads': [for (final q in quads) ...q.toList()],
         'text': ?text,
       },
-      InkAnnotation(:final strokes, :final width, :final tool) => {
-        'width': width,
-        'tool': tool.name,
-        'strokes': [
-          for (final s in strokes)
-            {
-              'points': [
-                for (final p in s.points) ...[p.x, p.y],
-              ],
-              if (s.pressures != null) 'pressures': s.pressures,
-            },
-        ],
-      },
+      InkAnnotation(
+        :final strokes,
+        :final width,
+        :final tool,
+        :final lineStyle,
+      ) =>
+        {
+          'width': width,
+          'tool': tool.name,
+          if (lineStyle != InkLineStyle.solid) 'lineStyle': lineStyle.name,
+          'strokes': [
+            for (final s in strokes)
+              {
+                'points': [
+                  for (final p in s.points) ...[p.x, p.y],
+                ],
+                if (s.pressures != null) 'pressures': s.pressures,
+              },
+          ],
+        },
       OtherAnnotation() => const {},
     },
   };
@@ -69,6 +76,14 @@ abstract final class AnnotationJson {
         (t) => t.name == toolName,
         orElse: () => throw FormatException('Unknown ink tool', toolName),
       );
+      final styleName = _optional<String>(map, 'lineStyle');
+      final lineStyle = styleName == null
+          ? InkLineStyle.solid
+          : InkLineStyle.values.firstWhere(
+              (style) => style.name == styleName,
+              orElse: () =>
+                  throw FormatException('Unknown ink line style', styleName),
+            );
       final strokes = [
         for (final s in _field<List<Object?>>(map, 'strokes'))
           _toStroke(_map(s, 'stroke')),
@@ -83,6 +98,7 @@ abstract final class AnnotationJson {
         strokes: strokes,
         width: width,
         tool: tool,
+        lineStyle: lineStyle,
         color: color,
         opacity: opacity,
         author: author,

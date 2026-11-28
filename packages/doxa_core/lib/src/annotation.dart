@@ -27,6 +27,10 @@ abstract final class DoxaMarker {
   /// ink is drawn by the pen.
   static const toolKey = 'DoxaTool';
 
+  /// The private key with the [InkLineStyle] name of Doxa's ink. Without
+  /// it, ink is drawn solid.
+  static const lineStyleKey = 'DoxaLineStyle';
+
   /// The private key with the text a markup covers (FR-MARK-010). It is
   /// not `/Contents`, which other readers show as the note and which holds
   /// the user's note on the markup (FR-NOTE-002).
@@ -266,6 +270,9 @@ final class InkStroke {
   );
 }
 
+/// The pattern drawn along an ink stroke.
+enum InkLineStyle { solid, dashed, dotted }
+
 /// Freehand ink (FR-INK-001).
 final class InkAnnotation extends Annotation {
   /// An ink annotation whose `/Rect` covers [strokes] and their width.
@@ -275,6 +282,7 @@ final class InkAnnotation extends Annotation {
     required this.strokes,
     required this.width,
     this.tool = InkTool.pen,
+    this.lineStyle = InkLineStyle.solid,
     super.color,
     super.opacity,
     super.author,
@@ -293,6 +301,7 @@ final class InkAnnotation extends Annotation {
   /// width at full pressure, in points.
   final double width;
   final InkTool tool;
+  final InkLineStyle lineStyle;
 
   @override
   String get subtype => 'Ink';
@@ -317,6 +326,7 @@ final class InkAnnotation extends Annotation {
     List<InkStroke>? strokes,
     double? width,
     InkTool? tool,
+    InkLineStyle? lineStyle,
     int? color,
     double? opacity,
     String? author,
@@ -331,6 +341,7 @@ final class InkAnnotation extends Annotation {
     // New geometry means a new /Rect; otherwise the current one is kept.
     rect: strokes == null && width == null ? rect : null,
     tool: tool ?? this.tool,
+    lineStyle: lineStyle ?? this.lineStyle,
     color: color ?? this.color,
     opacity: opacity ?? this.opacity,
     author: author ?? this.author,
@@ -346,11 +357,12 @@ final class InkAnnotation extends Annotation {
       _sameBase(other) &&
       width == other.width &&
       tool == other.tool &&
+      lineStyle == other.lineStyle &&
       _listEquals(strokes, other.strokes);
 
   @override
   int get hashCode =>
-      Object.hash(_baseHash, width, tool, Object.hashAll(strokes));
+      Object.hash(_baseHash, width, tool, lineStyle, Object.hashAll(strokes));
 }
 
 /// Any other annotation (notes, links, shapes, stamps, form widgets…),
