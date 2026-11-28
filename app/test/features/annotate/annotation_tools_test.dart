@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'package:doxa_core/doxa_core.dart';
+import 'package:doxa_ink/doxa_ink.dart';
 import 'package:doxa_pdf/features/annotate/annotation_tools.dart';
 import 'package:doxa_pdf/features/library/library_database.dart';
 import 'package:doxa_pdf/features/library/library_repository.dart';
@@ -19,7 +21,16 @@ void main() {
     await before.load();
     final edited = before
         .presets(AnnotationTool.pen)[2]
-        .copyWith(colour: 0xFF7048E8, width: 3.5, opacity: 0.6);
+        .copyWith(
+          colour: 0xFF7048E8,
+          width: 3.5,
+          opacity: 0.6,
+          pressure: false,
+          nib: PenNib.fountain,
+          lineStyle: InkLineStyle.dotted,
+          straightLine: true,
+          stabilisation: Stabilisation.high,
+        );
     before.updatePreset(AnnotationTool.pen, 2, edited);
     await before.flush();
 
@@ -45,7 +56,7 @@ void main() {
       'width': 2.0,
       'opacity': 1.0,
       'pressure': true,
-      'lineStyle': 'dashed',
+      'tilt': 'follow',
     };
     final tools = AnnotationTools(store: store);
     addTearDown(tools.dispose);
@@ -53,13 +64,21 @@ void main() {
     final preset = tools.presets(AnnotationTool.pen)[0];
     tools.updatePreset(AnnotationTool.pen, 0, preset.copyWith(width: 4));
     await tools.flush();
-    expect(store.rows[('pen', 0)], containsPair('lineStyle', 'dashed'));
+    expect(store.rows[('pen', 0)], containsPair('tilt', 'follow'));
     expect(store.rows[('pen', 0)], containsPair('width', 4.0));
   });
 
   test('broken or unknown preset rows leave the defaults in place', () async {
     final store = MemoryPresetStore();
-    store.rows[('pen', 1)] = {'colour': 'red', 'width': -1, 'opacity': 7};
+    store.rows[('pen', 1)] = {
+      'colour': 'red',
+      'width': -1,
+      'opacity': 7,
+      'nib': 'quill',
+      'lineStyle': 3,
+      'straightLine': 'yes',
+      'stabilisation': 'max',
+    };
     store.rows[('pen', 9)] = {'colour': 0xFFFF0000};
     store.rows[('crayon', 0)] = {'colour': 0xFFFF0000};
     final tools = AnnotationTools(store: store);

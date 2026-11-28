@@ -224,6 +224,7 @@ with its own icons (Lucide), colours and words.
   and redo; then the stylus-only switch. Every markup type is its own button, none hide in a submenu.
   - The **smart highlighter** and **smart pen** decide from the stroke: one that runs along text becomes a text markup over the words it
     covers (FR-MARK-013, `snapStrokeToText`), anything else stays ink (a thick highlighter stroke, or a pen stroke).
+    The smart pen's markup is always a **highlight**, in the pen preset's colour and opacity (maintainer decision 2026-11-28).
   - A text markup tool also highlights by dragging over text (FR-MARK-004), snapping to whole words.
 - **Undo and redo** are both always in the tool row, greyed out when unavailable.
 - **Active tool:** a tonal rounded square behind it, and its icon tinted with the current preset's colour (FR-ANNO-009).
@@ -233,7 +234,8 @@ with its own icons (Lucide), colours and words.
 - **Style panel:** always a **live preview** at the top.
   - Pens: colour, width (slider plus the exact value), opacity, **pressure on/off** (FR-INK-002), pen type (nib shapes that change how
     width follows pressure), line style (solid, dashed, dotted), a straight-line switch, and stroke stabilisation (the optional arc-length
-    smoothing of ADR-0006, never a One-Euro filter).
+    smoothing of ADR-0006, never a One-Euro filter). Pen types (maintainer decision 2026-11-28): **ballpoint** (a little thinner under a
+    light touch), **fountain** (hairline to full width) and **marker** (almost constant width).
   - Text markup: type, colour, opacity (FR-MARK-008).
   - Colour: a page of preset swatches, a custom colour picker, and recent colours.
 - **Eraser:** whole-stroke or partial erasing (FR-INK-005), sizes as its presets, and an "ink only" switch so it does not erase text

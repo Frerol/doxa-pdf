@@ -1135,6 +1135,29 @@
   "@toolStyleSample": {
     "description": "Sample text in the style preview of a text markup tool."
   },
+  "toolStylePressure": "Pressure",
+  "@toolStylePressure": {
+    "description": "Switch: the pen's width follows the stylus pressure."
+  },
+  "toolStylePenType": "Pen type",
+  "toolStylePenBallpoint": "Ballpoint",
+  "toolStylePenFountain": "Fountain",
+  "toolStylePenMarker": "Marker",
+  "toolStyleLineStyle": "Line style",
+  "toolStyleLineSolid": "Solid",
+  "toolStyleLineDashed": "Dashed",
+  "toolStyleLineDotted": "Dotted",
+  "toolStyleStraightLine": "Straight line",
+  "@toolStyleStraightLine": {
+    "description": "Switch: a stroke becomes a straight line from its start to its end."
+  },
+  "toolStyleStabilisation": "Stabilisation",
+  "@toolStyleStabilisation": {
+    "description": "How much a pen stroke is smoothed."
+  },
+  "toolStyleStabilisationOff": "Off",
+  "toolStyleStabilisationLow": "Low",
+  "toolStyleStabilisationHigh": "High",
   "markupHighlight": "Highlight",
   "markupDelete": "Delete"
 }

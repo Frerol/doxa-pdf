@@ -18,10 +18,10 @@ final class _Input implements PageInput {
   @override
   bool accepts(PointerDeviceKind kind) => kinds.contains(kind);
   @override
-  void start(Offset position, PointerDeviceKind kind) =>
+  void start(PageSample sample, PointerDeviceKind kind) =>
       events.add('start ${kind.name}');
   @override
-  void update(Offset position) {
+  void update(PageSample sample) {
     if (events.last != 'update') events.add('update');
   }
 

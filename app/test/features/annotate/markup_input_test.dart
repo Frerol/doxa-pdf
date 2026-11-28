@@ -6,6 +6,7 @@ import 'package:doxa_engine/testing.dart';
 import 'package:doxa_pdf/features/annotate/annotation_tools.dart';
 import 'package:doxa_pdf/features/annotate/markup_input.dart';
 import 'package:doxa_pdf/features/reader/reader_controller.dart';
+import 'package:doxa_pdf/features/reader/reader_view.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show Offset, Size;
@@ -93,17 +94,20 @@ Offset screenOf(ReaderController reader, PdfPoint point) {
   return (rect.topLeft - reader.offset) * reader.zoom;
 }
 
+PageSample sampleAt(Offset position, {double? pressure, Duration? time}) =>
+    (position: position, pressure: pressure, time: time ?? Duration.zero);
+
 Future<void> drag(
   WidgetTester tester,
   Harness h,
   List<PdfPoint> points, {
   PointerDeviceKind kind = PointerDeviceKind.stylus,
 }) async {
-  h.input.start(screenOf(h.reader, points.first), kind);
+  h.input.start(sampleAt(screenOf(h.reader, points.first)), kind);
   await tester.pump();
   for (final point in points.skip(1)) {
     // Many small steps, as a real pointer moves.
-    h.input.update(screenOf(h.reader, point));
+    h.input.update(sampleAt(screenOf(h.reader, point)));
   }
   h.input.end();
   for (var i = 0; i < 5; i++) {

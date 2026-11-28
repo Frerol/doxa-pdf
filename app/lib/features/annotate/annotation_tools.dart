@@ -2,6 +2,8 @@
 
 import 'dart:convert';
 
+import 'package:doxa_core/doxa_core.dart';
+import 'package:doxa_ink/doxa_ink.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The annotation tools in toolbar order (docs/plan/05-ux-design.md §7,
@@ -46,6 +48,17 @@ enum AnnotationTool {
 
 enum ToolKind { markup, pen, eraser, lasso, note }
 
+/// How much a pen stroke is smoothed: the optional arc-length smoothing
+/// of ADR-0006, with its radius in screen pixels.
+enum Stabilisation {
+  off(0),
+  low(2),
+  high(4);
+
+  const Stabilisation(this.radius);
+  final double radius;
+}
+
 /// Where the tool row is docked (§7, "Annotation toolbar").
 enum ToolbarEdge {
   top,
@@ -65,6 +78,10 @@ final class ToolPreset {
     this.width = 1.5,
     this.opacity = 1,
     this.pressure = true,
+    this.nib = PenNib.ballpoint,
+    this.lineStyle = InkLineStyle.solid,
+    this.straightLine = false,
+    this.stabilisation = Stabilisation.off,
     this.extra = const {},
   });
 
@@ -79,9 +96,29 @@ final class ToolPreset {
 
   /// Whether the width follows the stylus pressure (FR-INK-002).
   final bool pressure;
+
+  /// The pen type: how the width follows the pressure (pens only).
+  final PenNib nib;
+
+  /// Solid, dashed or dotted ink (pens only).
+  final InkLineStyle lineStyle;
+
+  /// Whether a stroke becomes a straight line from where it started to
+  /// where it ended (pens; FR-INK-004 for the highlighter pen).
+  final bool straightLine;
+  final Stabilisation stabilisation;
   final Map<String, Object?> extra;
 
-  static const _known = {'colour', 'width', 'opacity', 'pressure'};
+  static const _known = {
+    'colour',
+    'width',
+    'opacity',
+    'pressure',
+    'nib',
+    'lineStyle',
+    'straightLine',
+    'stabilisation',
+  };
 
   Color get color => Color(colour);
 
@@ -90,11 +127,19 @@ final class ToolPreset {
     double? width,
     double? opacity,
     bool? pressure,
+    PenNib? nib,
+    InkLineStyle? lineStyle,
+    bool? straightLine,
+    Stabilisation? stabilisation,
   }) => ToolPreset(
     colour: colour ?? this.colour,
     width: width ?? this.width,
     opacity: opacity ?? this.opacity,
     pressure: pressure ?? this.pressure,
+    nib: nib ?? this.nib,
+    lineStyle: lineStyle ?? this.lineStyle,
+    straightLine: straightLine ?? this.straightLine,
+    stabilisation: stabilisation ?? this.stabilisation,
     extra: extra,
   );
 
@@ -104,6 +149,10 @@ final class ToolPreset {
     'width': width,
     'opacity': opacity,
     'pressure': pressure,
+    'nib': nib.name,
+    'lineStyle': lineStyle.name,
+    'straightLine': straightLine,
+    'stabilisation': stabilisation.name,
   };
 
   /// Broken values fall back to [fallback]'s, so a damaged row never hides
@@ -116,6 +165,7 @@ final class ToolPreset {
     final width = json['width'];
     final opacity = json['opacity'];
     final pressure = json['pressure'];
+    final straightLine = json['straightLine'];
     return ToolPreset(
       colour: colour is int && colour >= 0 && colour <= 0xffffffff
           ? colour | 0xff000000
@@ -127,12 +177,22 @@ final class ToolPreset {
           ? opacity.toDouble()
           : fallback.opacity,
       pressure: pressure is bool ? pressure : fallback.pressure,
+      nib: _named(PenNib.values, json['nib']) ?? fallback.nib,
+      lineStyle:
+          _named(InkLineStyle.values, json['lineStyle']) ?? fallback.lineStyle,
+      straightLine: straightLine is bool ? straightLine : fallback.straightLine,
+      stabilisation:
+          _named(Stabilisation.values, json['stabilisation']) ??
+          fallback.stabilisation,
       extra: {
         for (final entry in json.entries)
           if (!_known.contains(entry.key)) entry.key: entry.value,
       },
     );
   }
+
+  static T? _named<T extends Enum>(List<T> values, Object? name) =>
+      name is String ? values.asNameMap()[name] : null;
 
   @override
   bool operator ==(Object other) =>
@@ -141,13 +201,26 @@ final class ToolPreset {
       width == other.width &&
       opacity == other.opacity &&
       pressure == other.pressure &&
+      nib == other.nib &&
+      lineStyle == other.lineStyle &&
+      straightLine == other.straightLine &&
+      stabilisation == other.stabilisation &&
       _sameExtra(extra, other.extra);
 
   static bool _sameExtra(Map<String, Object?> a, Map<String, Object?> b) =>
       a.length == b.length && jsonEncode(a) == jsonEncode(b);
 
   @override
-  int get hashCode => Object.hash(colour, width, opacity, pressure);
+  int get hashCode => Object.hash(
+    colour,
+    width,
+    opacity,
+    pressure,
+    nib,
+    lineStyle,
+    straightLine,
+    stabilisation,
+  );
 }
 
 const presetsPerTool = 4;

@@ -188,15 +188,36 @@ void _squiggle(
 ui.Path inkPath(InkAnnotation ink) => _inkShapes[ink] ??= () {
   final path = ui.Path();
   for (final stroke in ink.strokes) {
-    final outline = strokeOutline(
-      stroke.points,
-      strokeWidths(stroke, ink.width, ink.tool),
-      roundCaps: ink.tool == InkTool.pen,
-    );
-    path.addPolygon([for (final p in outline) ui.Offset(p.x, p.y)], true);
+    _addStroke(path, stroke, ink.width, ink.tool, ink.lineStyle);
   }
   return path;
 }();
+
+/// Adds the outline of [stroke] to [path], one polygon per dash or dot, as
+/// the engine builds its appearance stream (`splitStroke`). Dots are round
+/// for both tools.
+void _addStroke(
+  ui.Path path,
+  InkStroke stroke,
+  double width,
+  InkTool tool,
+  InkLineStyle lineStyle,
+) {
+  final pieces = splitStroke(
+    stroke.points,
+    strokeWidths(stroke, width, tool),
+    lineStyle,
+    width,
+  );
+  for (final piece in pieces) {
+    final outline = strokeOutline(
+      piece.points,
+      piece.widths,
+      roundCaps: tool == InkTool.pen || lineStyle == InkLineStyle.dotted,
+    );
+    path.addPolygon([for (final p in outline) ui.Offset(p.x, p.y)], true);
+  }
+}
 
 /// The paint of [ink]: the highlighter lays its colour with Multiply when
 /// its layer is composited (FR-INK-004), so here both draw normally.
@@ -214,6 +235,7 @@ final class LiveStroke {
     this.tool = InkTool.pen,
     this.color = 0x000000,
     this.opacity = 1,
+    this.lineStyle = InkLineStyle.solid,
   });
 
   final int pageIndex;
@@ -223,16 +245,20 @@ final class LiveStroke {
   final InkTool tool;
   final int color;
   final double opacity;
+  final InkLineStyle lineStyle;
 
+  /// The stroke's outline as the committed ink will draw it ([inkPath]).
   ui.Path path() {
-    final stroke = InkStroke(points, pressures: pressures);
-    final outline = strokeOutline(
-      points,
-      strokeWidths(stroke, width, tool),
-      roundCaps: tool == InkTool.pen,
+    final path = ui.Path();
+    if (points.isEmpty) return path;
+    _addStroke(
+      path,
+      InkStroke(points, pressures: pressures),
+      width,
+      tool,
+      lineStyle,
     );
-    return ui.Path()
-      ..addPolygon([for (final p in outline) ui.Offset(p.x, p.y)], true);
+    return path;
   }
 
   ui.Paint paint() => ui.Paint()

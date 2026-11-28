@@ -34,12 +34,37 @@ const panZoomDevices = {
 /// A stylus is always taken while [accepts] says so, and never pans. A
 /// finger or a mouse is taken alone: a second finger cancels the input and
 /// the gesture becomes a pinch.
+///
+/// [PageSample.pressure] is the stylus pressure from 0 to 1, or null for
+/// a finger or a mouse; [PageSample.time] is the event's time stamp.
 abstract interface class PageInput {
   bool accepts(PointerDeviceKind kind);
-  void start(Offset position, PointerDeviceKind kind);
-  void update(Offset position);
+  void start(PageSample sample, PointerDeviceKind kind);
+  void update(PageSample sample);
   void end();
   void cancel();
+}
+
+typedef PageSample = ({Offset position, double? pressure, Duration time});
+
+/// [event] as a [PageSample]: the pressure of a stylus mapped to 0..1
+/// from the range its digitizer reports.
+PageSample pageSample(PointerEvent event) {
+  final stylus =
+      event.kind == PointerDeviceKind.stylus ||
+      event.kind == PointerDeviceKind.invertedStylus;
+  double? pressure;
+  if (stylus) {
+    final range = event.pressureMax - event.pressureMin;
+    pressure = range > 0
+        ? ((event.pressure - event.pressureMin) / range).clamp(0.0, 1.0)
+        : event.pressure.clamp(0.0, 1.0);
+  }
+  return (
+    position: event.localPosition,
+    pressure: pressure,
+    time: event.timeStamp,
+  );
 }
 
 /// The reader (FR-VIEW-001..004, FR-VIEW-017..019): pinch zoom, drag and
@@ -194,12 +219,12 @@ class _ReaderViewState extends State<ReaderView>
     _inputPointer = event.pointer;
     _inputKind = event.kind;
     _ticker.stop();
-    input.start(event.localPosition, event.kind);
+    input.start(pageSample(event), event.kind);
   }
 
   void _onInputMove(PointerMoveEvent event) {
     if (event.pointer == _inputPointer) {
-      widget.input?.update(event.localPosition);
+      widget.input?.update(pageSample(event));
     }
   }
 

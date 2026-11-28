@@ -3,6 +3,7 @@
 import 'dart:math' as math;
 
 import 'package:doxa_core/doxa_core.dart';
+import 'package:doxa_ink/doxa_ink.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,9 +28,8 @@ final presetSwatches = [
 /// at the top, then the tool's settings. Every change edits the preset in
 /// place (FR-INK-009). A bottom sheet on phones, a dialog elsewhere.
 ///
-/// The pen settings beyond width and opacity (pressure, pen type, line
-/// style, straight lines, stabilisation) and the markup type come with the
-/// tools themselves (#180, #181).
+/// Pens also have pressure, pen type, line style, straight lines and
+/// stabilisation (FR-INK-002, FR-INK-004).
 Future<void> showPresetStylePanel(
   BuildContext context, {
   required AnnotationTools tools,
@@ -202,11 +202,113 @@ class PresetStylePanel extends StatelessWidget {
                       update(preset.copyWith(opacity: opacity)),
                 ),
               ],
+              if (tool.kind == ToolKind.pen)
+                ..._penSettings(context, preset, update),
             ],
           ),
         );
       },
     );
+  }
+
+  List<Widget> _penSettings(
+    BuildContext context,
+    ToolPreset preset,
+    void Function(ToolPreset) update,
+  ) {
+    final l10n = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    // The highlighter pen has a flat tip of constant width (FR-INK-004).
+    final followsPressure = tool != AnnotationTool.highlighterPen;
+    Widget label(String value) => Padding(
+      padding: const EdgeInsets.only(top: 16, bottom: 8),
+      child: Text(value, style: text.labelLarge),
+    );
+    return [
+      if (followsPressure) ...[
+        const SizedBox(height: 8),
+        SwitchListTile(
+          key: const ValueKey('pressure'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.toolStylePressure),
+          value: preset.pressure,
+          onChanged: (value) => update(preset.copyWith(pressure: value)),
+        ),
+        label(l10n.toolStylePenType),
+        SegmentedButton<PenNib>(
+          key: const ValueKey('pen-type'),
+          segments: [
+            ButtonSegment(
+              value: PenNib.ballpoint,
+              label: Text(l10n.toolStylePenBallpoint),
+            ),
+            ButtonSegment(
+              value: PenNib.fountain,
+              label: Text(l10n.toolStylePenFountain),
+            ),
+            ButtonSegment(
+              value: PenNib.marker,
+              label: Text(l10n.toolStylePenMarker),
+            ),
+          ],
+          selected: {preset.nib},
+          // The pen type only shapes how the width follows the pressure.
+          onSelectionChanged: preset.pressure
+              ? (value) => update(preset.copyWith(nib: value.single))
+              : null,
+        ),
+      ],
+      label(l10n.toolStyleLineStyle),
+      SegmentedButton<InkLineStyle>(
+        key: const ValueKey('line-style'),
+        segments: [
+          ButtonSegment(
+            value: InkLineStyle.solid,
+            label: Text(l10n.toolStyleLineSolid),
+          ),
+          ButtonSegment(
+            value: InkLineStyle.dashed,
+            label: Text(l10n.toolStyleLineDashed),
+          ),
+          ButtonSegment(
+            value: InkLineStyle.dotted,
+            label: Text(l10n.toolStyleLineDotted),
+          ),
+        ],
+        selected: {preset.lineStyle},
+        onSelectionChanged: (value) =>
+            update(preset.copyWith(lineStyle: value.single)),
+      ),
+      const SizedBox(height: 8),
+      SwitchListTile(
+        key: const ValueKey('straight-line'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(l10n.toolStyleStraightLine),
+        value: preset.straightLine,
+        onChanged: (value) => update(preset.copyWith(straightLine: value)),
+      ),
+      label(l10n.toolStyleStabilisation),
+      SegmentedButton<Stabilisation>(
+        key: const ValueKey('stabilisation'),
+        segments: [
+          ButtonSegment(
+            value: Stabilisation.off,
+            label: Text(l10n.toolStyleStabilisationOff),
+          ),
+          ButtonSegment(
+            value: Stabilisation.low,
+            label: Text(l10n.toolStyleStabilisationLow),
+          ),
+          ButtonSegment(
+            value: Stabilisation.high,
+            label: Text(l10n.toolStyleStabilisationHigh),
+          ),
+        ],
+        selected: {preset.stabilisation},
+        onSelectionChanged: (value) =>
+            update(preset.copyWith(stabilisation: value.single)),
+      ),
+    ];
   }
 
   static String _formatWidth(double width) => width == width.roundToDouble()
@@ -387,28 +489,55 @@ class PresetPreviewPainter extends CustomPainter {
     painter.dispose();
   }
 
+  /// A wave drawn as the ink will be (`strokeOutline`, `splitStroke`):
+  /// pressure rises and falls along it, so the pen type shows.
   void _paintStroke(Canvas canvas, Size size, Color colour) {
     final width = math.min(preset.width * _scale, size.height * 0.4);
     const left = 24.0;
     final right = size.width - 24;
     final middle = size.height / 2;
     final amplitude = math.max(0, size.height / 2 - width / 2 - 8);
-    final path = Path()..moveTo(left, middle);
     const steps = 48;
-    for (var i = 1; i <= steps; i++) {
-      final t = i / steps;
-      path.lineTo(
-        left + (right - left) * t,
-        middle - amplitude * 0.6 * math.sin(t * 2 * math.pi),
+    var points = [
+      for (var i = 0; i <= steps; i++)
+        PdfPoint(
+          left + (right - left) * i / steps,
+          middle - amplitude * 0.6 * math.sin(i / steps * 2 * math.pi),
+        ),
+    ];
+    var pressures = [
+      for (var i = 0; i <= steps; i++)
+        nibPressure(preset.nib, 0.15 + 0.85 * math.sin(i / steps * math.pi)),
+    ];
+    if (preset.straightLine) {
+      points = [points.first, PdfPoint(right, middle - amplitude * 0.4)];
+      pressures = [pressures.first, pressures.last];
+    }
+    final inkTool = tool == AnnotationTool.highlighterPen
+        ? InkTool.highlighter
+        : InkTool.pen;
+    final stroke = InkStroke(
+      points,
+      pressures: preset.pressure ? pressures : null,
+    );
+    final path = Path();
+    for (final piece in splitStroke(
+      points,
+      strokeWidths(stroke, width, inkTool),
+      preset.lineStyle,
+      width,
+    )) {
+      final outline = strokeOutline(
+        piece.points,
+        piece.widths,
+        roundCaps:
+            inkTool == InkTool.pen || preset.lineStyle == InkLineStyle.dotted,
       );
+      path.addPolygon([for (final p in outline) Offset(p.x, p.y)], true);
     }
     canvas.drawPath(
       path,
       Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = width
-        ..strokeCap = tool.highlights ? StrokeCap.square : StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
         ..color = colour
         ..blendMode = tool.highlights ? BlendMode.multiply : BlendMode.srcOver,
     );
