@@ -1,0 +1,338 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:doxa_core/doxa_core.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../l10n/gen/app_localizations.dart';
+import '../reader/reader_controller.dart';
+import '../settings/colour_picker.dart';
+import 'annotation_toolbar.dart';
+import 'preset_style_panel.dart';
+
+/// Places a floating bar centred above [anchor], or below it when there is
+/// no room above, kept inside the view and clear of [padding].
+class FloatingBarLayout extends SingleChildLayoutDelegate {
+  FloatingBarLayout(this.anchor, this.padding, {this.below = 0});
+  final Rect anchor;
+  final EdgeInsets padding;
+
+  /// Extra room under [anchor], for selection handles.
+  final double below;
+
+  static const _gap = 12.0;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen();
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final top = padding.top + _gap;
+    final bottom = size.height - padding.bottom - _gap - childSize.height;
+    final above = anchor.top - _gap - childSize.height;
+    final under = anchor.bottom + below + _gap;
+    final y = above >= top ? above : under;
+    final x = anchor.center.dx - childSize.width / 2;
+    final maxX = size.width - padding.right - _gap - childSize.width;
+    return Offset(
+      x.clamp(padding.left + _gap, math.max(padding.left + _gap, maxX)),
+      y.clamp(top, math.max(top, bottom)),
+    );
+  }
+
+  @override
+  bool shouldRelayout(FloatingBarLayout old) =>
+      old.anchor != anchor || old.padding != padding || old.below != below;
+}
+
+IconData markupIcon(MarkupKind kind) => switch (kind) {
+  MarkupKind.highlight => LucideIcons.highlighter,
+  MarkupKind.underline => LucideIcons.underline,
+  MarkupKind.strikeOut => LucideIcons.strikethrough,
+  MarkupKind.squiggly => LucideIcons.waves,
+};
+
+String markupLabel(AppLocalizations l10n, MarkupKind kind) => switch (kind) {
+  MarkupKind.highlight => l10n.markupHighlight,
+  MarkupKind.underline => l10n.toolUnderline,
+  MarkupKind.strikeOut => l10n.toolStrikeout,
+  MarkupKind.squiggly => l10n.toolSquiggly,
+};
+
+/// The menu of a tapped markup (FR-MARK-005): change its type, its style
+/// (FR-MARK-008), or delete it. It follows the markup while the view moves
+/// and closes when the markup is gone (deleted, or undone).
+class MarkupMenu extends StatelessWidget {
+  const MarkupMenu({
+    super.key,
+    required this.reader,
+    required this.page,
+    required this.id,
+    required this.apply,
+    required this.onClose,
+  });
+
+  final ReaderController reader;
+  final int page;
+  final String id;
+  final Future<void> Function(AnnotationCommand) apply;
+  final VoidCallback onClose;
+
+  TextMarkup? get _markup => switch (reader.annotations.page(page)[id]) {
+    final TextMarkup markup => markup,
+    _ => null,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return ListenableBuilder(
+      listenable: reader.repaint,
+      builder: (context, _) {
+        final markup = _markup;
+        if (markup == null) return const SizedBox.shrink();
+        final rect = reader.documentRect(page, markup.rect);
+        if (rect == null) return const SizedBox.shrink();
+        final screen = Rect.fromPoints(
+          (rect.topLeft - reader.offset) * reader.zoom,
+          (rect.bottomRight - reader.offset) * reader.zoom,
+        );
+        final colours = Theme.of(context).colorScheme;
+        return CustomSingleChildLayout(
+          delegate: FloatingBarLayout(screen, MediaQuery.paddingOf(context)),
+          child: Material(
+            key: const ValueKey('markup-menu'),
+            elevation: 4,
+            borderRadius: BorderRadius.circular(24),
+            color: colours.surfaceContainerHigh,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final kind in MarkupKind.values)
+                    IconButton(
+                      icon: Icon(markupIcon(kind)),
+                      tooltip: markupLabel(l10n, kind),
+                      isSelected: markup.kind == kind,
+                      style: IconButton.styleFrom(
+                        backgroundColor: markup.kind == kind
+                            ? colours.secondaryContainer
+                            : null,
+                      ),
+                      onPressed: markup.kind == kind
+                          ? null
+                          : () => unawaited(
+                              apply(
+                                UpdateAnnotation(
+                                  before: markup,
+                                  after: markup.copyWith(kind: kind),
+                                ),
+                              ),
+                            ),
+                    ),
+                  const SizedBox(height: 28, child: VerticalDivider(width: 9)),
+                  IconButton(
+                    icon: const Icon(LucideIcons.palette),
+                    tooltip: l10n.toolStyle,
+                    onPressed: () => unawaited(
+                      showMarkupStylePanel(
+                        context,
+                        markup: () => _markup,
+                        apply: apply,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(LucideIcons.trash2),
+                    tooltip: l10n.markupDelete,
+                    onPressed: () {
+                      onClose();
+                      unawaited(apply(DeleteAnnotations([markup])));
+                    },
+                  ),
+                  IconButton(
+                    icon: const Icon(LucideIcons.x),
+                    tooltip: l10n.selectionClose,
+                    onPressed: onClose,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The style panel of one markup (FR-MARK-008): type, colour and opacity.
+/// Each change is one step to undo.
+Future<void> showMarkupStylePanel(
+  BuildContext context, {
+  required TextMarkup? Function() markup,
+  required Future<void> Function(AnnotationCommand) apply,
+}) {
+  final panel = _MarkupStylePanel(markup: markup, apply: apply);
+  if (MediaQuery.sizeOf(context).width < compactToolbarWidth) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => SafeArea(child: panel),
+    );
+  }
+  return showDialog<void>(
+    context: context,
+    builder: (context) => Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: panel,
+      ),
+    ),
+  );
+}
+
+class _MarkupStylePanel extends StatefulWidget {
+  const _MarkupStylePanel({required this.markup, required this.apply});
+
+  final TextMarkup? Function() markup;
+  final Future<void> Function(AnnotationCommand) apply;
+
+  @override
+  State<_MarkupStylePanel> createState() => _MarkupStylePanelState();
+}
+
+class _MarkupStylePanelState extends State<_MarkupStylePanel> {
+  // The markup as the last change left it: the session applies changes
+  // asynchronously, so the panel does not wait to show them.
+  TextMarkup? _current;
+  double? _opacity;
+
+  @override
+  void initState() {
+    super.initState();
+    _current = widget.markup();
+  }
+
+  void _change(TextMarkup Function(TextMarkup) edit) {
+    final before = widget.markup() ?? _current;
+    if (before == null) return;
+    final after = edit(before);
+    if (after == before) return;
+    setState(() => _current = after);
+    unawaited(widget.apply(UpdateAnnotation(before: before, after: after)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    final markup = _current;
+    if (markup == null) return const SizedBox.shrink();
+    final colour = 0xFF000000 | (markup.color ?? 0xFFD400);
+    final opacity = _opacity ?? markup.opacity;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l10n.toolStyle, style: text.titleMedium),
+          const SizedBox(height: 12),
+          SegmentedButton<MarkupKind>(
+            showSelectedIcon: false,
+            segments: [
+              for (final kind in MarkupKind.values)
+                ButtonSegment(
+                  value: kind,
+                  icon: Icon(markupIcon(kind)),
+                  tooltip: markupLabel(l10n, kind),
+                ),
+            ],
+            selected: {markup.kind},
+            onSelectionChanged: (kinds) =>
+                _change((m) => m.copyWith(kind: kinds.single)),
+          ),
+          const SizedBox(height: 16),
+          Text(l10n.toolStyleColour, style: text.labelLarge),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final swatch in presetSwatches)
+                InkResponse(
+                  key: ValueKey('markup-swatch-$swatch'),
+                  onTap: () =>
+                      _change((m) => m.copyWith(color: swatch & 0xFFFFFF)),
+                  radius: 22,
+                  child: Semantics(
+                    button: true,
+                    selected: swatch == colour,
+                    label:
+                        '#${(swatch & 0xffffff).toRadixString(16).padLeft(6, '0')}',
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Color(swatch),
+                        border: Border.all(
+                          color: swatch == colour
+                              ? Theme.of(context).colorScheme.primary
+                              : Theme.of(context).colorScheme.outlineVariant,
+                          width: swatch == colour ? 3 : 1,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              IconButton.filledTonal(
+                icon: const Icon(LucideIcons.pipette),
+                tooltip: l10n.toolStyleCustomColour,
+                onPressed: () async {
+                  final picked = await showColourPicker(
+                    context,
+                    initial: Color(colour),
+                    title: l10n.toolStyleCustomColour,
+                  );
+                  if (picked != null) {
+                    _change(
+                      (m) => m.copyWith(color: picked.toARGB32() & 0xFFFFFF),
+                    );
+                  }
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: Text(l10n.toolStyleOpacity, style: text.labelLarge),
+              ),
+              Text('${(opacity * 100).round()} %'),
+            ],
+          ),
+          Slider(
+            value: opacity.clamp(0.1, 1),
+            min: 0.1,
+            divisions: 18,
+            onChanged: (value) => setState(() => _opacity = value),
+            // One undo step per slide.
+            onChangeEnd: (value) {
+              _opacity = null;
+              _change((m) => m.copyWith(opacity: value));
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}

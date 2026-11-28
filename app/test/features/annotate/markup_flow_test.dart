@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import 'dart:io';
+
+import 'package:doxa_core/doxa_core.dart';
+import 'package:doxa_engine/doxa_engine.dart';
+import 'package:doxa_engine/testing.dart';
+import 'package:doxa_pdf/features/annotate/annotation_tools.dart';
+import 'package:doxa_pdf/features/library/library_database.dart';
+import 'package:doxa_pdf/features/library/library_repository.dart';
+import 'package:doxa_pdf/features/reader/annotation_session.dart';
+import 'package:doxa_pdf/features/reader/reader_page.dart';
+import 'package:doxa_pdf/features/reader/reader_view.dart';
+import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
+import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
+import 'package:drift/native.dart';
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kDoubleTapTimeout;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../reader/test_images.dart';
+
+const _source = FileSource('book.pdf');
+const _identity = 'identity';
+
+void main() {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  late LibraryDatabase db;
+  late LibraryRepository library;
+
+  setUp(() async {
+    db = LibraryDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    await db.select(db.documents).get();
+    library = LibraryRepository(db);
+  });
+
+  tearDown(() => db.close());
+
+  /// The reader on one page whose text is "Doxa helps you study", with a
+  /// session that takes annotations.
+  Future<
+    ({AnnotationSession session, AnnotationTools tools, FakePdfEngine engine})
+  >
+  open(WidgetTester tester) async {
+    tester.view
+      ..physicalSize = const Size(1280, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final row = (await tester.runAsync(
+      () => library.recordOpen(
+        identity: _identity,
+        uri: File(_source.path).absolute.uri.toString(),
+        displayName: 'Book.pdf',
+      ),
+    ))!;
+    final engine = FakePdfEngine({
+      _source.path: const FakeDocument(
+        pages: [FakePage(text: 'Doxa helps you study')],
+      ),
+    });
+    final tools = AnnotationTools();
+    addTearDown(tools.dispose);
+    final decoder = await FakeDecoder.create(tester);
+    AnnotationSession? session;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: ReaderPage(
+          engine: Future.value(engine),
+          source: _source,
+          title: row.displayName,
+          decoder: decoder.call,
+          library: library,
+          libraryId: row.id,
+          journalLocation: row.uri,
+          openedIdentity: _identity,
+          tools: tools,
+          onAnnotationSession: (opened) => session = opened,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(session, isNotNull);
+    return (session: session!, tools: tools, engine: engine);
+  }
+
+  /// The centre of char [i] of the fake page's line on the screen.
+  Offset charOnScreen(WidgetTester tester, int i) {
+    final view = find.byType(ReaderView);
+    final reader = tester.widget<ReaderView>(view).controller;
+    final rect = reader.documentRect(
+      0,
+      PdfRect(77.0 + i * 10, 706, 77.0 + i * 10, 706),
+    )!;
+    return tester.getTopLeft(view) +
+        (rect.topLeft - reader.offset) * reader.zoom;
+  }
+
+  Finder inSelectionBar(String tooltip) => find.descendant(
+    of: find.byKey(const ValueKey('selection-bar')),
+    matching: find.byTooltip(tooltip),
+  );
+
+  List<TextMarkup> markups(AnnotationSession session) => [
+    ...session.annotations.page(0).values.whereType<TextMarkup>(),
+  ];
+
+  testWidgets('FR-MARK-001 the selection menu marks with the tool preset', (
+    tester,
+  ) async {
+    final (:session, :tools, engine: _) = await open(tester);
+    await tester.longPressAt(charOnScreen(tester, 6));
+    await tester.pumpAndSettle();
+    await tester.tap(inSelectionBar('Underline'));
+    await tester.pumpAndSettle();
+    final [markup] = markups(session);
+    expect(markup.kind, MarkupKind.underline);
+    expect(markup.text, 'helps');
+    expect(
+      markup.color,
+      tools.preset(AnnotationTool.underline)!.colour & 0xFFFFFF,
+    );
+    // The selection is gone with its menu.
+    expect(find.byKey(const ValueKey('selection-bar')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-MARK-003 a stylus drag marks and the tool stays active', (
+    tester,
+  ) async {
+    final (:session, :tools, engine: _) = await open(tester);
+    await tester.tap(find.byKey(const ValueKey('tool-strikeout')));
+    await tester.pumpAndSettle();
+    final gesture = await tester.startGesture(
+      charOnScreen(tester, 1),
+      kind: PointerDeviceKind.stylus,
+    );
+    for (var i = 2; i <= 12; i++) {
+      await gesture.moveTo(charOnScreen(tester, i));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+    final [markup] = markups(session);
+    expect(markup.kind, MarkupKind.strikeOut);
+    expect(markup.text, 'Doxa helps you');
+    expect(tools.active, AnnotationTool.strikeout);
+    // The new markup is not selected: no menu opened.
+    expect(find.byKey(const ValueKey('markup-menu')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-MARK-005 tapping a markup opens its menu: change the type, '
+      'undo, delete', (tester) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    await tester.longPressAt(charOnScreen(tester, 6));
+    await tester.pumpAndSettle();
+    await tester.tap(inSelectionBar('Highlight'));
+    await tester.pumpAndSettle();
+
+    await tester.tapAt(charOnScreen(tester, 7));
+    // A single tap counts once the double tap can no longer come.
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    final menu = find.byKey(const ValueKey('markup-menu'));
+    expect(menu, findsOneWidget);
+    await tester.tap(
+      find.descendant(of: menu, matching: find.byTooltip('Squiggly underline')),
+    );
+    await tester.pumpAndSettle();
+    expect(markups(session).single.kind, MarkupKind.squiggly);
+
+    // The tool row undoes the change, and the menu follows.
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(markups(session).single.kind, MarkupKind.highlight);
+    expect(menu, findsOneWidget);
+
+    await tester.tap(
+      find.descendant(of: menu, matching: find.byTooltip('Delete')),
+    );
+    await tester.pumpAndSettle();
+    expect(markups(session), isEmpty);
+    expect(menu, findsNothing);
+
+    // Undoing the delete brings the markup back, without its menu.
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(markups(session), hasLength(1));
+    expect(menu, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
