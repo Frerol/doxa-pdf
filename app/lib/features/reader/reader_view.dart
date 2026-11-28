@@ -205,6 +205,11 @@ class _ReaderViewState extends State<ReaderView>
 
   void _onInputUp(PointerEvent event, {required bool cancelled}) {
     _touches.remove(event.pointer);
+    // The pinch ends with the last finger. The scale recognizer reports
+    // the end when the first finger lifts, with one still down, and not
+    // again when that one lifts, so its end alone would leave ink tiles
+    // waiting for a pinch that is over.
+    if (_touches.isEmpty) _controller.pinching = false;
     if (event.pointer != _inputPointer) return;
     _inputPointer = null;
     if (cancelled) {

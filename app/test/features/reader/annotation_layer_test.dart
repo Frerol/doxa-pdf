@@ -370,6 +370,41 @@ void main() {
       );
     });
 
+    testWidgets('ink tiles rasterise when fingers of a pinch lift one by '
+        'one', (tester) async {
+      final page = _page(0, const PdfPoint(0, 0));
+      var rasterised = 0;
+      final controller = await _show(
+        tester,
+        page.page,
+        annotations: [_ink(page.bottomRight)],
+        rasterizer: (p, w, h) async {
+          rasterised++;
+          return p.toImageSync(w, h);
+        },
+      );
+      final centre = Offset(_view.width / 2, _view.height / 2);
+      final first = await tester.startGesture(centre - const Offset(40, 0));
+      final second = await tester.startGesture(
+        centre + const Offset(40, 0),
+        pointer: 2,
+      );
+      for (var i = 1; i <= 10; i++) {
+        await first.moveBy(const Offset(-12, 0));
+        await second.moveBy(const Offset(12, 0));
+        await tester.pump();
+      }
+      expect(controller.pinching, isTrue);
+      final before = rasterised;
+      // One finger, then after a moment the other, as hands do.
+      await first.up();
+      await tester.pump(const Duration(milliseconds: 80));
+      await second.up();
+      await _settle(tester);
+      expect(controller.pinching, isFalse);
+      expect(rasterised, greaterThan(before));
+    });
+
     testWidgets('the live stroke shows on its layer and goes', (tester) async {
       final page = _page(0, const PdfPoint(0, 0));
       final controller = await _show(tester, page.page);
