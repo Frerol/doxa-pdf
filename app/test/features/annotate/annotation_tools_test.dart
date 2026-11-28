@@ -93,11 +93,8 @@ void main() {
   test('FR-ANNO-009 a colour chosen again moves to the front once', () {
     final saved = <List<int>>[];
     final tools = AnnotationTools(
-      onSettings: ({
-        required edge,
-        required stylusOnly,
-        required recentColours,
-      }) => saved.add(recentColours),
+      onSettings: ({required edge, required recentColours}) =>
+          saved.add(recentColours),
     );
     addTearDown(tools.dispose);
     void pick(int colour) => tools.updatePreset(

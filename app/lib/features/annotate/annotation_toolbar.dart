@@ -53,8 +53,10 @@ String toolLabel(AppLocalizations l10n, AnnotationTool tool) => switch (tool) {
 /// rail. Phones keep it at the top, and in portrait the chosen tool's
 /// presets sit in a bar at the bottom.
 ///
-/// With [overlay] (full screen) the row is drawn over [child] so the page
-/// keeps its size, inside the padding the bars leave.
+/// With [overlay] (full screen, or the bars hidden) the row is drawn over
+/// [child] so the page keeps its size, inside the padding the system bars
+/// leave. A button at the row's end folds it into a tab at its edge
+/// ([AnnotationTools.collapsed]); the tab brings it back.
 class AnnotationDock extends StatefulWidget {
   const AnnotationDock({
     super.key,
@@ -99,11 +101,16 @@ class _AnnotationDockState extends State<AnnotationDock> {
     final portrait = size.height >= size.width;
     final edge = compact ? ToolbarEdge.top : tools.edge;
     final presetsBelow = compact && portrait;
+    if (tools.collapsed) return _collapsedLayout(page, edge);
     final row = AnnotationToolRow(
       tools: tools,
       history: widget.history,
       axis: edge.vertical ? Axis.vertical : Axis.horizontal,
       showPresets: !presetsBelow,
+      // Docked, a row that reaches the bottom of the screen keeps clear of
+      // the system bars there (the taskbar, gesture area).
+      safeBottom: !widget.overlay && edge != ToolbarEdge.top,
+      collapse: _collapseButton(edge),
       handle: compact ? null : _handle(edge),
     );
     final active = tools.active;
@@ -136,7 +143,15 @@ class _AnnotationDockState extends State<AnnotationDock> {
             bottom: edge == ToolbarEdge.top ? null : padding.bottom,
             left: edge == ToolbarEdge.right ? null : padding.left,
             right: edge == ToolbarEdge.left ? null : padding.right,
-            child: row,
+            // Placed inside the padding already: the row must not add it.
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              removeBottom: true,
+              removeLeft: true,
+              removeRight: true,
+              child: row,
+            ),
           ),
           if (presetBar != null)
             Positioned(left: 0, right: 0, bottom: 0, child: presetBar),
@@ -167,6 +182,70 @@ class _AnnotationDockState extends State<AnnotationDock> {
         if (_dragging)
           for (final target in ToolbarEdge.values)
             _DropZone(edge: target, onDock: tools.dock),
+      ],
+    );
+  }
+
+  Widget _collapseButton(ToolbarEdge edge) => IconButton(
+    key: const ValueKey('collapse-tools'),
+    icon: Icon(switch (edge) {
+      ToolbarEdge.top => LucideIcons.chevronsUp,
+      ToolbarEdge.bottom => LucideIcons.chevronsDown,
+      ToolbarEdge.left => LucideIcons.chevronsLeft,
+      ToolbarEdge.right => LucideIcons.chevronsRight,
+    }),
+    tooltip: AppLocalizations.of(context).toolHideTools,
+    onPressed: () => widget.tools.collapsed = true,
+  );
+
+  /// The page alone, with a tab in the middle of [edge] that brings the
+  /// row back.
+  Widget _collapsedLayout(Widget page, ToolbarEdge edge) {
+    final padding = MediaQuery.paddingOf(context);
+    final colours = Theme.of(context).colorScheme;
+    final inward = switch (edge) {
+      ToolbarEdge.top => LucideIcons.chevronsDown,
+      ToolbarEdge.bottom => LucideIcons.chevronsUp,
+      ToolbarEdge.left => LucideIcons.chevronsRight,
+      ToolbarEdge.right => LucideIcons.chevronsLeft,
+    };
+    const far = Radius.circular(16);
+    final tab = Material(
+      key: const ValueKey('show-tools'),
+      elevation: 2,
+      color: colours.surfaceContainer,
+      // Rounded on the side away from the edge.
+      borderRadius: switch (edge) {
+        ToolbarEdge.top => const BorderRadius.vertical(bottom: far),
+        ToolbarEdge.bottom => const BorderRadius.vertical(top: far),
+        ToolbarEdge.left => const BorderRadius.horizontal(right: far),
+        ToolbarEdge.right => const BorderRadius.horizontal(left: far),
+      },
+      child: IconButton(
+        icon: Icon(inward),
+        tooltip: AppLocalizations.of(context).toolShowTools,
+        onPressed: () => widget.tools.collapsed = false,
+      ),
+    );
+    final overlay = widget.overlay;
+    return Stack(
+      children: [
+        Positioned.fill(child: page),
+        Positioned(
+          top: edge == ToolbarEdge.bottom ? null : (overlay ? padding.top : 0),
+          bottom: edge == ToolbarEdge.top ? null : padding.bottom,
+          left: edge == ToolbarEdge.right ? null : padding.left,
+          right: edge == ToolbarEdge.left ? null : padding.right,
+          child: Align(
+            alignment: switch (edge) {
+              ToolbarEdge.top => Alignment.topCenter,
+              ToolbarEdge.bottom => Alignment.bottomCenter,
+              ToolbarEdge.left => Alignment.centerLeft,
+              ToolbarEdge.right => Alignment.centerRight,
+            },
+            child: tab,
+          ),
+        ),
       ],
     );
   }
@@ -237,8 +316,8 @@ class _DropZone extends StatelessWidget {
   }
 }
 
-/// The tools in order, undo and redo, the stylus-only switch, and the
-/// chosen tool's presets when [showPresets] is on.
+/// The tools in order, undo and redo, and the chosen tool's presets when
+/// [showPresets] is on; then [collapse] and the [handle].
 class AnnotationToolRow extends StatelessWidget {
   const AnnotationToolRow({
     super.key,
@@ -246,6 +325,8 @@ class AnnotationToolRow extends StatelessWidget {
     required this.history,
     this.axis = Axis.horizontal,
     this.showPresets = true,
+    this.safeBottom = false,
+    this.collapse,
     this.handle,
   });
 
@@ -253,6 +334,10 @@ class AnnotationToolRow extends StatelessWidget {
   final ToolHistory? history;
   final Axis axis;
   final bool showPresets;
+
+  /// Whether the row keeps clear of the system bars at the screen's bottom.
+  final bool safeBottom;
+  final Widget? collapse;
   final Widget? handle;
 
   @override
@@ -268,7 +353,7 @@ class AnnotationToolRow extends StatelessWidget {
       color: colours.surfaceContainer,
       child: SafeArea(
         top: false,
-        bottom: false,
+        bottom: safeBottom,
         left: axis == Axis.vertical,
         right: axis == Axis.vertical,
         child: Flex(
@@ -308,18 +393,6 @@ class AnnotationToolRow extends StatelessWidget {
                         ],
                       ),
                     ),
-                    separator,
-                    IconButton(
-                      icon: const Icon(LucideIcons.penTool),
-                      tooltip: l10n.toolStylusOnly,
-                      isSelected: tools.stylusOnly,
-                      style: IconButton.styleFrom(
-                        backgroundColor: tools.stylusOnly
-                            ? colours.secondaryContainer
-                            : null,
-                      ),
-                      onPressed: () => tools.stylusOnly = !tools.stylusOnly,
-                    ),
                     if (showPresets && active != null && active.hasPresets) ...[
                       separator,
                       PresetStrip(tools: tools, tool: active, axis: axis),
@@ -328,6 +401,7 @@ class AnnotationToolRow extends StatelessWidget {
                 ),
               ),
             ),
+            ?collapse,
             ?handle,
           ],
         ),

@@ -38,7 +38,7 @@ Move opens Doxa's own folder picker: the library folders on the same storage, th
 | **Expanded** (large tablets, desktop) | Tabs row, annotation toolbar **fixed at the top**, a **side panel docked on the left** (bookmarks, contents, annotations) and a full-screen thumbnail grid (§7). |
 
 ### Annotation toolbar (all sizes)
-`[Smart highlighter] [Underline] [Strikeout] [Squiggly] [Pen] [Highlighter pen] [Eraser] [Lasso] [Note] | [Undo] [Redo] | [Stylus-only ✎]`
+`[Smart highlighter] [Underline] [Strikeout] [Squiggly] [Pen] [Highlighter pen] [Eraser] [Lasso] [Note] | [Undo] [Redo] | [Hide ⌃]`
 
 The tools and their behaviour are in §7, "Annotation toolbar (maintainer decisions 2026-11-28)".
 
@@ -50,11 +50,11 @@ The tools and their behaviour are in §7, "Annotation toolbar (maintainer decisi
 
 | Scenario | Touch | Stylus | Mouse/keyboard |
 |---|---|---|---|
-| Scroll/zoom | Drag / pinch | Drag (if stylus-only off) | Wheel / Ctrl+wheel |
+| Scroll/zoom | Drag / pinch | — (the stylus never pans) | Wheel / Ctrl+wheel |
 | Select text | Long-press, then handles | Long-press or side button | Click-drag |
 | Look up a word | Select it → **Dictionary** (popup; bottom sheet on phones) | Same | Select → Dictionary (context menu) |
-| Highlight (tool active) | Drag over text | Drag over text | Drag |
-| Write | Pen tool | Always writes in stylus-only mode | Pen tool + drag |
+| Highlight (tool active) | Select text → menu (a finger never annotates) | Drag over text | Drag |
+| Write | — (a finger never annotates) | Pen tool | Pen tool + drag |
 | Erase | Eraser tool | Eraser tip / side button | Eraser tool, or `E` |
 | Undo | Two-finger tap (optional), toolbar | — | Ctrl+Z / Ctrl+Shift+Z |
 | Edit annotation | Tap → context bar | Tap | Click, Delete key |
@@ -221,12 +221,18 @@ with its own icons (Lucide), colours and words.
   bottom, left or right** edge, with drop zones shown while dragging; on a side edge it becomes a vertical rail. The edge is remembered.
   Phones keep the row at the top (§7 "Phones").
 - **Tools, in order:** smart highlighter, underline, strikeout, squiggly, pen, highlighter pen, eraser, lasso, note; then undo
-  and redo; then the stylus-only switch. Every markup type is its own button, none hide in a submenu.
-  - The **smart highlighter** decides from the stroke: one that runs along text becomes a highlight over the words it covers
-    (FR-MARK-013, `snapStrokeToText`), anything else stays a thick highlighter stroke.
+  and redo; then a button that folds the row away. Every markup type is its own button, none hide in a submenu.
+  - **A finger never annotates** (maintainer decision 2026-11-28): with any tool it scrolls, zooms and selects text, and the
+    selection menu marks the text. The stylus (and the mouse on desktop) annotates, so there is no stylus-only switch.
+  - The **smart highlighter** highlights the words a drag passes over, snapping to whole words with a preview, like the other markup
+    tools; a drag that does not start on text marks nothing (maintainer decision 2026-11-28). Free highlighter strokes are the
+    highlighter pen's. Highlights are drawn with rounded corners.
   - The **smart pen** is out of the row until a clearer design is found (maintainer decision 2026-11-28, #188).
   - A text markup tool also highlights by dragging over text (FR-MARK-004), snapping to whole words.
 - **Undo and redo** are both always in the tool row, greyed out when unavailable.
+- **Hiding:** the row stays when a tap hides the bars, and in full screen, drawn over the page. Its last button folds it into a small
+  tab in the middle of its edge; the tab brings it back, and the active tool stays active (maintainer decision 2026-11-28).
+- **Colours:** highlights offer light highlighter colours; underline, strikeout, squiggly and the pens offer darker line colours.
 - **Active tool:** a tonal rounded square behind it, and its icon tinted with the current preset's colour (FR-ANNO-009).
 - **Presets:** each tool has **four presets**. Selecting a tool shows them next to the tool row (in the row in landscape and on large
   screens, in the preset bar at the bottom on phones in portrait). Tapping the active preset again opens its **style panel**; editing it

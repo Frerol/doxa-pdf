@@ -148,17 +148,13 @@ class _LibraryHomeState extends State<LibraryHome> {
     final tools = AnnotationTools(
       store: widget.library,
       edge: saved.toolbarEdge,
-      stylusOnly: saved.stylusOnly,
       recentColours: saved.recentColours,
-      onSettings:
-          ({required edge, required stylusOnly, required recentColours}) =>
-              settings.update(
-                settings.value.copyWith(
-                  toolbarEdge: edge,
-                  stylusOnly: stylusOnly,
-                  recentColours: recentColours,
-                ),
-              ),
+      onSettings: ({required edge, required recentColours}) => settings.update(
+        settings.value.copyWith(
+          toolbarEdge: edge,
+          recentColours: recentColours,
+        ),
+      ),
     );
     unawaited(
       tools.load().catchError(

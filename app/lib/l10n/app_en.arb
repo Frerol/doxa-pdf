@@ -1090,10 +1090,8 @@
   "toolNote": "Note",
   "toolUndo": "Undo",
   "toolRedo": "Redo",
-  "toolStylusOnly": "Stylus only",
-  "@toolStylusOnly": {
-    "description": "Toolbar switch: when on, fingers scroll and zoom and only the stylus annotates."
-  },
+  "toolHideTools": "Hide tools",
+  "toolShowTools": "Show tools",
   "toolMoveToolbar": "Move the toolbar",
   "@toolMoveToolbar": {
     "description": "Tooltip of the handle that drags the annotation toolbar to another edge."

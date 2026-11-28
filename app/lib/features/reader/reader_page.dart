@@ -637,11 +637,12 @@ class _ReaderPageState extends State<ReaderPage> {
   }) {
     final tools = widget.tools;
     if (tools == null || controller.info.pageCount == 0) return child;
+    // The row stays when the bars hide (maintainer decision 2026-11-28),
+    // over the page so the page keeps its size; its own button folds it.
     return AnnotationDock(
       tools: tools,
       history: controller.annotationSession,
-      visible: visible,
-      overlay: _fullscreen,
+      overlay: _fullscreen || !visible,
       child: child,
     );
   }

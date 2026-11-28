@@ -131,7 +131,7 @@ ui.Path markupPath(TextMarkup markup) {
     const line = 0.08;
     switch (markup.kind) {
       case MarkupKind.highlight:
-        band(0, 1);
+        _roundedHighlight(path, q);
       case MarkupKind.underline:
         band(0, line);
       case MarkupKind.strikeOut:
@@ -141,6 +141,34 @@ ui.Path markupPath(TextMarkup markup) {
     }
   }
   return path;
+}
+
+/// Rounds the corners along the quad's own edges in PDF user space.
+void _roundedHighlight(ui.Path path, PdfQuad q) {
+  final corners = [
+    for (final p in [q.p1, q.p3, q.p4, q.p2]) ui.Offset(p.x, p.y),
+  ];
+  final edges = List.generate(
+    corners.length,
+    (i) => corners[(i + 1) % corners.length] - corners[i],
+  );
+  final lengths = edges.map((edge) => edge.distance).toList();
+  final radius = math.min(lengths.first * 0.2, lengths.reduce(math.min) / 2);
+  if (!(radius > 0)) return;
+  final insets = [
+    for (final (i, edge) in edges.indexed) edge * (radius / lengths[i]),
+  ];
+  for (final (i, corner) in corners.indexed) {
+    final start = corner - insets[(i + corners.length - 1) % corners.length];
+    final end = corner + insets[i];
+    if (i == 0) {
+      path.moveTo(start.dx, start.dy);
+    } else {
+      path.lineTo(start.dx, start.dy);
+    }
+    path.conicTo(corner.dx, corner.dy, end.dx, end.dy, math.sqrt1_2);
+  }
+  path.close();
 }
 
 /// A zigzag band along the bottom of [q], one wave per half quad height.
