@@ -61,3 +61,4 @@ MARK-012 · SET-004, 005 · NFR-UX-006 · accessibility audit · store listings 
 6. iOS/macOS builds.
 7. After all three platforms are complete: EPUB reading with highlights and comments (FR-LIB-001, 002), OPDS catalogs (FR-LIB-003),
    KoSync progress sync (FR-LIB-004) and cloud storage accounts (FR-LIB-005).
+8. After EPUB, OPDS and KoSync are in: EPUB fixed-layout study mode with pen annotation (FR-LIB-006, [#174](https://github.com/Frerol/doxa-pdf/issues/174)).
