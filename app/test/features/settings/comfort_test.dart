@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:doxa_engine/doxa_engine.dart';
 import 'package:doxa_engine/testing.dart';
+import 'package:doxa_pdf/features/annotate/annotation_tools.dart';
 import 'package:doxa_pdf/features/reader/color_mode.dart';
 import 'package:doxa_pdf/features/reader/reader_geometry.dart';
 import 'package:doxa_pdf/features/reader/reader_page.dart';
@@ -78,6 +79,9 @@ void main() {
         coverPage: false,
         tapZones: false,
         keepZoomOnTurn: true,
+        toolbarEdge: ToolbarEdge.left,
+        stylusOnly: true,
+        recentColours: [0xFF7048E8, 0xFFE03131],
       );
       final copy = AppSettings.fromJson(settings.toJson());
       expect(copy.toJson(), settings.toJson());

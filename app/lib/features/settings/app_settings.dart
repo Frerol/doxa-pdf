@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../annotate/annotation_tools.dart';
 import '../reader/color_mode.dart';
 import '../reader/reader_geometry.dart';
 
@@ -27,6 +28,9 @@ final class AppSettings {
     this.keepZoomOnTurn = true,
     this.fitMode = FitMode.width,
     this.zoomOutPastFit = false,
+    this.toolbarEdge = ToolbarEdge.top,
+    this.stylusOnly = false,
+    this.recentColours = const [],
   });
 
   final ThemeMode themeMode;
@@ -59,6 +63,15 @@ final class AppSettings {
   /// Whether a pinch can make pages smaller than [fitMode] (#120).
   final bool zoomOutPastFit;
 
+  /// Where the annotation tool row is docked on tablets (§7).
+  final ToolbarEdge toolbarEdge;
+
+  /// The toolbar's stylus-only switch (FR-INK-006).
+  final bool stylusOnly;
+
+  /// Colours last chosen for a preset, newest first (FR-ANNO-009).
+  final List<int> recentColours;
+
   AppSettings copyWith({
     ThemeMode? themeMode,
     bool? dynamicColor,
@@ -74,6 +87,9 @@ final class AppSettings {
     bool? keepZoomOnTurn,
     FitMode? fitMode,
     bool? zoomOutPastFit,
+    ToolbarEdge? toolbarEdge,
+    bool? stylusOnly,
+    List<int>? recentColours,
   }) => AppSettings(
     themeMode: themeMode ?? this.themeMode,
     dynamicColor: dynamicColor ?? this.dynamicColor,
@@ -89,6 +105,9 @@ final class AppSettings {
     keepZoomOnTurn: keepZoomOnTurn ?? this.keepZoomOnTurn,
     fitMode: fitMode ?? this.fitMode,
     zoomOutPastFit: zoomOutPastFit ?? this.zoomOutPastFit,
+    toolbarEdge: toolbarEdge ?? this.toolbarEdge,
+    stylusOnly: stylusOnly ?? this.stylusOnly,
+    recentColours: recentColours ?? this.recentColours,
   );
 
   Map<String, Object?> toJson() => {
@@ -106,6 +125,9 @@ final class AppSettings {
     'keepZoomOnTurn': keepZoomOnTurn,
     'fitMode': fitMode.name,
     'zoomOutPastFit': zoomOutPastFit,
+    'toolbarEdge': toolbarEdge.name,
+    'stylusOnly': stylusOnly,
+    'recentColours': recentColours,
   };
 
   /// Reads settings written by [toJson]; unknown or broken values fall back
@@ -126,6 +148,7 @@ final class AppSettings {
     }
 
     final language = json['languageCode'];
+    final recent = json['recentColours'];
     return AppSettings(
       themeMode: named(ThemeMode.values, 'themeMode', defaults.themeMode),
       dynamicColor: pick('dynamicColor', defaults.dynamicColor),
@@ -148,6 +171,19 @@ final class AppSettings {
       keepZoomOnTurn: pick('keepZoomOnTurn', defaults.keepZoomOnTurn),
       fitMode: named(FitMode.values, 'fitMode', defaults.fitMode),
       zoomOutPastFit: pick('zoomOutPastFit', defaults.zoomOutPastFit),
+      toolbarEdge: named(
+        ToolbarEdge.values,
+        'toolbarEdge',
+        defaults.toolbarEdge,
+      ),
+      stylusOnly: pick('stylusOnly', defaults.stylusOnly),
+      recentColours: recent is List<Object?>
+          ? [
+              for (final colour in recent)
+                if (colour is int && colour >= 0 && colour <= 0xffffffff)
+                  colour,
+            ].take(AnnotationTools.maxRecentColours).toList()
+          : defaults.recentColours,
     );
   }
 }

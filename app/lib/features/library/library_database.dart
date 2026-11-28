@@ -113,8 +113,29 @@ class JournalEntries extends Table {
   Set<Column<Object>> get primaryKey => {sessionId, sequence};
 }
 
+/// The annotation tools' presets (FR-INK-009, FR-ANNO-009): four per
+/// tool, each slot a JSON style (`ToolPreset.toJson`). A tool without a row
+/// for a slot uses its default preset.
+@DataClassName('PresetRow')
+class Presets extends Table {
+  /// An `AnnotationTool` name.
+  TextColumn get tool => text()();
+  IntColumn get slot => integer()();
+  TextColumn get style => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {tool, slot};
+}
+
 @DriftDatabase(
-  tables: [Documents, Folders, OpenTabs, JournalSessions, JournalEntries],
+  tables: [
+    Documents,
+    Folders,
+    OpenTabs,
+    JournalSessions,
+    JournalEntries,
+    Presets,
+  ],
 )
 class LibraryDatabase extends _$LibraryDatabase {
   LibraryDatabase(super.executor);
@@ -137,7 +158,7 @@ class LibraryDatabase extends _$LibraryDatabase {
   /// `dart run drift_dev make-migrations` in `app/` to save the new schema
   /// for the migration tests.
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -149,6 +170,7 @@ class LibraryDatabase extends _$LibraryDatabase {
         await m.createTable(schema.journalSessions);
         await m.createTable(schema.journalEntries);
       },
+      from4To5: (m, schema) => m.createTable(schema.presets),
     ),
   );
 }

@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:doxa_core/doxa_core.dart';
 import 'package:drift/drift.dart';
 
+import '../annotate/annotation_tools.dart';
 import '../reader/reader_geometry.dart';
 import 'library_database.dart';
 
@@ -61,7 +62,7 @@ final class LibraryDocument {
 /// The library's documents: recents, favorites and reading state
 /// (issue #50). Every method is safe to call from the UI isolate; drift
 /// runs the queries on its own isolate.
-final class LibraryRepository {
+final class LibraryRepository implements PresetStore {
   LibraryRepository(this._db, {DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
 
@@ -249,9 +250,39 @@ final class LibraryRepository {
     await (_db.delete(_db.documents)..where((d) => d.uri.equals(uri))).go();
     return [for (final row in rows) row.identity];
   });
+
+  /// Saved tool presets by tool name and slot (FR-INK-009). A row whose
+  /// style is not a JSON object is skipped.
+  @override
+  Future<Map<(String, int), Map<String, Object?>>> readPresets() async {
+    final rows = await _db.select(_db.presets).get();
+    return {
+      for (final row in rows) (row.tool, row.slot): ?_jsonObject(row.style),
+    };
+  }
+
+  @override
+  Future<void> writePreset(String tool, int slot, Map<String, Object?> style) =>
+      _db
+          .into(_db.presets)
+          .insertOnConflictUpdate(
+            PresetsCompanion.insert(
+              tool: tool,
+              slot: slot,
+              style: jsonEncode(style),
+            ),
+          );
+
+  static Map<String, Object?>? _jsonObject(String text) {
+    try {
+      final value = jsonDecode(text);
+      return value is Map<String, Object?> ? value : null;
+    } on FormatException {
+      return null;
+    }
+  }
 }
 
-/// A folder in the library (FR-FILE-006).
 final class LibraryFolder {
   LibraryFolder._(LibraryFolderRow row)
     : id = row.id,

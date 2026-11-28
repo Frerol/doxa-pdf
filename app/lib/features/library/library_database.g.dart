@@ -2011,6 +2011,265 @@ class JournalEntriesCompanion extends UpdateCompanion<JournalEntry> {
   }
 }
 
+class $PresetsTable extends Presets with TableInfo<$PresetsTable, PresetRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PresetsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _toolMeta = const VerificationMeta('tool');
+  @override
+  late final GeneratedColumn<String> tool = GeneratedColumn<String>(
+    'tool',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _slotMeta = const VerificationMeta('slot');
+  @override
+  late final GeneratedColumn<int> slot = GeneratedColumn<int>(
+    'slot',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _styleMeta = const VerificationMeta('style');
+  @override
+  late final GeneratedColumn<String> style = GeneratedColumn<String>(
+    'style',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [tool, slot, style];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'presets';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PresetRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('tool')) {
+      context.handle(
+        _toolMeta,
+        tool.isAcceptableOrUnknown(data['tool']!, _toolMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_toolMeta);
+    }
+    if (data.containsKey('slot')) {
+      context.handle(
+        _slotMeta,
+        slot.isAcceptableOrUnknown(data['slot']!, _slotMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_slotMeta);
+    }
+    if (data.containsKey('style')) {
+      context.handle(
+        _styleMeta,
+        style.isAcceptableOrUnknown(data['style']!, _styleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_styleMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {tool, slot};
+  @override
+  PresetRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PresetRow(
+      tool: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}tool'],
+      )!,
+      slot: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}slot'],
+      )!,
+      style: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}style'],
+      )!,
+    );
+  }
+
+  @override
+  $PresetsTable createAlias(String alias) {
+    return $PresetsTable(attachedDatabase, alias);
+  }
+}
+
+class PresetRow extends DataClass implements Insertable<PresetRow> {
+  /// An `AnnotationTool` name.
+  final String tool;
+  final int slot;
+  final String style;
+  const PresetRow({
+    required this.tool,
+    required this.slot,
+    required this.style,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['tool'] = Variable<String>(tool);
+    map['slot'] = Variable<int>(slot);
+    map['style'] = Variable<String>(style);
+    return map;
+  }
+
+  PresetsCompanion toCompanion(bool nullToAbsent) {
+    return PresetsCompanion(
+      tool: Value(tool),
+      slot: Value(slot),
+      style: Value(style),
+    );
+  }
+
+  factory PresetRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PresetRow(
+      tool: serializer.fromJson<String>(json['tool']),
+      slot: serializer.fromJson<int>(json['slot']),
+      style: serializer.fromJson<String>(json['style']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'tool': serializer.toJson<String>(tool),
+      'slot': serializer.toJson<int>(slot),
+      'style': serializer.toJson<String>(style),
+    };
+  }
+
+  PresetRow copyWith({String? tool, int? slot, String? style}) => PresetRow(
+    tool: tool ?? this.tool,
+    slot: slot ?? this.slot,
+    style: style ?? this.style,
+  );
+  PresetRow copyWithCompanion(PresetsCompanion data) {
+    return PresetRow(
+      tool: data.tool.present ? data.tool.value : this.tool,
+      slot: data.slot.present ? data.slot.value : this.slot,
+      style: data.style.present ? data.style.value : this.style,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PresetRow(')
+          ..write('tool: $tool, ')
+          ..write('slot: $slot, ')
+          ..write('style: $style')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(tool, slot, style);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PresetRow &&
+          other.tool == this.tool &&
+          other.slot == this.slot &&
+          other.style == this.style);
+}
+
+class PresetsCompanion extends UpdateCompanion<PresetRow> {
+  final Value<String> tool;
+  final Value<int> slot;
+  final Value<String> style;
+  final Value<int> rowid;
+  const PresetsCompanion({
+    this.tool = const Value.absent(),
+    this.slot = const Value.absent(),
+    this.style = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PresetsCompanion.insert({
+    required String tool,
+    required int slot,
+    required String style,
+    this.rowid = const Value.absent(),
+  }) : tool = Value(tool),
+       slot = Value(slot),
+       style = Value(style);
+  static Insertable<PresetRow> custom({
+    Expression<String>? tool,
+    Expression<int>? slot,
+    Expression<String>? style,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (tool != null) 'tool': tool,
+      if (slot != null) 'slot': slot,
+      if (style != null) 'style': style,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PresetsCompanion copyWith({
+    Value<String>? tool,
+    Value<int>? slot,
+    Value<String>? style,
+    Value<int>? rowid,
+  }) {
+    return PresetsCompanion(
+      tool: tool ?? this.tool,
+      slot: slot ?? this.slot,
+      style: style ?? this.style,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (tool.present) {
+      map['tool'] = Variable<String>(tool.value);
+    }
+    if (slot.present) {
+      map['slot'] = Variable<int>(slot.value);
+    }
+    if (style.present) {
+      map['style'] = Variable<String>(style.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PresetsCompanion(')
+          ..write('tool: $tool, ')
+          ..write('slot: $slot, ')
+          ..write('style: $style, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$LibraryDatabase extends GeneratedDatabase {
   _$LibraryDatabase(QueryExecutor e) : super(e);
   $LibraryDatabaseManager get managers => $LibraryDatabaseManager(this);
@@ -2021,6 +2280,7 @@ abstract class _$LibraryDatabase extends GeneratedDatabase {
     this,
   );
   late final $JournalEntriesTable journalEntries = $JournalEntriesTable(this);
+  late final $PresetsTable presets = $PresetsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2031,6 +2291,7 @@ abstract class _$LibraryDatabase extends GeneratedDatabase {
     openTabs,
     journalSessions,
     journalEntries,
+    presets,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -3375,6 +3636,172 @@ typedef $$JournalEntriesTableProcessedTableManager =
       JournalEntry,
       PrefetchHooks Function({bool sessionId})
     >;
+typedef $$PresetsTableCreateCompanionBuilder = PresetsCompanion Function({
+  required String tool,
+  required int slot,
+  required String style,
+  Value<int> rowid,
+});
+typedef $$PresetsTableUpdateCompanionBuilder = PresetsCompanion Function({
+  Value<String> tool,
+  Value<int> slot,
+  Value<String> style,
+  Value<int> rowid,
+});
+
+class $$PresetsTableFilterComposer
+    extends Composer<_$LibraryDatabase, $PresetsTable> {
+  $$PresetsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get tool => $composableBuilder(
+    column: $table.tool,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get slot => $composableBuilder(
+    column: $table.slot,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get style => $composableBuilder(
+    column: $table.style,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PresetsTableOrderingComposer
+    extends Composer<_$LibraryDatabase, $PresetsTable> {
+  $$PresetsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get tool => $composableBuilder(
+    column: $table.tool,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get slot => $composableBuilder(
+    column: $table.slot,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get style => $composableBuilder(
+    column: $table.style,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PresetsTableAnnotationComposer
+    extends Composer<_$LibraryDatabase, $PresetsTable> {
+  $$PresetsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get tool =>
+      $composableBuilder(column: $table.tool, builder: (column) => column);
+
+  GeneratedColumn<int> get slot =>
+      $composableBuilder(column: $table.slot, builder: (column) => column);
+
+  GeneratedColumn<String> get style =>
+      $composableBuilder(column: $table.style, builder: (column) => column);
+}
+
+class $$PresetsTableTableManager
+    extends
+        RootTableManager<
+          _$LibraryDatabase,
+          $PresetsTable,
+          PresetRow,
+          $$PresetsTableFilterComposer,
+          $$PresetsTableOrderingComposer,
+          $$PresetsTableAnnotationComposer,
+          $$PresetsTableCreateCompanionBuilder,
+          $$PresetsTableUpdateCompanionBuilder,
+          (
+            PresetRow,
+            BaseReferences<_$LibraryDatabase, $PresetsTable, PresetRow>,
+          ),
+          PresetRow,
+          PrefetchHooks Function()
+        > {
+  $$PresetsTableTableManager(_$LibraryDatabase db, $PresetsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PresetsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PresetsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PresetsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> tool = const Value.absent(),
+                Value<int> slot = const Value.absent(),
+                Value<String> style = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PresetsCompanion(
+                tool: tool,
+                slot: slot,
+                style: style,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String tool,
+                required int slot,
+                required String style,
+                Value<int> rowid = const Value.absent(),
+              }) => PresetsCompanion.insert(
+                tool: tool,
+                slot: slot,
+                style: style,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PresetsTable, PresetRow>(table),
+                  BaseReferences<_$LibraryDatabase, $PresetsTable, PresetRow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PresetsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$LibraryDatabase,
+      $PresetsTable,
+      PresetRow,
+      $$PresetsTableFilterComposer,
+      $$PresetsTableOrderingComposer,
+      $$PresetsTableAnnotationComposer,
+      $$PresetsTableCreateCompanionBuilder,
+      $$PresetsTableUpdateCompanionBuilder,
+      (PresetRow, BaseReferences<_$LibraryDatabase, $PresetsTable, PresetRow>),
+      PresetRow,
+      PrefetchHooks Function()
+    >;
 
 class $LibraryDatabaseManager {
   final _$LibraryDatabase _db;
@@ -3389,4 +3816,6 @@ class $LibraryDatabaseManager {
       $$JournalSessionsTableTableManager(_db, _db.journalSessions);
   $$JournalEntriesTableTableManager get journalEntries =>
       $$JournalEntriesTableTableManager(_db, _db.journalEntries);
+  $$PresetsTableTableManager get presets =>
+      $$PresetsTableTableManager(_db, _db.presets);
 }

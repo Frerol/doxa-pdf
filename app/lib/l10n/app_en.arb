@@ -1072,5 +1072,67 @@
         "type": "int"
       }
     }
+  },
+  "toolSmartHighlighter": "Smart highlighter",
+  "@toolSmartHighlighter": {
+    "description": "Annotation tool: a stroke along text highlights it, anything else stays a highlighter stroke."
+  },
+  "toolSmartPen": "Smart pen",
+  "@toolSmartPen": {
+    "description": "Annotation tool: a stroke along text becomes a text markup, anything else stays ink."
+  },
+  "toolUnderline": "Underline",
+  "toolStrikeout": "Strikeout",
+  "toolSquiggly": "Squiggly underline",
+  "toolPen": "Pen",
+  "toolHighlighterPen": "Highlighter pen",
+  "@toolHighlighterPen": {
+    "description": "Annotation tool: free-hand translucent strokes, never snapped to text."
+  },
+  "toolEraser": "Eraser",
+  "toolLasso": "Lasso",
+  "toolNote": "Note",
+  "toolUndo": "Undo",
+  "toolRedo": "Redo",
+  "toolStylusOnly": "Stylus only",
+  "@toolStylusOnly": {
+    "description": "Toolbar switch: when on, fingers scroll and zoom and only the stylus annotates."
+  },
+  "toolMoveToolbar": "Move the toolbar",
+  "@toolMoveToolbar": {
+    "description": "Tooltip of the handle that drags the annotation toolbar to another edge."
+  },
+  "toolDockHere": "Dock the toolbar here",
+  "@toolDockHere": {
+    "description": "Accessibility label of a drop zone while the toolbar is dragged."
+  },
+  "toolPreset": "Preset {number}",
+  "@toolPreset": {
+    "description": "Accessibility label of a tool preset; a second tap on the chosen one opens its style.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "toolStyle": "Style",
+  "toolStylePreview": "Preview",
+  "toolStyleColour": "Colour",
+  "toolStyleCustomColour": "Custom colour",
+  "toolStyleRecentColours": "Recent colours",
+  "toolStyleWidth": "Width",
+  "toolStyleWidthValue": "{width} pt",
+  "@toolStyleWidthValue": {
+    "description": "Stroke width in PDF points.",
+    "placeholders": {
+      "width": {
+        "type": "String"
+      }
+    }
+  },
+  "toolStyleOpacity": "Opacity",
+  "toolStyleSample": "Study with Doxa",
+  "@toolStyleSample": {
+    "description": "Sample text in the style preview of a text markup tool."
   }
 }

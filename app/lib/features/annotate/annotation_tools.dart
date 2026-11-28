@@ -1,0 +1,343 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+
+/// The annotation tools in toolbar order (docs/plan/05-ux-design.md §7,
+/// "Annotation toolbar"). Every markup type is its own tool.
+enum AnnotationTool {
+  smartHighlighter(ToolKind.markup),
+  smartPen(ToolKind.pen),
+  underline(ToolKind.markup),
+  strikeout(ToolKind.markup),
+  squiggly(ToolKind.markup),
+  pen(ToolKind.pen),
+  highlighterPen(ToolKind.pen),
+  eraser(ToolKind.eraser),
+  lasso(ToolKind.lasso),
+  note(ToolKind.note);
+
+  const AnnotationTool(this.kind);
+  final ToolKind kind;
+
+  /// Whether the tool leaves wide, translucent marks: its strokes are drawn
+  /// with Multiply so the text under them stays readable (FR-INK-004).
+  bool get highlights => this == smartHighlighter || this == highlighterPen;
+
+  /// Whether the tool can leave an ink stroke, so it has a width.
+  bool get hasWidth =>
+      kind == ToolKind.pen ||
+      kind == ToolKind.eraser ||
+      this == smartHighlighter;
+
+  bool get hasColour => kind != ToolKind.eraser && kind != ToolKind.lasso;
+
+  /// The lasso selects what is already there; it has nothing to preset.
+  bool get hasPresets => kind != ToolKind.lasso;
+
+  /// The width range of the style panel's slider, in PDF points.
+  ({double min, double max}) get widthRange => switch (this) {
+    smartHighlighter || highlighterPen => (min: 4, max: 40),
+    eraser => (min: 4, max: 80),
+    _ => (min: 0.25, max: 20),
+  };
+}
+
+enum ToolKind { markup, pen, eraser, lasso, note }
+
+/// Where the tool row is docked (§7, "Annotation toolbar").
+enum ToolbarEdge {
+  top,
+  bottom,
+  left,
+  right;
+
+  bool get vertical => this == left || this == right;
+}
+
+/// One of a tool's four presets (FR-INK-009). Keys this version does not
+/// know, written by a newer one, are kept so saving never drops them.
+@immutable
+final class ToolPreset {
+  const ToolPreset({
+    required this.colour,
+    this.width = 1.5,
+    this.opacity = 1,
+    this.pressure = true,
+    this.extra = const {},
+  });
+
+  /// Opaque ARGB; [opacity] carries the transparency.
+  final int colour;
+
+  /// Stroke width in PDF points, for tools with [AnnotationTool.hasWidth].
+  final double width;
+
+  /// From 0.1 to 1.
+  final double opacity;
+
+  /// Whether the width follows the stylus pressure (FR-INK-002).
+  final bool pressure;
+  final Map<String, Object?> extra;
+
+  static const _known = {'colour', 'width', 'opacity', 'pressure'};
+
+  Color get color => Color(colour);
+
+  ToolPreset copyWith({
+    int? colour,
+    double? width,
+    double? opacity,
+    bool? pressure,
+  }) => ToolPreset(
+    colour: colour ?? this.colour,
+    width: width ?? this.width,
+    opacity: opacity ?? this.opacity,
+    pressure: pressure ?? this.pressure,
+    extra: extra,
+  );
+
+  Map<String, Object?> toJson() => {
+    ...extra,
+    'colour': colour,
+    'width': width,
+    'opacity': opacity,
+    'pressure': pressure,
+  };
+
+  /// Broken values fall back to [fallback]'s, so a damaged row never hides
+  /// a tool.
+  factory ToolPreset.fromJson(
+    Map<String, Object?> json, {
+    required ToolPreset fallback,
+  }) {
+    final colour = json['colour'];
+    final width = json['width'];
+    final opacity = json['opacity'];
+    final pressure = json['pressure'];
+    return ToolPreset(
+      colour: colour is int && colour >= 0 && colour <= 0xffffffff
+          ? colour | 0xff000000
+          : fallback.colour,
+      width: width is num && width.isFinite && width > 0
+          ? width.toDouble()
+          : fallback.width,
+      opacity: opacity is num && opacity >= 0.1 && opacity <= 1
+          ? opacity.toDouble()
+          : fallback.opacity,
+      pressure: pressure is bool ? pressure : fallback.pressure,
+      extra: {
+        for (final entry in json.entries)
+          if (!_known.contains(entry.key)) entry.key: entry.value,
+      },
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ToolPreset &&
+      colour == other.colour &&
+      width == other.width &&
+      opacity == other.opacity &&
+      pressure == other.pressure &&
+      _sameExtra(extra, other.extra);
+
+  static bool _sameExtra(Map<String, Object?> a, Map<String, Object?> b) =>
+      a.length == b.length && jsonEncode(a) == jsonEncode(b);
+
+  @override
+  int get hashCode => Object.hash(colour, width, opacity, pressure);
+}
+
+const presetsPerTool = 4;
+
+// The study palette (doxa_core StudyPalette.defaults) for highlights, and
+// darker colours that read as lines and handwriting.
+const _highlights = [0xFFFFEB3B, 0xFFA5D6A7, 0xFF90CAF9, 0xFFF48FB1];
+const _lines = [0xFFE03131, 0xFF1971C2, 0xFF2F9E44, 0xFF212529];
+const _inks = [0xFF212529, 0xFF1971C2, 0xFFE03131, 0xFF2F9E44];
+
+/// The presets a tool starts with.
+List<ToolPreset> defaultPresets(AnnotationTool tool) => switch (tool) {
+  AnnotationTool.smartHighlighter || AnnotationTool.highlighterPen => [
+    for (final colour in _highlights)
+      ToolPreset(colour: colour, width: 12, pressure: false),
+  ],
+  AnnotationTool.underline ||
+  AnnotationTool.strikeout ||
+  AnnotationTool.squiggly => [
+    for (final colour in _lines) ToolPreset(colour: colour),
+  ],
+  AnnotationTool.smartPen || AnnotationTool.pen => [
+    for (final colour in _inks) ToolPreset(colour: colour),
+  ],
+  AnnotationTool.eraser => [
+    for (final width in const [6.0, 12.0, 24.0, 48.0])
+      ToolPreset(colour: 0xFF000000, width: width, pressure: false),
+  ],
+  AnnotationTool.note => [
+    for (final colour in _highlights) ToolPreset(colour: colour),
+  ],
+  AnnotationTool.lasso => const [],
+};
+
+/// Where presets are kept; `presets` table in the library database
+/// (docs/plan/03-architecture.md §7), or memory in tests.
+abstract interface class PresetStore {
+  /// Rows by tool name and slot, each a [ToolPreset.toJson] map.
+  Future<Map<(String, int), Map<String, Object?>>> readPresets();
+  Future<void> writePreset(String tool, int slot, Map<String, Object?> style);
+}
+
+final class MemoryPresetStore implements PresetStore {
+  final rows = <(String, int), Map<String, Object?>>{};
+
+  @override
+  Future<Map<(String, int), Map<String, Object?>>> readPresets() async =>
+      Map.of(rows);
+
+  @override
+  Future<void> writePreset(
+    String tool,
+    int slot,
+    Map<String, Object?> style,
+  ) async => rows[(tool, slot)] = style;
+}
+
+/// The toolbar's state, shared by every open document: the active tool,
+/// each tool's presets and chosen preset, the dock edge, the stylus-only
+/// switch and recent colours.
+///
+/// The edge, the switch and recent colours are app settings; [onSettings]
+/// keeps them (the settings controller), and they stay in memory without it.
+final class AnnotationTools extends ChangeNotifier {
+  AnnotationTools({
+    PresetStore? store,
+    this._edge = ToolbarEdge.top,
+    this._stylusOnly = false,
+    List<int> recentColours = const [],
+    this.onSettings,
+  }) : _store = store ?? MemoryPresetStore(),
+       _recent = List.of(recentColours) {
+    for (final tool in AnnotationTool.values) {
+      _presets[tool] = defaultPresets(tool);
+    }
+  }
+
+  static const maxRecentColours = 8;
+
+  final PresetStore _store;
+  final void Function({
+    required ToolbarEdge edge,
+    required bool stylusOnly,
+    required List<int> recentColours,
+  })?
+  onSettings;
+
+  final _presets = <AnnotationTool, List<ToolPreset>>{};
+  final _chosen = <AnnotationTool, int>{};
+  AnnotationTool? _active;
+  ToolbarEdge _edge;
+  bool _stylusOnly;
+  final List<int> _recent;
+  Future<void> _saving = Future.value();
+
+  /// The tool in use, or null when the page is only read. Sticky until
+  /// another tool is chosen or the user goes back (§3).
+  AnnotationTool? get active => _active;
+  ToolbarEdge get edge => _edge;
+
+  /// When on, the finger never annotates: it scrolls and zooms while the
+  /// stylus uses the tool (FR-INK-006). Turning it on by itself when a
+  /// stylus is first seen belongs to stylus input (#181).
+  bool get stylusOnly => _stylusOnly;
+  List<int> get recentColours => List.unmodifiable(_recent);
+
+  List<ToolPreset> presets(AnnotationTool tool) =>
+      List.unmodifiable(_presets[tool]!);
+  int chosenIndex(AnnotationTool tool) => _chosen[tool] ?? 0;
+
+  /// The preset [tool] draws with, or null for a tool without presets.
+  ToolPreset? preset(AnnotationTool tool) {
+    final presets = _presets[tool]!;
+    return presets.isEmpty ? null : presets[chosenIndex(tool)];
+  }
+
+  /// Reads saved presets; rows that do not fit a tool or slot are ignored.
+  Future<void> load() async {
+    final rows = await _store.readPresets();
+    for (final MapEntry(key: (name, slot), value: json) in rows.entries) {
+      final tool = AnnotationTool.values.asNameMap()[name];
+      if (tool == null || slot < 0 || slot >= _presets[tool]!.length) continue;
+      final presets = _presets[tool]!;
+      presets[slot] = ToolPreset.fromJson(json, fallback: presets[slot]);
+    }
+    notifyListeners();
+  }
+
+  void select(AnnotationTool? tool) {
+    if (_active == tool) return;
+    _active = tool;
+    notifyListeners();
+  }
+
+  void choosePreset(AnnotationTool tool, int index) {
+    RangeError.checkValidIndex(index, _presets[tool]!, 'index');
+    if (chosenIndex(tool) == index) return;
+    _chosen[tool] = index;
+    notifyListeners();
+  }
+
+  /// Changes a preset in place and saves it (FR-INK-009).
+  void updatePreset(AnnotationTool tool, int index, ToolPreset preset) {
+    final presets = _presets[tool]!;
+    RangeError.checkValidIndex(index, presets, 'index');
+    if (presets[index] == preset) return;
+    if (presets[index].colour != preset.colour) _remember(preset.colour);
+    presets[index] = preset;
+    notifyListeners();
+    final json = preset.toJson();
+    _saving = _saving
+        .then((_) => _store.writePreset(tool.name, index, json))
+        .catchError(
+          (Object error) => debugPrint('Doxa: cannot save a preset: $error'),
+        );
+  }
+
+  void dock(ToolbarEdge edge) {
+    if (_edge == edge) return;
+    _edge = edge;
+    _settingsChanged();
+  }
+
+  set stylusOnly(bool value) {
+    if (_stylusOnly == value) return;
+    _stylusOnly = value;
+    _settingsChanged();
+  }
+
+  void _remember(int colour) {
+    _recent
+      ..remove(colour)
+      ..insert(0, colour);
+    if (_recent.length > maxRecentColours) _recent.removeLast();
+    onSettings?.call(
+      edge: _edge,
+      stylusOnly: _stylusOnly,
+      recentColours: List.of(_recent),
+    );
+  }
+
+  void _settingsChanged() {
+    notifyListeners();
+    onSettings?.call(
+      edge: _edge,
+      stylusOnly: _stylusOnly,
+      recentColours: List.of(_recent),
+    );
+  }
+
+  /// Completes when every preset change so far is saved; for tests.
+  Future<void> flush() => _saving;
+}
