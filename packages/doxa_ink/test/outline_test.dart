@@ -16,6 +16,21 @@ double _distanceToSegment(PdfPoint p, PdfPoint a, PdfPoint b) {
   );
 }
 
+/// The non-zero winding number of [polygon] around [p]: 0 is outside.
+int _winding(List<PdfPoint> polygon, PdfPoint p) {
+  var winding = 0;
+  for (var i = 0; i < polygon.length; i++) {
+    final a = polygon[i], b = polygon[(i + 1) % polygon.length];
+    final cross = (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y);
+    if (a.y <= p.y) {
+      if (b.y > p.y && cross > 0) winding++;
+    } else if (b.y <= p.y && cross < 0) {
+      winding--;
+    }
+  }
+  return winding;
+}
+
 void main() {
   group('stroke widths (FR-INK-002, FR-INK-004)', () {
     final stroke = InkStroke(
@@ -73,5 +88,39 @@ void main() {
       }
       expect(strokeOutline(dot, const [4, 4], roundCaps: false), hasLength(4));
     });
+  });
+
+  test('FR-INK-004 a hook at the start leaves no gap in a wide flat tip', () {
+    // A stylus often shivers before it moves: tiny steps back and forth,
+    // then a straight 12 pt highlighter stroke to the right.
+    const hook = [
+      PdfPoint(0, 0),
+      PdfPoint(0.6, 0.3),
+      PdfPoint(0.2, 0.1),
+      PdfPoint(0.9, -0.2),
+    ];
+    final points = [...hook, for (var x = 2.0; x <= 60; x += 2) PdfPoint(x, 0)];
+    final outline = strokeOutline(
+      points,
+      List.filled(points.length, 12),
+      roundCaps: false,
+    );
+    expect(outline.every((p) => p.x.isFinite && p.y.isFinite), isTrue);
+    // Everywhere inside the band, near the start included, is covered.
+    for (var x = 1.0; x <= 58; x += 1) {
+      for (final y in [-5.0, -2.5, 0.0, 2.5, 5.0]) {
+        expect(
+          _winding(outline, PdfPoint(x, y)),
+          isNot(0),
+          reason: 'gap at ($x, $y)',
+        );
+      }
+    }
+  });
+
+  test('outline points stay finite when a step goes straight back', () {
+    const points = [PdfPoint(0, 0), PdfPoint(10, 0), PdfPoint(0, 0)];
+    final outline = strokeOutline(points, const [2, 2, 2]);
+    expect(outline.every((p) => p.x.isFinite && p.y.isFinite), isTrue);
   });
 }

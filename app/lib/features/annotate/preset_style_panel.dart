@@ -245,18 +245,19 @@ class PresetStylePanel extends StatelessWidget {
         label(l10n.toolStylePenType),
         SegmentedButton<PenNib>(
           key: const ValueKey('pen-type'),
+          showSelectedIcon: false,
           segments: [
             ButtonSegment(
               value: PenNib.ballpoint,
-              label: Text(l10n.toolStylePenBallpoint),
+              label: _SegmentLabel(l10n.toolStylePenBallpoint),
             ),
             ButtonSegment(
               value: PenNib.fountain,
-              label: Text(l10n.toolStylePenFountain),
+              label: _SegmentLabel(l10n.toolStylePenFountain),
             ),
             ButtonSegment(
               value: PenNib.marker,
-              label: Text(l10n.toolStylePenMarker),
+              label: _SegmentLabel(l10n.toolStylePenMarker),
             ),
           ],
           selected: {preset.nib},
@@ -269,18 +270,19 @@ class PresetStylePanel extends StatelessWidget {
       label(l10n.toolStyleLineStyle),
       SegmentedButton<InkLineStyle>(
         key: const ValueKey('line-style'),
+        showSelectedIcon: false,
         segments: [
           ButtonSegment(
             value: InkLineStyle.solid,
-            label: Text(l10n.toolStyleLineSolid),
+            label: _SegmentLabel(l10n.toolStyleLineSolid),
           ),
           ButtonSegment(
             value: InkLineStyle.dashed,
-            label: Text(l10n.toolStyleLineDashed),
+            label: _SegmentLabel(l10n.toolStyleLineDashed),
           ),
           ButtonSegment(
             value: InkLineStyle.dotted,
-            label: Text(l10n.toolStyleLineDotted),
+            label: _SegmentLabel(l10n.toolStyleLineDotted),
           ),
         ],
         selected: {preset.lineStyle},
@@ -298,18 +300,19 @@ class PresetStylePanel extends StatelessWidget {
       label(l10n.toolStyleStabilisation),
       SegmentedButton<Stabilisation>(
         key: const ValueKey('stabilisation'),
+        showSelectedIcon: false,
         segments: [
           ButtonSegment(
             value: Stabilisation.off,
-            label: Text(l10n.toolStyleStabilisationOff),
+            label: _SegmentLabel(l10n.toolStyleStabilisationOff),
           ),
           ButtonSegment(
             value: Stabilisation.low,
-            label: Text(l10n.toolStyleStabilisationLow),
+            label: _SegmentLabel(l10n.toolStyleStabilisationLow),
           ),
           ButtonSegment(
             value: Stabilisation.high,
-            label: Text(l10n.toolStyleStabilisationHigh),
+            label: _SegmentLabel(l10n.toolStyleStabilisationHigh),
           ),
         ],
         selected: {preset.stabilisation},
@@ -554,4 +557,18 @@ class PresetPreviewPainter extends CustomPainter {
   @override
   bool shouldRepaint(PresetPreviewPainter old) =>
       old.tool != tool || old.preset != preset || old.sample != sample;
+}
+
+/// A segment's label on one line: a long word shrinks a little to fit
+/// rather than breaking in the middle.
+class _SegmentLabel extends StatelessWidget {
+  const _SegmentLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Text(text, maxLines: 1, softWrap: false),
+  );
 }

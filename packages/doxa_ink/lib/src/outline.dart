@@ -29,6 +29,11 @@ List<double> strokeWidths(InkStroke stroke, double width, InkTool tool) {
 /// ends are half circles (the pen); without, they are cut square (the
 /// highlighter's flat tip). A single point gives a circle, or a square
 /// without round caps.
+///
+/// Samples closer than a quarter of the width to the previous one are left
+/// out of the outline (the last one is kept): a stylus shivers a little
+/// before it moves, and those tiny steps back and forth would fold a wide
+/// outline over itself and leave gaps. The centreline is not changed.
 List<PdfPoint> strokeOutline(
   List<PdfPoint> points,
   List<double> widths, {
@@ -36,16 +41,27 @@ List<PdfPoint> strokeOutline(
   int capSegments = 8,
 }) {
   assert(points.isNotEmpty && points.length == widths.length);
-  // Repeated points have no direction; drop them, keeping the widest.
+  // Samples too close to the previous kept one have no reliable direction;
+  // drop them, keeping the widest width.
+  final minStep = widths.reduce(math.max) / 4;
   final pts = <PdfPoint>[points.first];
   final ws = <double>[widths.first];
   for (var i = 1; i < points.length; i++) {
     final p = points[i];
-    if (p.x == pts.last.x && p.y == pts.last.y) {
-      ws.last = math.max(ws.last, widths[i]);
+    final step = math.sqrt(
+      math.pow(p.x - pts.last.x, 2) + math.pow(p.y - pts.last.y, 2),
+    );
+    if (step > 0 && (step >= minStep || i == points.length - 1)) {
+      if (step < minStep && pts.length > 1) {
+        // The last sample replaces a kept one too close to it.
+        pts.last = p;
+        ws.last = math.max(ws.last, widths[i]);
+      } else {
+        pts.add(p);
+        ws.add(widths[i]);
+      }
     } else {
-      pts.add(p);
-      ws.add(widths[i]);
+      ws.last = math.max(ws.last, widths[i]);
     }
   }
   if (pts.length == 1) {
@@ -70,12 +86,17 @@ List<PdfPoint> strokeOutline(
   }
 
   final left = <PdfPoint>[], right = <PdfPoint>[];
+  var nx = 0.0, ny = 1.0;
   for (var i = 0; i < pts.length; i++) {
     final a = pts[math.max(i - 1, 0)];
     final b = pts[math.min(i + 1, pts.length - 1)];
     final dx = b.x - a.x, dy = b.y - a.y;
     final length = math.sqrt(dx * dx + dy * dy);
-    final nx = -dy / length, ny = dx / length;
+    // A step straight back has no direction: keep the previous one.
+    if (length > 0) {
+      nx = -dy / length;
+      ny = dx / length;
+    }
     final r = ws[i] / 2;
     left.add(PdfPoint(pts[i].x + nx * r, pts[i].y + ny * r));
     right.add(PdfPoint(pts[i].x - nx * r, pts[i].y - ny * r));

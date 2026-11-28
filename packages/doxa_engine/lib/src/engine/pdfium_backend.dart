@@ -396,6 +396,9 @@ final class PdfiumBackend implements EngineBackend {
       UpdateAnnotationEdit(:final annotation) => [annotation.pageIndex],
       DeleteAnnotationsEdit(:final pageIndex) => [pageIndex],
     });
+    if (edit is! AddAnnotationsEdit) {
+      _document(documentId).removedSinceLoad = true;
+    }
     switch (edit) {
       case AddAnnotationsEdit(:final annotations):
         // Only Doxa's own are added, and Flutter draws those.
@@ -469,6 +472,7 @@ final class PdfiumBackend implements EngineBackend {
   @override
   SaveResult save(int documentId, String path) {
     final document = _document(documentId);
+    if (document.removedSinceLoad) _reloadEdit(document);
     final result = saver.save(
       editInstance(documentId),
       path: path,
@@ -484,6 +488,23 @@ final class PdfiumBackend implements EngineBackend {
       }
     }
     return result;
+  }
+
+  /// Replaces the editing instance with a copy of itself loaded from
+  /// memory: the copy holds no removed objects, so saving it writes none
+  /// (ADR-0015). On failure the old instance stays and is saved as it is.
+  void _reloadEdit(_Document document) {
+    final edit = document.edit;
+    if (edit == null) return;
+    final bytes = saver.snapshot(edit.doc);
+    if (bytes == null) return;
+    final loaded = _load(MemorySource(bytes), document.password);
+    if (loaded == null) return;
+    _pdf.FPDF_CloseDocument(edit.doc);
+    edit.buffer?.free();
+    document
+      ..edit = loaded
+      ..removedSinceLoad = false;
   }
 
   /// Reopens the render instance on the saved file, so it does not read
@@ -730,6 +751,11 @@ final class _Document {
 
   /// Pages whose annotations changed since the last save.
   final changedPages = <int>{};
+
+  /// Whether an annotation was removed or rebuilt in the editing instance
+  /// since it was loaded: PDFium still writes the removed objects of an
+  /// instance, so the next save starts from a fresh one (ADR-0015).
+  bool removedSinceLoad = false;
   final pages = <int, _PagePtr>{}; // insertion order = LRU order
   final texts = <int, PageText>{};
 }
