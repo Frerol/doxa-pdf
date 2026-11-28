@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import 'package:doxa_pdf/features/annotate/annotation_tools.dart';
+import 'package:doxa_pdf/features/library/library_database.dart';
+import 'package:doxa_pdf/features/library/library_repository.dart';
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+
+  test('FR-INK-009 an edited preset comes back after a restart', () async {
+    final db = LibraryDatabase.memory();
+    addTearDown(db.close);
+    final library = LibraryRepository(db);
+
+    final before = AnnotationTools(store: library);
+    addTearDown(before.dispose);
+    await before.load();
+    final edited = before
+        .presets(AnnotationTool.pen)[2]
+        .copyWith(colour: 0xFF7048E8, width: 3.5, opacity: 0.6);
+    before.updatePreset(AnnotationTool.pen, 2, edited);
+    await before.flush();
+
+    final after = AnnotationTools(store: library);
+    addTearDown(after.dispose);
+    await after.load();
+    expect(after.presets(AnnotationTool.pen)[2], edited);
+    // Only the edited slot changed.
+    expect(
+      after.presets(AnnotationTool.pen)[1],
+      defaultPresets(AnnotationTool.pen)[1],
+    );
+    expect(
+      after.presets(AnnotationTool.underline),
+      defaultPresets(AnnotationTool.underline),
+    );
+  });
+
+  test('FR-INK-009 a newer version\'s preset keys survive an edit', () async {
+    final store = MemoryPresetStore();
+    store.rows[('pen', 0)] = {
+      'colour': 0xFF000000,
+      'width': 2.0,
+      'opacity': 1.0,
+      'pressure': true,
+      'lineStyle': 'dashed',
+    };
+    final tools = AnnotationTools(store: store);
+    addTearDown(tools.dispose);
+    await tools.load();
+    final preset = tools.presets(AnnotationTool.pen)[0];
+    tools.updatePreset(AnnotationTool.pen, 0, preset.copyWith(width: 4));
+    await tools.flush();
+    expect(store.rows[('pen', 0)], containsPair('lineStyle', 'dashed'));
+    expect(store.rows[('pen', 0)], containsPair('width', 4.0));
+  });
+
+  test('broken or unknown preset rows leave the defaults in place', () async {
+    final store = MemoryPresetStore();
+    store.rows[('pen', 1)] = {'colour': 'red', 'width': -1, 'opacity': 7};
+    store.rows[('pen', 9)] = {'colour': 0xFFFF0000};
+    store.rows[('crayon', 0)] = {'colour': 0xFFFF0000};
+    final tools = AnnotationTools(store: store);
+    addTearDown(tools.dispose);
+    await tools.load();
+    expect(
+      tools.presets(AnnotationTool.pen),
+      defaultPresets(AnnotationTool.pen),
+    );
+  });
+
+  test('FR-ANNO-009 a colour chosen again moves to the front once', () {
+    final saved = <List<int>>[];
+    final tools = AnnotationTools(
+      onSettings: ({
+        required edge,
+        required stylusOnly,
+        required recentColours,
+      }) => saved.add(recentColours),
+    );
+    addTearDown(tools.dispose);
+    void pick(int colour) => tools.updatePreset(
+      AnnotationTool.pen,
+      0,
+      tools.presets(AnnotationTool.pen)[0].copyWith(colour: colour),
+    );
+    pick(0xFF000001);
+    pick(0xFF000002);
+    pick(0xFF000001);
+    expect(tools.recentColours, [0xFF000001, 0xFF000002]);
+    expect(saved.last, tools.recentColours);
+    for (var i = 0; i < AnnotationTools.maxRecentColours + 3; i++) {
+      pick(0xFF000100 + i);
+    }
+    expect(tools.recentColours, hasLength(AnnotationTools.maxRecentColours));
+    expect(
+      tools.recentColours.first,
+      0xFF000100 + AnnotationTools.maxRecentColours + 2,
+    );
+  });
+}

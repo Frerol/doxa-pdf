@@ -7,14 +7,16 @@ import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
 import 'package:doxa_platform/doxa_platform.dart';
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter/foundation.dart';
 
+import '../annotate/annotation_toolbar.dart';
 import '../library/document_identity.dart';
 import '../library/library_database.dart';
 import '../library/library_repository.dart';
 import 'annotation_layer.dart';
 
 /// Coordinates the overlay, durable log and editing instance (ADR-0013).
-final class AnnotationSession {
+final class AnnotationSession implements ToolHistory {
   AnnotationSession({
     required this.library,
     required this.documentId,
@@ -98,8 +100,15 @@ final class AnnotationSession {
   bool get _inputInProgress =>
       _group != null || (strokeInProgress?.call() ?? false);
   bool get isBusy => _inputInProgress || _saving != null || _restoring;
+  @override
   bool get canUndo => _history.canUndo;
+  @override
   bool get canRedo => _history.canRedo;
+
+  /// Notifies when [canUndo] or [canRedo] may have changed.
+  @override
+  Listenable get historyChanges => _historyChanges;
+  final _historyChanges = _Changes();
 
   JournalSessionsCompanion get _row => JournalSessionsCompanion.insert(
     documentId: Value(documentId),
@@ -126,6 +135,7 @@ final class AnnotationSession {
     }
     annotations.apply(command);
     _history.record(command);
+    _historyChanges.notify();
     if (_group case final group?) {
       group.add(command);
     } else {
@@ -146,6 +156,7 @@ final class AnnotationSession {
 
   Future<void> endGroup() async {
     _history.endGroup();
+    _historyChanges.notify();
     if (--_groupDepth > 0) return;
     final commands = _group!;
     _group = null;
@@ -158,17 +169,21 @@ final class AnnotationSession {
     }
   }
 
+  @override
   Future<void> undo() async {
     if (_saving case final saving?) await saving;
     if (_history.undo() case final command?) {
+      _historyChanges.notify();
       annotations.apply(command);
       await _finish(command);
     }
   }
 
+  @override
   Future<void> redo() async {
     if (_saving case final saving?) await saving;
     if (_history.redo() case final command?) {
+      _historyChanges.notify();
       annotations.apply(command);
       await _finish(command);
     }
@@ -273,6 +288,7 @@ final class AnnotationSession {
       final group = CommandGroup(applied);
       annotations.apply(group);
       _history.record(group);
+      _historyChanges.notify();
       if (changed || session.location != journalLocationOf(location)) {
         await _finish(group, replacement: applied);
       } else {
@@ -457,5 +473,10 @@ final class AnnotationSession {
     _timer?.cancel();
     await _saving;
     await _pending;
+    _historyChanges.dispose();
   }
+}
+
+final class _Changes extends ChangeNotifier {
+  void notify() => notifyListeners();
 }

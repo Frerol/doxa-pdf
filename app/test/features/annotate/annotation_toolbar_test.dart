@@ -1,0 +1,359 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import 'package:doxa_engine/doxa_engine.dart';
+import 'package:doxa_engine/testing.dart';
+import 'package:doxa_pdf/features/annotate/annotation_toolbar.dart';
+import 'package:doxa_pdf/features/annotate/annotation_tools.dart';
+import 'package:doxa_pdf/features/annotate/preset_style_panel.dart';
+import 'package:doxa_pdf/features/reader/reader_page.dart';
+import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../reader/test_images.dart';
+
+final class _History implements ToolHistory {
+  final _changes = ChangeNotifier();
+  @override
+  bool canUndo = false;
+  @override
+  bool canRedo = false;
+  int undos = 0;
+  int redos = 0;
+
+  @override
+  Listenable get historyChanges => _changes;
+
+  // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+  void changed() => _changes.notifyListeners();
+
+  @override
+  Future<void> undo() async => undos++;
+  @override
+  Future<void> redo() async => redos++;
+}
+
+Widget _app(Widget home) => MaterialApp(
+  localizationsDelegates: const [
+    AppLocalizations.delegate,
+    ...GlobalMaterialLocalizations.delegates,
+  ],
+  supportedLocales: AppLocalizations.supportedLocales,
+  locale: const Locale('en'),
+  home: home,
+);
+
+void _screen(WidgetTester tester, Size size) {
+  tester.view
+    ..physicalSize = size
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+Future<AnnotationTools> _dock(
+  WidgetTester tester, {
+  Size size = const Size(1280, 800),
+  ToolHistory? history,
+  AnnotationTools? tools,
+}) async {
+  _screen(tester, size);
+  final state = tools ?? AnnotationTools();
+  addTearDown(state.dispose);
+  await tester.pumpWidget(
+    _app(
+      Scaffold(
+        body: AnnotationDock(
+          tools: state,
+          history: history,
+          child: const ColoredBox(
+            key: ValueKey('page'),
+            color: Color(0xFFEEEEEE),
+          ),
+        ),
+      ),
+    ),
+  );
+  return state;
+}
+
+Finder _tool(AnnotationTool tool) => find.byKey(ValueKey('tool-${tool.name}'));
+
+Color? _tint(WidgetTester tester, AnnotationTool tool) => tester
+    .widget<Icon>(find.descendant(of: _tool(tool), matching: find.byType(Icon)))
+    .color;
+
+Future<void> _dragToolbarTo(WidgetTester tester, ToolbarEdge edge) async {
+  final handle = find.byTooltip('Move the toolbar');
+  final gesture = await tester.startGesture(tester.getCenter(handle));
+  await gesture.moveBy(const Offset(20, 20));
+  await tester.pump();
+  final zone = find.byKey(ValueKey('dock-${edge.name}'));
+  expect(zone, findsOneWidget);
+  await gesture.moveTo(tester.getCenter(zone));
+  await tester.pump();
+  await gesture.up();
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('FR-ANNO-009 a tool stays chosen until another is picked', (
+    tester,
+  ) async {
+    final tools = await _dock(tester);
+    expect(tools.active, isNull);
+    await tester.tap(_tool(AnnotationTool.pen));
+    await tester.pumpAndSettle();
+    expect(tools.active, AnnotationTool.pen);
+    // The active tool wears its preset's colour.
+    expect(
+      _tint(tester, AnnotationTool.pen),
+      tools.preset(AnnotationTool.pen)!.color,
+    );
+    expect(
+      _tint(tester, AnnotationTool.underline),
+      isNot(tools.preset(AnnotationTool.underline)!.color),
+    );
+
+    await tester.tap(_tool(AnnotationTool.underline));
+    await tester.pumpAndSettle();
+    expect(tools.active, AnnotationTool.underline);
+    expect(find.byType(PresetStylePanel), findsNothing);
+  });
+
+  testWidgets('FR-INK-009 a second tap opens the style panel, which edits the '
+      'preset in place', (tester) async {
+    final tools = await _dock(tester);
+    await tester.tap(_tool(AnnotationTool.pen));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('preset-pen-2')));
+    await tester.pumpAndSettle();
+    expect(tools.chosenIndex(AnnotationTool.pen), 2);
+    expect(find.byType(PresetStylePanel), findsNothing);
+
+    // Tapping the chosen preset, or the active tool, opens its style.
+    await tester.tap(find.byKey(const ValueKey('preset-pen-2')));
+    await tester.pumpAndSettle();
+    expect(find.byType(PresetStylePanel), findsOneWidget);
+    final colour = presetSwatches.firstWhere(
+      (c) => c != tools.preset(AnnotationTool.pen)!.colour,
+    );
+    await tester.tap(find.byKey(ValueKey('swatch-$colour')));
+    await tester.pumpAndSettle();
+    expect(tools.presets(AnnotationTool.pen)[2].colour, colour);
+    expect(
+      tools.presets(AnnotationTool.pen)[1],
+      defaultPresets(AnnotationTool.pen)[1],
+    );
+    // The colour is now a recent one, and the preview follows the preset.
+    expect(tools.recentColours.first, colour);
+    final preview = tester.widget<CustomPaint>(
+      find.descendant(
+        of: find.byType(PresetStylePanel),
+        matching: find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is PresetPreviewPainter,
+        ),
+      ),
+    );
+    expect((preview.painter! as PresetPreviewPainter).preset.colour, colour);
+
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(_tint(tester, AnnotationTool.pen), Color(colour));
+
+    await tester.tap(_tool(AnnotationTool.pen));
+    await tester.pumpAndSettle();
+    expect(find.byType(PresetStylePanel), findsOneWidget);
+  });
+
+  testWidgets('undo and redo follow the history', (tester) async {
+    final history = _History();
+    await _dock(tester, history: history);
+    IconButton button(String tooltip) => tester.widget<IconButton>(
+      find.ancestor(
+        of: find.byTooltip(tooltip),
+        matching: find.byType(IconButton),
+      ),
+    );
+    expect(button('Undo').onPressed, isNull);
+    expect(button('Redo').onPressed, isNull);
+
+    history.canUndo = true;
+    history.changed();
+    await tester.pump();
+    expect(button('Undo').onPressed, isNotNull);
+    expect(button('Redo').onPressed, isNull);
+    await tester.tap(find.byTooltip('Undo'));
+    expect(history.undos, 1);
+
+    history
+      ..canUndo = false
+      ..canRedo = true
+      ..changed();
+    await tester.pump();
+    expect(button('Undo').onPressed, isNull);
+    await tester.tap(find.byTooltip('Redo'));
+    expect(history.redos, 1);
+  });
+
+  for (final size in const [Size(1280, 800), Size(800, 1280)]) {
+    final orientation = size.width > size.height ? 'landscape' : 'portrait';
+    testWidgets('the row docks to every edge in $orientation', (tester) async {
+      final tools = await _dock(tester, size: size);
+      final page = find.byKey(const ValueKey('page'));
+      for (final edge in [
+        ToolbarEdge.left,
+        ToolbarEdge.bottom,
+        ToolbarEdge.right,
+        ToolbarEdge.top,
+      ]) {
+        await _dragToolbarTo(tester, edge);
+        expect(tools.edge, edge);
+        final first = tester.getRect(_tool(AnnotationTool.smartHighlighter));
+        final second = tester.getRect(_tool(AnnotationTool.smartPen));
+        final area = tester.getRect(page);
+        // A rail on the sides, a row on top and bottom, beside the page.
+        if (edge.vertical) {
+          expect(second.left, first.left);
+          expect(second.top, greaterThan(first.top));
+        } else {
+          expect(second.top, first.top);
+          expect(second.left, greaterThan(first.left));
+        }
+        switch (edge) {
+          case ToolbarEdge.left:
+            expect(first.right, lessThanOrEqualTo(area.left));
+          case ToolbarEdge.right:
+            expect(first.left, greaterThanOrEqualTo(area.right));
+          case ToolbarEdge.top:
+            expect(first.bottom, lessThanOrEqualTo(area.top));
+          case ToolbarEdge.bottom:
+            expect(first.top, greaterThanOrEqualTo(area.bottom));
+        }
+      }
+    });
+  }
+
+  testWidgets('phones keep the row at the top, presets at the bottom in '
+      'portrait', (tester) async {
+    final tools = await _dock(
+      tester,
+      size: const Size(400, 800),
+      tools: AnnotationTools(edge: ToolbarEdge.left),
+    );
+    expect(find.byTooltip('Move the toolbar'), findsNothing);
+    final page = tester.getRect(find.byKey(const ValueKey('page')));
+    expect(
+      tester.getRect(_tool(AnnotationTool.pen)).bottom,
+      lessThanOrEqualTo(page.top),
+    );
+
+    await tester.tap(_tool(AnnotationTool.pen));
+    await tester.pumpAndSettle();
+    expect(tools.active, AnnotationTool.pen);
+    final preset = tester.getRect(find.byKey(const ValueKey('preset-pen-0')));
+    final pageNow = tester.getRect(find.byKey(const ValueKey('page')));
+    expect(preset.top, greaterThanOrEqualTo(pageNow.bottom));
+  });
+
+  testWidgets('Back leaves the active tool before the document', (
+    tester,
+  ) async {
+    _screen(tester, const Size(1280, 800));
+    final tools = AnnotationTools();
+    addTearDown(tools.dispose);
+    final decoder = await FakeDecoder.create(tester);
+    await tester.pumpWidget(
+      _app(
+        Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ReaderPage(
+                      engine: Future.value(
+                        FakePdfEngine({
+                          'a.pdf': const FakeDocument(
+                            pages: [FakePage(width: 400, height: 600)],
+                          ),
+                        }),
+                      ),
+                      source: const FileSource('a.pdf'),
+                      title: 'a.pdf',
+                      decoder: decoder.call,
+                      tools: tools,
+                    ),
+                  ),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    await tester.tap(_tool(AnnotationTool.pen));
+    await tester.pumpAndSettle();
+    expect(tools.active, AnnotationTool.pen);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(tools.active, isNull);
+    expect(find.byType(ReaderPage), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderPage), findsNothing);
+  });
+
+  testWidgets('the page keeps its state when the row moves or hides', (
+    tester,
+  ) async {
+    _screen(tester, const Size(1280, 800));
+    final tools = AnnotationTools();
+    addTearDown(tools.dispose);
+    var created = 0;
+    Widget dock({required bool visible, bool overlay = false}) => _app(
+      Scaffold(
+        body: AnnotationDock(
+          tools: tools,
+          history: null,
+          visible: visible,
+          overlay: overlay,
+          child: _Counted(onCreate: () => created++),
+        ),
+      ),
+    );
+    await tester.pumpWidget(dock(visible: true));
+    tools.dock(ToolbarEdge.right);
+    await tester.pump();
+    await tester.pumpWidget(dock(visible: false));
+    await tester.pumpWidget(dock(visible: true, overlay: true));
+    tools.dock(ToolbarEdge.top);
+    await tester.pump();
+    expect(created, 1);
+  });
+}
+
+class _Counted extends StatefulWidget {
+  const _Counted({required this.onCreate});
+  final VoidCallback onCreate;
+
+  @override
+  State<_Counted> createState() => _CountedState();
+}
+
+class _CountedState extends State<_Counted> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onCreate();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.expand();
+}

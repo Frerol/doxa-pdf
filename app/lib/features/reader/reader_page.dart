@@ -12,6 +12,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 import '../../src/doxa_theme.dart';
+import '../annotate/annotation_toolbar.dart';
+import '../annotate/annotation_tools.dart';
 import '../dictionary/dictionary_library.dart';
 import '../dictionary/dictionary_popup.dart';
 import '../library/document_identity.dart';
@@ -79,6 +81,7 @@ class ReaderPage extends StatefulWidget {
     this.openedIdentity,
     this.onAnnotationSession,
     this.active = true,
+    this.tools,
   });
 
   final Future<PdfEngine> engine;
@@ -122,6 +125,9 @@ class ReaderPage extends StatefulWidget {
   final String? openedIdentity;
   final ValueChanged<AnnotationSession?>? onAnnotationSession;
   final bool active;
+
+  /// The annotation tool row (§7, "Annotation toolbar"); none when null.
+  final AnnotationTools? tools;
 
   @override
   State<ReaderPage> createState() => _ReaderPageState();
@@ -364,7 +370,7 @@ class _ReaderPageState extends State<ReaderPage> {
       if (!mounted) return;
       if (controller.annotationSession case final session?) {
         controller.liveStroke.removeListener(session.onStrokeChanged);
-        controller.annotationSession = null;
+        setState(() => controller.annotationSession = null);
         widget.onAnnotationSession?.call(null);
         await session.dispose();
       }
@@ -378,7 +384,8 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   void _attachSession(ReaderController controller, AnnotationSession session) {
-    controller.annotationSession = session;
+    // Rebuilds so the tool row's undo and redo follow the session.
+    setState(() => controller.annotationSession = session);
     controller.liveStroke.addListener(session.onStrokeChanged);
     widget.onAnnotationSession?.call(session);
   }
@@ -543,6 +550,22 @@ class _ReaderPageState extends State<ReaderPage> {
 
   /// The page with the side panel: beside it on wide screens, over it on
   /// phones, where picking an entry closes it.
+  Widget _withTools(
+    ReaderController controller, {
+    required bool visible,
+    required Widget child,
+  }) {
+    final tools = widget.tools;
+    if (tools == null || controller.info.pageCount == 0) return child;
+    return AnnotationDock(
+      tools: tools,
+      history: controller.annotationSession,
+      visible: visible,
+      overlay: _fullscreen,
+      child: child,
+    );
+  }
+
   Widget _withPanel(
     ReaderController controller, {
     required bool showPanel,
@@ -681,35 +704,42 @@ class _ReaderPageState extends State<ReaderPage> {
           c,
           // The panel stays when the bars hide (UX §7).
           showPanel: dockPanel,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: ReaderView(
-                  controller: c,
-                  probe: _probe,
-                  onLink: _follow,
-                  onTap: _onPageTap,
-                  selection: _selection,
-                  colorFilter: pageColorFilter(
-                    colorMode,
-                    background:
-                        settings?.customBackground ?? defaultCustomBackground,
-                    text: settings?.customText ?? defaultCustomText,
-                  ),
-                  sheetColor: sheetColor(
-                    colorMode,
-                    background:
-                        settings?.customBackground ?? defaultCustomBackground,
-                  ),
-                ),
-              ),
-              if (showBars && c.info.pageCount > 0)
-                ...readerChrome(controller: c, onGoToPage: () => _goToPage(c)),
-              if (_selection case final selection?)
+          child: _withTools(
+            c,
+            visible: showBars,
+            child: Stack(
+              children: [
                 Positioned.fill(
-                  child: _SelectionBar(selection: selection, reader: c),
+                  child: ReaderView(
+                    controller: c,
+                    probe: _probe,
+                    onLink: _follow,
+                    onTap: _onPageTap,
+                    selection: _selection,
+                    colorFilter: pageColorFilter(
+                      colorMode,
+                      background:
+                          settings?.customBackground ?? defaultCustomBackground,
+                      text: settings?.customText ?? defaultCustomText,
+                    ),
+                    sheetColor: sheetColor(
+                      colorMode,
+                      background:
+                          settings?.customBackground ?? defaultCustomBackground,
+                    ),
+                  ),
                 ),
-            ],
+                if (showBars && c.info.pageCount > 0)
+                  ...readerChrome(
+                    controller: c,
+                    onGoToPage: () => _goToPage(c),
+                  ),
+                if (_selection case final selection?)
+                  Positioned.fill(
+                    child: _SelectionBar(selection: selection, reader: c),
+                  ),
+              ],
+            ),
           ),
         ),
         (_, _Failure.password || _Failure.wrongPassword) =>
@@ -731,16 +761,27 @@ class _ReaderPageState extends State<ReaderPage> {
     // are undone only with the history buttons: walking back through them
     // first sent readers to page 1 when they wanted to leave (maintainer
     // decision after the tablet check of #50).
-    return PopScope(
-      canPop: !widget.active || !_searchOpen,
+    // Back also leaves the active tool before the document (§7 "Phones").
+    final tools = widget.tools;
+    Widget guarded(bool toolActive) => PopScope(
+      canPop: !widget.active || (!_searchOpen && !toolActive),
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop || !_searchOpen || !widget.active) return;
-        setState(() {
-          _search?.close();
-          _searchOpen = false;
-        });
+        if (didPop || !widget.active) return;
+        if (_searchOpen) {
+          setState(() {
+            _search?.close();
+            _searchOpen = false;
+          });
+        } else if (toolActive) {
+          tools?.select(null);
+        }
       },
       child: body,
+    );
+    if (tools == null) return guarded(false);
+    return ListenableBuilder(
+      listenable: tools,
+      builder: (context, _) => guarded(tools.active != null),
     );
   }
 }

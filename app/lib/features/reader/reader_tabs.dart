@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 import '../../src/doxa_theme.dart';
+import '../annotate/annotation_tools.dart';
 import '../library/library_repository.dart';
 import '../settings/app_settings.dart';
 import 'annotation_session.dart';
@@ -250,9 +251,13 @@ class ReaderWorkspace extends StatefulWidget {
     required this.engine,
     this.settings,
     this.library,
+    this.tools,
   });
 
   final ReaderTabs tabs;
+
+  /// The annotation toolbar's state; a workspace of its own when null.
+  final AnnotationTools? tools;
   final Future<PdfEngine> engine;
   final SettingsController? settings;
   final LibraryRepository? library;
@@ -268,6 +273,10 @@ class _ReaderWorkspaceState extends State<ReaderWorkspace> {
   /// For each tab shown, completes once its page's engine work is done.
   final _shown = <ReaderTab, Completer<void>>{};
 
+  AnnotationTools? _ownTools;
+  AnnotationTools get _tools =>
+      widget.tools ?? (_ownTools ??= AnnotationTools());
+
   @override
   void initState() {
     super.initState();
@@ -277,6 +286,7 @@ class _ReaderWorkspaceState extends State<ReaderWorkspace> {
   @override
   void dispose() {
     widget.tabs.removeListener(_onTabs);
+    _ownTools?.dispose();
     super.dispose();
   }
 
@@ -393,6 +403,7 @@ class _ReaderWorkspaceState extends State<ReaderWorkspace> {
       title: tab.title,
       settings: widget.settings,
       library: widget.library,
+      tools: _tools,
       libraryId: tab.libraryId,
       journalLocation: tab.journalLocation,
       openedIdentity: tab._openedIdentity,

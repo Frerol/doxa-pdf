@@ -11,6 +11,7 @@ import 'generated/schema_v1.dart' as v1;
 import 'generated/schema_v2.dart' as v2;
 import 'generated/schema_v3.dart' as v3;
 import 'generated/schema_v4.dart' as v4;
+import 'generated/schema_v5.dart' as v5;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -158,4 +159,44 @@ void main() {
       },
     );
   });
+  test(
+    'FR-INK-009 v4 to v5 keeps the journal and starts without presets',
+    () async {
+      final started = DateTime.utc(2026, 11, 28).millisecondsSinceEpoch ~/ 1000;
+      final session = v4.JournalSessionsData(
+        documentId: 7,
+        location: 'content://provider/7',
+        baseIdentity: 'base',
+        displayName: 'Notes.pdf',
+        startedAt: started,
+        format: 1,
+      );
+      const entry = v4.JournalEntriesData(
+        sessionId: 7,
+        sequence: 0,
+        command: '{}',
+      );
+      await verifier.testWithDataIntegrity(
+        oldVersion: 4,
+        newVersion: 5,
+        createOld: v4.DatabaseAtV4.new,
+        createNew: v5.DatabaseAtV5.new,
+        openTestedDatabase: LibraryDatabase.new,
+        createItems: (batch, oldDb) {
+          batch
+            ..insert(oldDb.journalSessions, session)
+            ..insert(oldDb.journalEntries, entry);
+        },
+        validateItems: (newDb) async {
+          expect(await newDb.select(newDb.journalSessions).get(), [
+            v5.JournalSessionsData.fromJson(session.toJson()),
+          ]);
+          expect(await newDb.select(newDb.journalEntries).get(), [
+            v5.JournalEntriesData.fromJson(entry.toJson()),
+          ]);
+          expect(await newDb.select(newDb.presets).get(), isEmpty);
+        },
+      );
+    },
+  );
 }

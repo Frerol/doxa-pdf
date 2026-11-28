@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 import '../../src/doxa_theme.dart';
+import '../annotate/annotation_tools.dart';
 import '../dev/dev_documents.dart';
 import '../dictionary/dictionary_popup.dart';
 import '../reader/reader_tabs.dart';
@@ -84,6 +85,9 @@ class _LibraryHomeState extends State<LibraryHome> {
   /// The open documents (FR-FILE-007); they stay open when the user goes
   /// back here, and opening a document from here adds a tab.
   final _readerTabs = ReaderTabs();
+
+  /// The annotation toolbar's state, shared by every tab (§7).
+  late final _tools = _createTools();
   bool _readerShown = false;
 
   /// Until the saved tabs are back, incoming documents wait.
@@ -138,6 +142,32 @@ class _LibraryHomeState extends State<LibraryHome> {
     );
   }
 
+  AnnotationTools _createTools() {
+    final settings = widget.settings;
+    final saved = settings.value;
+    final tools = AnnotationTools(
+      store: widget.library,
+      edge: saved.toolbarEdge,
+      stylusOnly: saved.stylusOnly,
+      recentColours: saved.recentColours,
+      onSettings:
+          ({required edge, required stylusOnly, required recentColours}) =>
+              settings.update(
+                settings.value.copyWith(
+                  toolbarEdge: edge,
+                  stylusOnly: stylusOnly,
+                  recentColours: recentColours,
+                ),
+              ),
+    );
+    unawaited(
+      tools.load().catchError(
+        (Object error) => debugPrint('Doxa: cannot read presets: $error'),
+      ),
+    );
+    return tools;
+  }
+
   @override
   void dispose() {
     unawaited(_incoming?.cancel());
@@ -147,6 +177,7 @@ class _LibraryHomeState extends State<LibraryHome> {
       ..removeListener(_saveTabs)
       ..removeListener(_markActiveRead)
       ..dispose();
+    _tools.dispose();
     _selection.dispose();
     super.dispose();
   }
@@ -517,6 +548,7 @@ class _LibraryHomeState extends State<LibraryHome> {
             MaterialPageRoute<void>(
               builder: (_) => ReaderWorkspace(
                 tabs: _readerTabs,
+                tools: _tools,
                 library: widget.library,
                 engine: readerEngine ??= Future.sync(engine),
                 settings: widget.settings,
