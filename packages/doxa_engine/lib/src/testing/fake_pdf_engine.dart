@@ -17,6 +17,7 @@ final class FakePage {
     this.rotation = 0,
     this.cropOrigin = const PdfPoint(0, 0),
     this.text = '',
+    this.charBoxes,
     this.label,
     this.links = const [],
     this.annotations = const [],
@@ -30,8 +31,14 @@ final class FakePage {
   /// The bottom-left corner of the crop box in PDF user space.
   final PdfPoint cropOrigin;
 
-  /// Page text. Char `i` gets a 10 × 12 pt box on one line, in order.
+  /// Page text. Char `i` gets a 10 × 12 pt box on one line, in order,
+  /// unless [charBoxes] gives the boxes.
   final String text;
+
+  /// One box per char of [text] in PDF user space, null for a char without
+  /// one (the spaces and line breaks PDFium adds), for pages laid out in
+  /// several lines or columns.
+  final List<PdfRect?>? charBoxes;
   final String? label;
   final List<PageLink> links;
 
@@ -289,6 +296,25 @@ final class FakePdfEngine implements PdfEngine {
   static PageText _text(int index, FakePage page) {
     final units = page.text.length;
     final boxes = Float64List(units * 4);
+    if (page.charBoxes case final given?) {
+      if (given.length != units) {
+        throw ArgumentError('One box per char of the page text');
+      }
+      for (final (i, box) in given.indexed) {
+        if (box == null) continue;
+        boxes
+          ..[i * 4] = box.left
+          ..[i * 4 + 1] = box.bottom
+          ..[i * 4 + 2] = box.right
+          ..[i * 4 + 3] = box.top;
+      }
+      return PageText(
+        pageIndex: index,
+        text: page.text,
+        charIndexOfUnit: Int32List.fromList(List.generate(units, (i) => i)),
+        charBoxes: boxes,
+      );
+    }
     for (var i = 0; i < units; i++) {
       boxes
         ..[i * 4] = 72 + i * 10

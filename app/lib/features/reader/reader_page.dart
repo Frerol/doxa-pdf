@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'dart:async';
-import 'dart:math' as math;
 
+import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
 import 'package:doxa_platform/doxa_platform.dart';
 import 'package:flutter/foundation.dart';
@@ -14,6 +14,8 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../src/doxa_theme.dart';
 import '../annotate/annotation_toolbar.dart';
 import '../annotate/annotation_tools.dart';
+import '../annotate/markup_input.dart';
+import '../annotate/markup_menu.dart';
 import '../dictionary/dictionary_library.dart';
 import '../dictionary/dictionary_popup.dart';
 import '../library/document_identity.dart';
@@ -140,6 +142,57 @@ class _ReaderPageState extends State<ReaderPage> {
   ReaderController? _controller;
   SearchSession? _search;
   TextSelectionController? _selection;
+
+  /// What the active text markup tool does on the page (#180).
+  MarkupInput? _input;
+
+  /// The markup whose menu is open (FR-MARK-005).
+  ({int page, String id})? _tappedMarkup;
+
+  /// Records annotation commands, or null when the document cannot take
+  /// them (still opening its editing instance, or read-only).
+  Future<void> Function(AnnotationCommand)? _recorder(
+    ReaderController controller,
+  ) {
+    final session = controller.annotationSession;
+    if (session == null || session.readOnly) return null;
+    return (command) => session.apply(command).catchError((Object error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context).annotationEditFailed),
+        ),
+      );
+    });
+  }
+
+  /// Opens the menu of the Doxa markup under [position], if any; a tap
+  /// while a menu is open only closes it.
+  Future<bool> _onAnnotationTap(ReaderController c, Offset position) async {
+    if (_tappedMarkup != null) {
+      setState(() => _tappedMarkup = null);
+      return true;
+    }
+    if (_recorder(c) == null) return false;
+    final layout = c.layout;
+    if (layout == null) return false;
+    final point = c.toDocument(position);
+    final page = layout.pageAt(point);
+    if (!layout.pageRect(page).contains(point)) return false;
+    final user = c.userPoint(page, point);
+    if (user == null) return false;
+    final markups = c.annotations.drawn(page).whereType<TextMarkup>().toList();
+    // The last drawn is on top.
+    for (final markup in markups.reversed) {
+      if (markup.quads.any((quad) => quadContains(quad, user))) {
+        _selection?.clear();
+        setState(() => _tappedMarkup = (page: page, id: markup.id));
+        return true;
+      }
+    }
+    return false;
+  }
+
   bool _searchOpen = false;
 
   PageColorMode _localColorMode = PageColorMode.normal;
@@ -264,6 +317,13 @@ class _ReaderPageState extends State<ReaderPage> {
           _controller = controller;
           _search = SearchSession(controller);
           _selection = TextSelectionController(controller);
+          if (widget.tools case final tools?) {
+            _input = MarkupInput(
+              reader: controller,
+              tools: tools,
+              apply: () => _recorder(controller),
+            );
+          }
         case PasswordRequired():
           _failure = _Failure.password;
         case WrongPassword():
@@ -550,6 +610,17 @@ class _ReaderPageState extends State<ReaderPage> {
 
   /// The page with the side panel: beside it on wide screens, over it on
   /// phones, where picking an entry closes it.
+  /// The preview colour of the text a markup tool is dragged over.
+  Color? _draftColor() {
+    final tools = widget.tools;
+    final tool = tools?.active;
+    if (tools == null || tool == null || markupKindOf(tool) == null) {
+      return null;
+    }
+    final preset = tools.preset(tool)!;
+    return preset.color.withValues(alpha: 0.35 * preset.opacity);
+  }
+
   Widget _withTools(
     ReaderController controller, {
     required bool visible,
@@ -716,6 +787,11 @@ class _ReaderPageState extends State<ReaderPage> {
                     onLink: _follow,
                     onTap: _onPageTap,
                     selection: _selection,
+                    input: _input,
+                    draftColor: _draftColor(),
+                    onAnnotationTap: widget.tools == null
+                        ? null
+                        : (position) => _onAnnotationTap(c, position),
                     colorFilter: pageColorFilter(
                       colorMode,
                       background:
@@ -736,7 +812,25 @@ class _ReaderPageState extends State<ReaderPage> {
                   ),
                 if (_selection case final selection?)
                   Positioned.fill(
-                    child: _SelectionBar(selection: selection, reader: c),
+                    child: _SelectionBar(
+                      selection: selection,
+                      reader: c,
+                      tools: widget.tools,
+                      record: _recorder(c),
+                    ),
+                  ),
+                if ((_tappedMarkup, _recorder(c)) case (
+                  final tapped?,
+                  final record?,
+                ))
+                  Positioned.fill(
+                    child: MarkupMenu(
+                      reader: c,
+                      page: tapped.page,
+                      id: tapped.id,
+                      apply: record,
+                      onClose: () => setState(() => _tappedMarkup = null),
+                    ),
                   ),
               ],
             ),
@@ -1023,12 +1117,20 @@ class _SearchBarState extends State<_SearchBar> {
 
 /// Actions for selected text (FR-TEXT-004), floating next to the
 /// selection as on Android: above it, or below it when there is no room
-/// above. It follows the selection while the view pans and zooms. M2 adds
-/// markup here.
+/// above. It follows the selection while the view pans and zooms. With a
+/// document that takes annotations, it also marks the selection with each
+/// markup type and the preset its tool has chosen (#180).
 class _SelectionBar extends StatelessWidget {
-  const _SelectionBar({required this.selection, required this.reader});
+  const _SelectionBar({
+    required this.selection,
+    required this.reader,
+    this.tools,
+    this.record,
+  });
   final TextSelectionController selection;
   final ReaderController reader;
+  final AnnotationTools? tools;
+  final Future<void> Function(AnnotationCommand)? record;
 
   Future<void> _copy(BuildContext context) async {
     final l10n = AppLocalizations.of(context);
@@ -1054,9 +1156,29 @@ class _SelectionBar extends StatelessWidget {
     );
   }
 
+  void _mark(MarkupKind kind) {
+    final selected = selection.selection.value;
+    final text = selection.pageText;
+    final tools = this.tools, record = this.record;
+    if (selected == null || text == null || tools == null || record == null) {
+      return;
+    }
+    final markup = markupOver(
+      text,
+      selected.first,
+      selected.last,
+      kind: kind,
+      preset: tools.preset(markupToolOf(kind))!,
+    );
+    selection.clear();
+    if (markup != null) unawaited(record(AddAnnotations([markup])));
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final compact = MediaQuery.sizeOf(context).width < compactToolbarWidth;
+    final canMark = tools != null && record != null;
     return ValueListenableBuilder(
       valueListenable: selection.selection,
       builder: (context, selected, _) {
@@ -1067,29 +1189,66 @@ class _SelectionBar extends StatelessWidget {
           builder: (context, _) {
             final bounds = selection.bounds();
             if (bounds == null) return const SizedBox.shrink();
+            final scope = DictionaryScope.maybeOf(context);
             return CustomSingleChildLayout(
-              delegate: _SelectionBarLayout(
+              // Below the text, leave room for the selection handles.
+              delegate: FloatingBarLayout(
                 bounds,
                 MediaQuery.paddingOf(context),
+                below: 24,
               ),
               child: Material(
+                key: const ValueKey('selection-bar'),
                 elevation: 4,
                 borderRadius: BorderRadius.circular(24),
                 color: Theme.of(context).colorScheme.surfaceContainerHigh,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    TextButton.icon(
-                      icon: const Icon(LucideIcons.copy),
-                      label: Text(l10n.selectionCopy),
-                      onPressed: () => _copy(context),
-                    ),
-                    if (DictionaryScope.maybeOf(context) case final scope?)
-                      TextButton.icon(
-                        icon: const Icon(LucideIcons.bookA),
-                        label: Text(l10n.dictionaryAction),
-                        onPressed: () => _lookUp(context, scope),
+                    if (canMark) ...[
+                      for (final kind in MarkupKind.values)
+                        IconButton(
+                          icon: Icon(
+                            markupIcon(kind),
+                            color: tools!
+                                .preset(markupToolOf(kind))!
+                                .color
+                                .withValues(alpha: 1),
+                          ),
+                          tooltip: markupLabel(l10n, kind),
+                          onPressed: () => _mark(kind),
+                        ),
+                      const SizedBox(
+                        height: 28,
+                        child: VerticalDivider(width: 9),
                       ),
+                    ],
+                    // With markup on a phone, actions keep only their icons.
+                    if (compact && canMark) ...[
+                      IconButton(
+                        icon: const Icon(LucideIcons.copy),
+                        tooltip: l10n.selectionCopy,
+                        onPressed: () => _copy(context),
+                      ),
+                      if (scope != null)
+                        IconButton(
+                          icon: const Icon(LucideIcons.bookA),
+                          tooltip: l10n.dictionaryAction,
+                          onPressed: () => _lookUp(context, scope),
+                        ),
+                    ] else ...[
+                      TextButton.icon(
+                        icon: const Icon(LucideIcons.copy),
+                        label: Text(l10n.selectionCopy),
+                        onPressed: () => _copy(context),
+                      ),
+                      if (scope != null)
+                        TextButton.icon(
+                          icon: const Icon(LucideIcons.bookA),
+                          label: Text(l10n.dictionaryAction),
+                          onPressed: () => _lookUp(context, scope),
+                        ),
+                    ],
                     IconButton(
                       icon: const Icon(LucideIcons.x),
                       tooltip: l10n.selectionClose,
@@ -1104,43 +1263,6 @@ class _SelectionBar extends StatelessWidget {
       },
     );
   }
-}
-
-/// Places the selection bar centred above [selection], or below it (past
-/// the handles) when there is no room above, kept inside the view and clear
-/// of the system bars in [padding].
-class _SelectionBarLayout extends SingleChildLayoutDelegate {
-  _SelectionBarLayout(this.selection, this.padding);
-  final Rect selection;
-  final EdgeInsets padding;
-
-  static const _gap = 12.0;
-
-  /// Room below the text taken by the selection handles.
-  static const _handles = 24.0;
-
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      constraints.loosen();
-
-  @override
-  Offset getPositionForChild(Size size, Size childSize) {
-    final top = padding.top + _gap;
-    final bottom = size.height - padding.bottom - _gap - childSize.height;
-    final above = selection.top - _gap - childSize.height;
-    final below = selection.bottom + _handles + _gap;
-    final y = above >= top ? above : below;
-    final x = selection.center.dx - childSize.width / 2;
-    final maxX = size.width - padding.right - _gap - childSize.width;
-    return Offset(
-      x.clamp(padding.left + _gap, math.max(padding.left + _gap, maxX)),
-      y.clamp(top, math.max(top, bottom)),
-    );
-  }
-
-  @override
-  bool shouldRelayout(_SelectionBarLayout old) =>
-      old.selection != selection || old.padding != padding;
 }
 
 class _PasswordDialog extends StatefulWidget {

@@ -1134,5 +1134,7 @@
   "toolStyleSample": "Study with Doxa",
   "@toolStyleSample": {
     "description": "Sample text in the style preview of a text markup tool."
-  }
+  },
+  "markupHighlight": "Highlight",
+  "markupDelete": "Delete"
 }

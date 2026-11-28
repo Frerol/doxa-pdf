@@ -267,5 +267,7 @@
   "toolStyleWidth": "Espessura",
   "toolStyleWidthValue": "{width} pt",
   "toolStyleOpacity": "Opacidade",
-  "toolStyleSample": "Estude com o Doxa"
+  "toolStyleSample": "Estude com o Doxa",
+  "markupHighlight": "Realçar",
+  "markupDelete": "Excluir"
 }

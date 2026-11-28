@@ -44,6 +44,9 @@ final class TextSelectionController {
 
   bool get hasSelection => selection.value != null;
 
+  /// The text of the selected page, once a selection is made.
+  PageText? get pageText => _text;
+
   /// Selects the word at [screenPoint]. Returns false when there is no
   /// text there (for example, on a scanned page; FR-TEXT-007 is M2).
   Future<bool> selectWordAt(Offset screenPoint) async {
@@ -54,7 +57,7 @@ final class TextSelectionController {
     if (_disposed || hit == null) return false;
     final (text, char) = hit;
     _text = text;
-    final (first, last) = _wordAround(text, char);
+    final (first, last) = wordAround(text, char);
     _word = (first, last);
     _set(SelectedText(text.pageIndex, first, last));
     return true;
@@ -191,7 +194,7 @@ final class TextSelectionController {
       final text = await reader.engine.pageText(reader.document, page);
       final user = reader.userPoint(page, point);
       if (user == null) return null;
-      final char = _closestChar(text, user, maxDistance: 12);
+      final char = closestChar(text, user, maxDistance: 12);
       return char == null ? null : (text, char);
     } on PdfEngineException {
       return null;
@@ -203,55 +206,51 @@ final class TextSelectionController {
     if (pageText == null) return null;
     final user = reader.userPoint(page, reader.toDocument(screenPoint));
     if (user == null) return null;
-    return _closestChar(pageText, user);
+    return closestChar(pageText, user);
+  }
+}
+
+/// The char whose box contains [point], or the closest one (vertical
+/// distance counts more, so the same line wins), within [maxDistance]
+/// points when given.
+int? closestChar(PageText text, PdfPoint point, {double? maxDistance}) {
+  int? best;
+  var bestScore = double.infinity;
+  for (var i = 0; i < text.charCount; i++) {
+    final box = text.charBox(i)?.normalized();
+    if (box == null) continue;
+    if (box.contains(point)) return i;
+    final dx = point.x < box.left
+        ? box.left - point.x
+        : (point.x > box.right ? point.x - box.right : 0.0);
+    final dy = point.y < box.bottom
+        ? box.bottom - point.y
+        : (point.y > box.top ? point.y - box.top : 0.0);
+    if (maxDistance != null && math.max(dx, dy) > maxDistance) continue;
+    final score = dx + dy * 4;
+    if (score < bestScore) {
+      bestScore = score;
+      best = i;
+    }
+  }
+  return best;
+}
+
+/// The word around [char], or [char] alone when it is not a word char.
+(int, int) wordAround(PageText text, int char) {
+  bool isWord(int c) {
+    if (c < 0 || c >= text.charCount) return false;
+    final unit = text.charIndexOfUnit.indexOf(c);
+    return unit >= 0 && _wordChar.hasMatch(text.text[unit]);
   }
 
-  /// The char whose box contains [point], or the closest one (vertical
-  /// distance counts more, so the same line wins), within [maxDistance]
-  /// points when given.
-  static int? _closestChar(
-    PageText text,
-    PdfPoint point, {
-    double? maxDistance,
-  }) {
-    int? best;
-    var bestScore = double.infinity;
-    for (var i = 0; i < text.charCount; i++) {
-      final box = text.charBox(i)?.normalized();
-      if (box == null) continue;
-      if (box.contains(point)) return i;
-      final dx = point.x < box.left
-          ? box.left - point.x
-          : (point.x > box.right ? point.x - box.right : 0.0);
-      final dy = point.y < box.bottom
-          ? box.bottom - point.y
-          : (point.y > box.top ? point.y - box.top : 0.0);
-      if (maxDistance != null && math.max(dx, dy) > maxDistance) continue;
-      final score = dx + dy * 4;
-      if (score < bestScore) {
-        bestScore = score;
-        best = i;
-      }
-    }
-    return best;
+  if (!isWord(char)) return (char, char);
+  var first = char, last = char;
+  while (isWord(first - 1)) {
+    first--;
   }
-
-  /// The word around [char], or [char] alone when it is not a word char.
-  static (int, int) _wordAround(PageText text, int char) {
-    bool isWord(int c) {
-      if (c < 0 || c >= text.charCount) return false;
-      final unit = text.charIndexOfUnit.indexOf(c);
-      return unit >= 0 && _wordChar.hasMatch(text.text[unit]);
-    }
-
-    if (!isWord(char)) return (char, char);
-    var first = char, last = char;
-    while (isWord(first - 1)) {
-      first--;
-    }
-    while (isWord(last + 1)) {
-      last++;
-    }
-    return (first, last);
+  while (isWord(last + 1)) {
+    last++;
   }
+  return (first, last);
 }

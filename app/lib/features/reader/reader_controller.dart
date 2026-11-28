@@ -42,7 +42,14 @@ typedef _Anchor = ({int page, double x, double y});
 typedef ReadingPosition = ({int page, double x, double y, double zoom});
 
 /// Layers of rectangles drawn over the pages.
-enum HighlightLayer { searchHits, currentHit, selection }
+enum HighlightLayer {
+  searchHits,
+  currentHit,
+  selection,
+
+  /// The text a markup tool is being dragged over (FR-MARK-004).
+  draft,
+}
 
 /// A history entry that survives relayouts: a reading point and a zoom.
 typedef _Mark = ({_Anchor anchor, double zoom});

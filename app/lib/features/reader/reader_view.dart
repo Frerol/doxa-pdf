@@ -28,6 +28,20 @@ const panZoomDevices = {
   PointerDeviceKind.trackpad,
 };
 
+/// What an annotation tool does with the pointers it takes on the page
+/// (`docs/plan/05-ux-design.md` §7). Positions are local to the view.
+///
+/// A stylus is always taken while [accepts] says so, and never pans. A
+/// finger or a mouse is taken alone: a second finger cancels the input and
+/// the gesture becomes a pinch.
+abstract interface class PageInput {
+  bool accepts(PointerDeviceKind kind);
+  void start(Offset position, PointerDeviceKind kind);
+  void update(Offset position);
+  void end();
+  void cancel();
+}
+
 /// The reader (FR-VIEW-001..004, FR-VIEW-017..019): pinch zoom, drag and
 /// fling (or, in paged layouts, swipes and edge taps that turn pages),
 /// double-tap smart zoom and mouse-wheel scrolling, painted from previews
@@ -42,6 +56,9 @@ class ReaderView extends StatefulWidget {
     this.onTap,
     this.colorFilter,
     this.sheetColor = const Color(0xFFFFFFFF),
+    this.input,
+    this.draftColor,
+    this.onAnnotationTap,
   });
 
   final ReaderController controller;
@@ -63,6 +80,16 @@ class ReaderView extends StatefulWidget {
 
   /// Records frame timings of each interaction (profile builds).
   final FrameProbe? probe;
+
+  /// The active annotation tool's input; none when null.
+  final PageInput? input;
+
+  /// The colour of [HighlightLayer.draft].
+  final Color? draftColor;
+
+  /// Called first for a tap; returns true when an annotation took it (its
+  /// menu opened), so the tap does nothing else (FR-MARK-005).
+  final Future<bool> Function(Offset position)? onAnnotationTap;
 
   @override
   State<ReaderView> createState() => _ReaderViewState();
@@ -141,6 +168,52 @@ class _ReaderViewState extends State<ReaderView>
   /// Which selection handle a one-finger drag moves, if any.
   bool? _draggingStartHandle;
 
+  /// The pointer the annotation input has, and the touches down now.
+  int? _inputPointer;
+  PointerDeviceKind? _inputKind;
+  final _touches = <int>{};
+
+  /// The pan/zoom recognizer is tracking the input's finger: it must not
+  /// pan or fling until a second finger makes it a pinch.
+  bool _inputGesture = false;
+
+  void _onInputDown(PointerDownEvent event) {
+    if (event.kind == PointerDeviceKind.touch) _touches.add(event.pointer);
+    final input = widget.input;
+    if (_inputPointer != null) {
+      // A second finger: the gesture is a pinch, not a markup.
+      if (event.kind == PointerDeviceKind.touch &&
+          _inputKind == PointerDeviceKind.touch) {
+        _inputPointer = null;
+        input?.cancel();
+      }
+      return;
+    }
+    if (input == null || !input.accepts(event.kind)) return;
+    if (event.kind == PointerDeviceKind.touch && _touches.length > 1) return;
+    _inputPointer = event.pointer;
+    _inputKind = event.kind;
+    _ticker.stop();
+    input.start(event.localPosition, event.kind);
+  }
+
+  void _onInputMove(PointerMoveEvent event) {
+    if (event.pointer == _inputPointer) {
+      widget.input?.update(event.localPosition);
+    }
+  }
+
+  void _onInputUp(PointerEvent event, {required bool cancelled}) {
+    _touches.remove(event.pointer);
+    if (event.pointer != _inputPointer) return;
+    _inputPointer = null;
+    if (cancelled) {
+      widget.input?.cancel();
+    } else {
+      widget.input?.end();
+    }
+  }
+
   /// The selection handle within reach of [point]: true for the start one.
   bool? _handleAt(Offset point) {
     final handles = widget.selection?.handles();
@@ -153,6 +226,8 @@ class _ReaderViewState extends State<ReaderView>
   }
 
   void _onScaleStart(ScaleStartDetails details) {
+    _inputGesture = _inputPointer != null && details.pointerCount == 1;
+    if (_inputGesture) return;
     final handle = details.pointerCount == 1
         ? _handleAt(details.localFocalPoint)
         : null;
@@ -172,6 +247,15 @@ class _ReaderViewState extends State<ReaderView>
   }
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
+    if (_inputGesture) {
+      if (details.pointerCount < 2 || _inputPointer != null) return;
+      // A second finger cancelled the markup: pinch from here.
+      _inputGesture = false;
+      _ticker.stop();
+      _turn.stop();
+      _startSpread = _controller.currentSpread;
+      _pointers = 0;
+    }
     final handle = _draggingStartHandle;
     if (handle != null) {
       widget.selection?.moveHandle(
@@ -201,6 +285,10 @@ class _ReaderViewState extends State<ReaderView>
   }
 
   void _onScaleEnd(ScaleEndDetails details) {
+    if (_inputGesture) {
+      if (details.pointerCount == 0) _inputGesture = false;
+      return;
+    }
     if (_draggingStartHandle != null) {
       _draggingStartHandle = null;
       return;
@@ -332,6 +420,10 @@ class _ReaderViewState extends State<ReaderView>
     }
     // Edge taps already turned the page on pointer up.
     if (_edgeAt(details.localPosition, size) != null) return;
+    if (widget.onAnnotationTap case final onAnnotationTap?) {
+      if (await onAnnotationTap(details.localPosition)) return;
+      if (!mounted) return;
+    }
     final onLink = widget.onLink;
     final target = onLink == null
         ? null
@@ -393,12 +485,28 @@ class _ReaderViewState extends State<ReaderView>
           _turn.stop();
         }
         _controller.resize(size, ratio);
+        final selecting =
+            (widget.input?.accepts(PointerDeviceKind.touch) ?? false)
+            ? null
+            : widget.selection;
         return Listener(
           onPointerSignal: _onPointerSignal,
-          onPointerDown: (event) => _onEdgePointerDown(event, size),
-          onPointerMove: _onEdgePointerMove,
-          onPointerUp: (event) => _onEdgePointerUp(event, size),
-          onPointerCancel: (_) => _edgePointer = null,
+          onPointerDown: (event) {
+            _onInputDown(event);
+            _onEdgePointerDown(event, size);
+          },
+          onPointerMove: (event) {
+            _onInputMove(event);
+            _onEdgePointerMove(event);
+          },
+          onPointerUp: (event) {
+            _onInputUp(event, cancelled: false);
+            _onEdgePointerUp(event, size);
+          },
+          onPointerCancel: (event) {
+            _onInputUp(event, cancelled: true);
+            _edgePointer = null;
+          },
           child: GestureDetector(
             supportedDevices: panZoomDevices,
             onScaleStart: _onScaleStart,
@@ -407,20 +515,18 @@ class _ReaderViewState extends State<ReaderView>
             onTapUp: (details) => _onTapUp(details, size),
             onDoubleTapDown: (details) => _doubleTapAt = details.localPosition,
             onDoubleTap: () => _onDoubleTap(size),
-            onLongPressStart: widget.selection == null
+            // A finger that marks text must not start a selection.
+            onLongPressStart: selecting == null
                 ? null
                 : (details) {
                     _ticker.stop();
                     _turn.stop();
-                    unawaited(
-                      widget.selection!.selectWordAt(details.localPosition),
-                    );
+                    unawaited(selecting.selectWordAt(details.localPosition));
                   },
-            onLongPressMoveUpdate: widget.selection == null
+            onLongPressMoveUpdate: selecting == null
                 ? null
-                : (details) => unawaited(
-                    widget.selection!.extendTo(details.localPosition),
-                  ),
+                : (details) =>
+                      unawaited(selecting.extendTo(details.localPosition)),
             child: Stack(
               children: [
                 RepaintBoundary(
@@ -442,6 +548,7 @@ class _ReaderViewState extends State<ReaderView>
                         HighlightLayer.selection: colors.primary.withValues(
                           alpha: 0.3,
                         ),
+                        HighlightLayer.draft: ?widget.draftColor,
                       },
                       handleColor: colors.primary,
                       colorFilter: widget.colorFilter,
