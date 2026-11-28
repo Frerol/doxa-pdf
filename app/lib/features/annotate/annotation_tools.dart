@@ -10,7 +10,6 @@ import 'package:material_ui/material_ui.dart';
 /// "Annotation toolbar"). Every markup type is its own tool.
 enum AnnotationTool {
   smartHighlighter(ToolKind.markup),
-  smartPen(ToolKind.pen),
   underline(ToolKind.markup),
   strikeout(ToolKind.markup),
   squiggly(ToolKind.markup),
@@ -242,7 +241,7 @@ List<ToolPreset> defaultPresets(AnnotationTool tool) => switch (tool) {
   AnnotationTool.squiggly => [
     for (final colour in _lines) ToolPreset(colour: colour),
   ],
-  AnnotationTool.smartPen || AnnotationTool.pen => [
+  AnnotationTool.pen => [
     for (final colour in _inks) ToolPreset(colour: colour),
   ],
   AnnotationTool.eraser => [

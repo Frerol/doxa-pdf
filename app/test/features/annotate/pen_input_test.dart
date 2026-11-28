@@ -14,8 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show Size;
 
 import '../reader/test_images.dart';
-import 'markup_input_test.dart'
-    show charCentre, linesPage, path, sampleAt, screenOf;
+import 'markup_input_test.dart' show path, sampleAt, screenOf;
 
 typedef PenHarness = ({
   ReaderController reader,
@@ -252,39 +251,6 @@ void main() {
     expect(ink.tool, InkTool.highlighter);
     expect(ink.strokes.single.points, hasLength(2));
     expect(ink.strokes.single.pressures, isNull);
-  });
-
-  testWidgets('FR-MARK-013 the smart pen highlights a stroke along text', (
-    tester,
-  ) async {
-    const text = 'Doxa helps you study';
-    final h = await penHarness(
-      tester,
-      linesPage([(text, 40, 400), (text, 40, 300)]),
-    );
-    h.tools.select(AnnotationTool.smartPen);
-    await stroke(
-      tester,
-      h,
-      path(charCentre(40, 400, 0), charCentre(40, 400, 9)),
-    );
-    final add = h.recorded.single as AddAnnotations;
-    final markup = add.annotations.single as TextMarkup;
-    expect(markup.kind, MarkupKind.highlight);
-    expect(markup.text, 'Doxa helps');
-    expect(
-      markup.color,
-      h.tools.preset(AnnotationTool.smartPen)!.colour & 0xFFFFFF,
-    );
-
-    // Away from the text it stays ink.
-    await stroke(
-      tester,
-      h,
-      path(const PdfPoint(40, 100), const PdfPoint(200, 160)),
-      at: const Duration(seconds: 5),
-    );
-    expect(inkOf(h.recorded.last).tool, InkTool.pen);
   });
 
   testWidgets('FR-INK-006 with stylus only, a finger draws nothing', (

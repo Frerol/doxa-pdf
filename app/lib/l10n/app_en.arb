@@ -1077,10 +1077,6 @@
   "@toolSmartHighlighter": {
     "description": "Annotation tool: a stroke along text highlights it, anything else stays a highlighter stroke."
   },
-  "toolSmartPen": "Smart pen",
-  "@toolSmartPen": {
-    "description": "Annotation tool: a stroke along text becomes a text markup, anything else stays ink."
-  },
   "toolUnderline": "Underline",
   "toolStrikeout": "Strikeout",
   "toolSquiggly": "Squiggly underline",

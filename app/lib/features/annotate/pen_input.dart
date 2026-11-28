@@ -3,16 +3,13 @@
 import 'dart:async';
 
 import 'package:doxa_core/doxa_core.dart';
-import 'package:doxa_engine/doxa_engine.dart';
 import 'package:doxa_ink/doxa_ink.dart';
 import 'package:flutter/gestures.dart';
 
 import '../reader/annotation_layer.dart';
 import '../reader/reader_controller.dart';
 import '../reader/reader_view.dart';
-import '../reader/text_selection.dart';
 import 'annotation_tools.dart';
-import 'markup_input.dart';
 
 /// What the pens do on the page (FR-INK-001..004, FR-INK-011,
 /// `docs/plan/05-ux-design.md` §7).
@@ -20,8 +17,6 @@ import 'markup_input.dart';
 /// - The pen and the highlighter pen draw ink. The stroke is drawn live on
 ///   its own layer ([ReaderController.liveStroke], ADR-0006) and becomes
 ///   ink when the pointer lifts.
-/// - The smart pen draws the same; a stroke that runs along text becomes a
-///   highlight over the words it covers instead (`snapStrokeToText`).
 /// - Strokes drawn one after another with the same style join one Ink
 ///   annotation ([StrokeGrouper]), so a handwritten word is one annotation.
 ///
@@ -49,7 +44,6 @@ final class PenInput implements PageInput {
   AnnotationTool? _tool;
   ToolPreset? _preset;
   int? _page;
-  Future<PageText?>? _text;
   final _samples = <InkSample>[];
   Duration _start = Duration.zero, _last = Duration.zero;
 
@@ -84,18 +78,7 @@ final class PenInput implements PageInput {
     _preset = tools.preset(tool);
     _page = page;
     _start = sample.time;
-    if (tool == AnnotationTool.smartPen) _text = _load(page);
     _add(sample);
-  }
-
-  Future<PageText?> _load(int page) async {
-    try {
-      await reader.pageDetails(page);
-      return await reader.engine.pageText(reader.document, page);
-    } on PdfEngineException {
-      // No text layer: the smart pen draws ink.
-      return null;
-    }
   }
 
   @override
@@ -108,7 +91,6 @@ final class PenInput implements PageInput {
   void end() {
     final page = _page, tool = _tool, preset = _preset;
     final samples = List.of(_samples);
-    final text = _text;
     final (start, end) = (_start, _last);
     final pressure = _hasPressure;
     _reset();
@@ -122,15 +104,7 @@ final class PenInput implements PageInput {
         await reader.pageDetails(page);
         final stroke = _stroke(page, preset, tool, samples, pressure);
         if (stroke == null) return;
-        final command = _commit(
-          tool,
-          preset,
-          page,
-          stroke,
-          await text,
-          start,
-          end,
-        );
+        final command = _commit(tool, preset, page, stroke, start, end);
         final record = apply();
         if (command != null && record != null) await record(command);
       } finally {
@@ -219,34 +193,9 @@ final class PenInput implements PageInput {
     ToolPreset preset,
     int page,
     InkStroke stroke,
-    PageText? text,
     Duration start,
     Duration end,
   ) {
-    if (tool == AnnotationTool.smartPen &&
-        text != null &&
-        stroke.points.length > 1) {
-      final snap = snapStrokeToText(stroke, [
-        for (var i = 0; i < text.charCount; i++) text.charBox(i),
-      ]);
-      if (snap != null && snap.endExclusive > snap.start) {
-        final (first, _) = wordAround(text, snap.start);
-        final (_, last) = wordAround(text, snap.endExclusive - 1);
-        final markup = markupOver(
-          text,
-          first,
-          last,
-          kind: MarkupKind.highlight,
-          preset: preset,
-          modified: _clock(),
-        );
-        if (markup != null) {
-          _group = null;
-          _grouper.reset();
-          return AddAnnotations([markup]);
-        }
-      }
-    }
     final inkTool = _inkTool(tool);
     final colour = preset.colour & 0xFFFFFF;
     final joins =
@@ -307,7 +256,6 @@ final class PenInput implements PageInput {
     _tool = null;
     _preset = null;
     _page = null;
-    _text = null;
     _samples.clear();
     _hasPressure = false;
   }

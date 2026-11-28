@@ -244,7 +244,6 @@
   "annotationEditFailed": "Não foi possível aplicar as alterações nas anotações.",
   "annotationReadOnly": "Não é possível gravar neste PDF. As alterações não salvas foram mantidas para recuperação.",
   "toolSmartHighlighter": "Marca-texto inteligente",
-  "toolSmartPen": "Caneta inteligente",
   "toolUnderline": "Sublinhado",
   "toolStrikeout": "Tachado",
   "toolSquiggly": "Sublinhado ondulado",
