@@ -423,6 +423,11 @@ final class AnnotationTools extends ChangeNotifier {
     onSettings?.call(edge: _edge, recentColours: List.of(_recent));
   }
 
+  /// Ink copied with the lasso (FR-INK-008), shared by every open
+  /// document so it can be pasted into another one; empty when nothing
+  /// was copied.
+  List<InkAnnotation> clipboard = const [];
+
   /// Completes when every preset change so far is saved; for tests.
   Future<void> flush() => _saving;
 }

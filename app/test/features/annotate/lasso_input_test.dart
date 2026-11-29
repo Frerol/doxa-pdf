@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import 'dart:math' as math;
+
+import 'package:doxa_core/doxa_core.dart';
+import 'package:doxa_engine/testing.dart';
+import 'package:doxa_pdf/features/annotate/annotation_tools.dart';
+import 'package:doxa_pdf/features/annotate/lasso_input.dart';
+import 'package:doxa_pdf/features/reader/annotation_layer.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'markup_input_test.dart' show sampleAt, screenOf;
+import 'pen_input_test.dart' show PenHarness, penHarness;
+
+InkAnnotation _ink(String id, double x, double y, {bool byDoxa = true}) =>
+    InkAnnotation(
+      id: id,
+      pageIndex: 0,
+      strokes: [
+        InkStroke([PdfPoint(x, y), PdfPoint(x + 100, y + 60)]),
+      ],
+      width: 2,
+      byDoxa: byDoxa,
+    );
+
+typedef _Lasso = ({PenHarness h, LassoInput lasso});
+
+Future<_Lasso> _setUp(WidgetTester tester) async {
+  final h = await penHarness(tester, const FakePage(width: 400, height: 600));
+  h.reader.annotations.apply(
+    AddAnnotations([
+      _ink('inside', 100, 300),
+      _ink('outside', 250, 450),
+      _ink('foreign', 110, 320, byDoxa: false),
+      TextMarkup(
+        id: 'markup',
+        pageIndex: 0,
+        kind: MarkupKind.highlight,
+        quads: [PdfQuad.fromRect(const PdfRect(100, 280, 150, 292))],
+        byDoxa: true,
+      ),
+    ]),
+  );
+  h.tools.select(AnnotationTool.lasso);
+  final lasso = LassoInput(
+    reader: h.reader,
+    tools: h.tools,
+    apply: () => (command) async {
+      h.recorded.add(command);
+      h.reader.annotations.apply(command);
+    },
+  );
+  addTearDown(lasso.dispose);
+  return (h: h, lasso: lasso);
+}
+
+/// Drags the stylus through [points] of page 0.
+Future<void> _drag(WidgetTester tester, _Lasso l, List<PdfPoint> points) async {
+  l.lasso.start(
+    sampleAt(screenOf(l.h.reader, points.first)),
+    PointerDeviceKind.stylus,
+  );
+  for (final p in points.skip(1)) {
+    l.lasso.update(sampleAt(screenOf(l.h.reader, p)));
+  }
+  l.lasso.end();
+  for (var i = 0; i < 3; i++) {
+    await tester.pump();
+  }
+}
+
+/// A closed lasso around (60..240, 260..400): the "inside" ink, the
+/// markup and the foreign ink, not the "outside" ink.
+const _around = [
+  PdfPoint(60, 260),
+  PdfPoint(240, 260),
+  PdfPoint(240, 400),
+  PdfPoint(60, 400),
+  PdfPoint(60, 262),
+];
+
+List<PdfPoint> _line(PdfPoint from, PdfPoint to) => [
+  for (var i = 0; i <= 10; i++)
+    PdfPoint(
+      from.x + (to.x - from.x) * i / 10,
+      from.y + (to.y - from.y) * i / 10,
+    ),
+];
+
+void main() {
+  testWidgets('FR-INK-008 the lasso selects Doxa ink only, inside it', (
+    tester,
+  ) async {
+    final l = await _setUp(tester);
+    await _drag(tester, l, _around);
+    final selection = l.lasso.selection.value!;
+    expect(selection.annotations.map((a) => a.id), ['inside']);
+    expect(l.h.reader.lassoOverlay.value!.box, hasLength(4));
+    expect(l.h.recorded, isEmpty);
+  });
+
+  testWidgets('FR-INK-008 a drag inside the box moves the ink, one step', (
+    tester,
+  ) async {
+    final l = await _setUp(tester);
+    await _drag(tester, l, _around);
+    final before = l.lasso.selection.value!.annotations.single;
+    await _drag(
+      tester,
+      l,
+      _line(const PdfPoint(150, 330), const PdfPoint(180, 310)),
+    );
+    final group = l.h.recorded.single as CommandGroup;
+    final update = group.commands.single as UpdateAnnotation;
+    expect(update.before, before);
+    final moved = update.after as InkAnnotation;
+    final from = before.strokes.single.points.first;
+    final to = moved.strokes.single.points.first;
+    expect(to.x - from.x, closeTo(30, 0.5));
+    expect(to.y - from.y, closeTo(-20, 0.5));
+    expect(moved.width, before.width);
+    // The page draws the ink again, now at its new place.
+    expect(l.h.reader.drawnAnnotations(0).map((a) => a.id), contains('inside'));
+    expect(l.h.reader.annotations.page(0)['inside'], moved);
+    l.h.reader.annotations.apply(group.inverse());
+    expect(l.h.reader.annotations.page(0)['inside'], before);
+  });
+
+  testWidgets('FR-INK-008 a corner resizes about the opposite corner', (
+    tester,
+  ) async {
+    final l = await _setUp(tester);
+    await _drag(tester, l, _around);
+    final selection = l.lasso.selection.value!;
+    final before = selection.annotations.single;
+    final [corner, _, opposite, _] = selection.box;
+    // Pull the corner away from the opposite one, doubling the diagonal.
+    final far = PdfPoint(
+      opposite.x + (corner.x - opposite.x) * 2,
+      opposite.y + (corner.y - opposite.y) * 2,
+    );
+    await _drag(tester, l, _line(corner, far));
+    final update =
+        (l.h.recorded.single as CommandGroup).commands.single
+            as UpdateAnnotation;
+    final after = update.after as InkAnnotation;
+    expect(after.width, closeTo(before.width * 2, 0.05));
+    expect(
+      after.rect.right - after.rect.left,
+      greaterThan((before.rect.right - before.rect.left) * 1.8),
+    );
+  });
+
+  testWidgets('FR-INK-008 the handle above the box rotates it', (tester) async {
+    final l = await _setUp(tester);
+    await _drag(tester, l, _around);
+    final selection = l.lasso.selection.value!;
+    final before = selection.annotations.single;
+    final corners = [for (final p in selection.box) screenOf(l.h.reader, p)];
+    final handle = lassoRotateHandle(corners);
+    final centre = corners.reduce((a, b) => a + b) / corners.length.toDouble();
+    // A quarter turn of the handle about the box's centre.
+    final arm = handle - centre;
+    final turned = centre + Offset(-arm.dy, arm.dx);
+    l.lasso.start(sampleAt(handle), PointerDeviceKind.stylus);
+    for (var i = 1; i <= 10; i++) {
+      final t = i / 10 * math.pi / 2;
+      l.lasso.update(
+        sampleAt(
+          centre +
+              Offset(
+                arm.dx * math.cos(t) - arm.dy * math.sin(t),
+                arm.dx * math.sin(t) + arm.dy * math.cos(t),
+              ),
+        ),
+      );
+    }
+    l.lasso.update(sampleAt(turned));
+    l.lasso.end();
+    await tester.pump();
+    final after =
+        ((l.h.recorded.single as CommandGroup).commands.single
+                    as UpdateAnnotation)
+                .after
+            as InkAnnotation;
+    final a = before.strokes.single.points, b = after.strokes.single.points;
+    final was = math.atan2(a[1].y - a[0].y, a[1].x - a[0].x);
+    final now = math.atan2(b[1].y - b[0].y, b[1].x - b[0].x);
+    final turn = (now - was).abs() % (2 * math.pi);
+    expect(math.min(turn, 2 * math.pi - turn), closeTo(math.pi / 2, 0.05));
+    expect(after.width, closeTo(before.width, 1e-9));
+  });
+
+  testWidgets('a tap outside the box clears the selection', (tester) async {
+    final l = await _setUp(tester);
+    await _drag(tester, l, _around);
+    await _drag(tester, l, [const PdfPoint(300, 100)]);
+    expect(l.lasso.selection.value, isNull);
+    expect(l.h.reader.lassoOverlay.value, isNull);
+    expect(l.h.recorded, isEmpty);
+  });
+
+  testWidgets('FR-INK-008 a long press offers to paste after a copy', (
+    tester,
+  ) async {
+    final l = await _setUp(tester);
+    l.lasso.start(
+      sampleAt(screenOf(l.h.reader, const PdfPoint(300, 100))),
+      PointerDeviceKind.stylus,
+    );
+    await tester.pump(LassoInput.longPress * 2);
+    // Nothing copied: nothing to paste.
+    expect(l.lasso.pasteAt.value, isNull);
+    l.lasso.end();
+
+    l.h.tools.clipboard = [_ink('copied', 0, 0)];
+    l.lasso.start(
+      sampleAt(screenOf(l.h.reader, const PdfPoint(300, 100))),
+      PointerDeviceKind.stylus,
+    );
+    await tester.pump(LassoInput.longPress * 2);
+    final target = l.lasso.pasteAt.value!;
+    expect(target.page, 0);
+    expect(target.point.x, closeTo(300, 0.5));
+    l.lasso.end();
+  });
+
+  testWidgets('the lasso takes a stylus or a mouse, never a finger', (
+    tester,
+  ) async {
+    final l = await _setUp(tester);
+    expect(l.lasso.accepts(PointerDeviceKind.stylus), isTrue);
+    expect(l.lasso.accepts(PointerDeviceKind.mouse), isTrue);
+    expect(l.lasso.accepts(PointerDeviceKind.touch), isFalse);
+    // The eraser end belongs to the eraser.
+    expect(l.lasso.accepts(PointerDeviceKind.invertedStylus), isFalse);
+    l.h.tools.select(AnnotationTool.pen);
+    expect(l.lasso.accepts(PointerDeviceKind.stylus), isFalse);
+  });
+}

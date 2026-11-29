@@ -115,6 +115,10 @@ final class ReaderController {
   /// shows are hidden from the page meanwhile ([hideAnnotations]).
   final eraserPreview = ValueNotifier<EraserPreview?>(null);
 
+  /// The lasso's path, selection box and moving annotations (FR-INK-008),
+  /// drawn with the live stroke.
+  final lassoOverlay = ValueNotifier<LassoOverlay?>(null);
+
   final _hidden = <int, Set<String>>{};
 
   /// Doxa's annotations of [page] the page draws: the shown ones, less
@@ -1331,6 +1335,7 @@ final class ReaderController {
     liveStroke.dispose();
     eraserCursor.dispose();
     eraserPreview.dispose();
+    lassoOverlay.dispose();
     page.dispose();
     history.dispose();
   }

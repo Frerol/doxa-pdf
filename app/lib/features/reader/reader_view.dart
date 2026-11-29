@@ -601,7 +601,10 @@ class _ReaderViewState extends State<ReaderView>
                 RepaintBoundary(
                   child: CustomPaint(
                     size: size,
-                    painter: LiveStrokePainter(_controller),
+                    painter: LiveStrokePainter(
+                      _controller,
+                      accent: colors.primary,
+                    ),
                   ),
                 ),
               ],
@@ -802,17 +805,21 @@ class ReaderPainter extends CustomPainter {
 /// repaints only this stroke (ADR-0006), and the eraser's circle while it
 /// erases ([ReaderController.eraserCursor]).
 class LiveStrokePainter extends CustomPainter {
-  LiveStrokePainter(this.controller)
+  LiveStrokePainter(this.controller, {this.accent = const Color(0xFF3F51B5)})
     : super(
         repaint: Listenable.merge([
           controller.repaint,
           controller.liveStroke,
           controller.eraserCursor,
           controller.eraserPreview,
+          controller.lassoOverlay,
         ]),
       );
 
   final ReaderController controller;
+
+  /// The lasso's and the selection box's colour.
+  final Color accent;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -832,6 +839,7 @@ class LiveStrokePainter extends CustomPainter {
       }
     }
     _paintEraserPreview(canvas, size, offset);
+    _paintLasso(canvas, size, offset);
     final eraser = controller.eraserCursor.value;
     final matrix = eraser == null
         ? null
@@ -859,6 +867,60 @@ class LiveStrokePainter extends CustomPainter {
           ..color = const Color(0xCC5A6070),
       )
       ..restore();
+  }
+
+  /// The lasso being drawn, the selected ink as it moves, and the
+  /// selection box with its handles, at a constant size on screen.
+  void _paintLasso(Canvas canvas, Size size, Offset offset) {
+    final lasso = controller.lassoOverlay.value;
+    final matrix = lasso == null ? null : controller.userToDocument(lasso.page);
+    if (lasso == null || matrix == null) return;
+    Offset screen(PdfPoint p) =>
+        (Offset(
+              matrix[0] * p.x + matrix[4] * p.y + matrix[12],
+              matrix[1] * p.x + matrix[5] * p.y + matrix[13],
+            ) -
+            offset) *
+        controller.zoom;
+    canvas
+      ..save()
+      ..clipRect(Offset.zero & size);
+    if (lasso.moving.isNotEmpty) {
+      canvas
+        ..save()
+        ..scale(controller.zoom)
+        ..translate(-offset.dx, -offset.dy)
+        ..transform(matrix);
+      for (final a in lasso.moving) {
+        if (a is InkAnnotation) canvas.drawPath(inkPath(a), inkPaint(a));
+      }
+      canvas.restore();
+    }
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..strokeJoin = StrokeJoin.round
+      ..color = accent;
+    if (lasso.path.length > 1) {
+      canvas.drawPath(
+        Path()..addPolygon(lasso.path.map(screen).toList(), false),
+        line,
+      );
+    }
+    final box = lasso.box;
+    if (box != null) {
+      final corners = box.map(screen).toList();
+      canvas.drawPath(Path()..addPolygon(corners, true), line);
+      final handle = lassoRotateHandle(corners);
+      canvas.drawLine((corners[0] + corners[1]) / 2, handle, line);
+      final fill = Paint()..color = const Color(0xFFFFFFFF);
+      for (final point in [...corners, handle]) {
+        canvas
+          ..drawCircle(point, 7, fill)
+          ..drawCircle(point, 7, line);
+      }
+    }
+    canvas.restore();
   }
 
   /// What the eraser will take, faint, under what it will leave.

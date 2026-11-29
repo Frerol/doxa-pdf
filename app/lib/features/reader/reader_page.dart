@@ -16,6 +16,8 @@ import '../../src/icons/tabler_icons.g.dart';
 import '../annotate/annotation_toolbar.dart';
 import '../annotate/annotation_tools.dart';
 import '../annotate/eraser_input.dart';
+import '../annotate/lasso_input.dart';
+import '../annotate/lasso_menu.dart';
 import '../annotate/markup_input.dart';
 import '../annotate/markup_menu.dart';
 import '../annotate/pen_input.dart';
@@ -151,12 +153,17 @@ class _ReaderPageState extends State<ReaderPage> {
 
   /// What the active text markup tool does on the page (#180).
   ToolInput? _input;
+  LassoInput? _lasso;
 
   /// The markup whose menu is open (FR-MARK-005).
   ({int page, String id})? _tappedMarkup;
 
   /// Records annotation commands, or null when the document cannot take
   /// them (still opening its editing instance, or read-only).
+  void _onToolChanged() {
+    if (widget.tools?.active != AnnotationTool.lasso) _lasso?.clear();
+  }
+
   Future<void> Function(AnnotationCommand)? _recorder(
     ReaderController controller,
   ) {
@@ -340,7 +347,14 @@ class _ReaderPageState extends State<ReaderPage> {
                 tools: tools,
                 apply: () => _recorder(controller),
               ),
+              _lasso = LassoInput(
+                reader: controller,
+                tools: tools,
+                apply: () => _recorder(controller),
+              ),
             ]);
+            // Another tool leaves the lasso's selection behind.
+            tools.addListener(_onToolChanged);
           }
         case PasswordRequired():
           _failure = _Failure.password;
@@ -530,6 +544,8 @@ class _ReaderPageState extends State<ReaderPage> {
   void dispose() {
     _saveReadingState();
     _lifecycle.dispose();
+    widget.tools?.removeListener(_onToolChanged);
+    _lasso?.dispose();
     _search?.dispose();
     _selection?.dispose();
     final controller = _controller;
@@ -854,6 +870,28 @@ class _ReaderPageState extends State<ReaderPage> {
                       record: _recorder(c),
                     ),
                   ),
+                if ((_lasso, widget.tools, _recorder(c)) case (
+                  final lasso?,
+                  final tools?,
+                  final record?,
+                )) ...[
+                  Positioned.fill(
+                    child: LassoMenu(
+                      reader: c,
+                      lasso: lasso,
+                      tools: tools,
+                      apply: record,
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: PasteMenu(
+                      reader: c,
+                      lasso: lasso,
+                      tools: tools,
+                      apply: record,
+                    ),
+                  ),
+                ],
                 if ((_tappedMarkup, _recorder(c)) case (
                   final tapped?,
                   final record?,

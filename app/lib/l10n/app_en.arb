@@ -1162,6 +1162,10 @@
   "toolStyleStabilisationOff": "Off",
   "toolStyleStabilisationLow": "Low",
   "toolStyleStabilisationHigh": "High",
+  "lassoCopied": "Copied. Long-press with the lasso to paste.",
+  "lassoPaste": "Paste",
+  "lassoBringForward": "Bring forward",
+  "lassoSendBack": "Send back",
   "markupHighlight": "Highlight",
   "markupDelete": "Delete"
 }
