@@ -90,6 +90,130 @@ void main() {
     });
   });
 
+  group('corner coverage (FR-INK-002, FR-INK-004)', () {
+    const zigzag = [
+      PdfPoint(0, 0),
+      PdfPoint(20, -12),
+      PdfPoint(40, 12),
+      PdfPoint(60, -12),
+      PdfPoint(80, 0),
+    ];
+    final random = math.Random(42);
+    final handwriting = [
+      for (var i = 0; i <= 40; i++)
+        PdfPoint(
+          i * 3 + random.nextDouble() - 0.5,
+          7 * math.sin(i * 0.8) + random.nextDouble() - 0.5,
+        ),
+    ];
+    final cases = [
+      for (final degrees in [30, 60, 90, 120, 150, 180])
+        (
+          '$degrees-degree turn',
+          [
+            const PdfPoint(-20, 0),
+            const PdfPoint(0, 0),
+            if (degrees == 180)
+              const PdfPoint(-20, 0)
+            else
+              PdfPoint(
+                20 * math.cos(degrees * math.pi / 180),
+                20 * math.sin(degrees * math.pi / 180),
+              ),
+          ],
+          const [4.0, 4.0, 4.0],
+          true,
+        ),
+      ('zigzag', zigzag, List.filled(zigzag.length, 4.0), true),
+      ('flat 12 pt zigzag', zigzag, List.filled(zigzag.length, 12.0), false),
+      (
+        'width change at a corner',
+        const [PdfPoint(-20, 0), PdfPoint(0, 0), PdfPoint(0, -20)],
+        const [1.0, 6.0, 6.0],
+        true,
+      ),
+      (
+        'seeded handwriting',
+        handwriting,
+        List.filled(handwriting.length, 2.0),
+        true,
+      ),
+    ];
+
+    for (final (name, points, widths, roundCaps) in cases) {
+      final outline = strokeOutline(points, widths, roundCaps: roundCaps);
+      test('$name stays within the maximum radius', () {
+        final radius = widths.reduce(math.max) / 2;
+        for (final p in outline) {
+          final distance = [
+            for (var i = 1; i < points.length; i++)
+              _distanceToSegment(p, points[i - 1], points[i]),
+          ].reduce(math.min);
+          expect(distance, lessThanOrEqualTo(radius + 1e-6));
+        }
+      });
+
+      test('$name fills the band without gaps', () {
+        final radius = 0.9 * widths.reduce(math.min) / 2;
+
+        void expectCovered(PdfPoint p) {
+          expect(
+            _winding(outline, p),
+            isNot(0),
+            reason: 'gap at (${p.x}, ${p.y})',
+          );
+        }
+
+        for (var i = 1; i < points.length; i++) {
+          final a = points[i - 1], b = points[i];
+          final dx = b.x - a.x, dy = b.y - a.y;
+          final length = math.sqrt(dx * dx + dy * dy);
+          final steps = (length * 4 / radius).ceil();
+          for (var j = 1; j < steps; j++) {
+            final t = j / steps;
+            for (var k = -8; k <= 8; k++) {
+              final offset = radius * k / (8 * length);
+              expectCovered(
+                PdfPoint(
+                  a.x + t * dx - offset * dy,
+                  a.y + t * dy + offset * dx,
+                ),
+              );
+            }
+          }
+        }
+        // Flat caps deliberately exclude the discs at the two endpoints.
+        for (var i = 0; i < points.length; i++) {
+          if (!roundCaps && (i == 0 || i == points.length - 1)) continue;
+          final p = points[i];
+          for (var ring = 0; ring <= 4; ring++) {
+            for (var k = 0; k < 72; k++) {
+              final angle = 2 * math.pi * k / 72;
+              final r = radius * ring / 4;
+              expectCovered(
+                PdfPoint(p.x + r * math.cos(angle), p.y + r * math.sin(angle)),
+              );
+            }
+          }
+        }
+      });
+    }
+
+    test('straight and gentle turns need only one offset per side', () {
+      for (final y in [0.0, 3.0]) {
+        final points = [
+          const PdfPoint(0, 0),
+          const PdfPoint(20, 0),
+          PdfPoint(40, y),
+        ];
+        expect(
+          strokeOutline(points, const [4, 4, 4], roundCaps: false).length,
+          lessThanOrEqualTo(2 * points.length),
+        );
+      }
+    });
+  });
+
   test('FR-INK-004 a hook at the start leaves no gap in a wide flat tip', () {
     // A stylus often shivers before it moves: tiny steps back and forth,
     // then a straight 12 pt highlighter stroke to the right.
