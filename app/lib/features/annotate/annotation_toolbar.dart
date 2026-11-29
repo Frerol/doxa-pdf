@@ -469,10 +469,6 @@ class _ToolButton extends StatelessWidget {
   }
 
   void _openStyle(BuildContext context) {
-    if (tool == AnnotationTool.lasso) {
-      unawaited(showLassoToolOptions(context, tools: tools));
-      return;
-    }
     if (!tool.hasPresets) return;
     unawaited(
       showPresetStylePanel(
