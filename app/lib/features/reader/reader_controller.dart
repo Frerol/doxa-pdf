@@ -376,6 +376,9 @@ final class ReaderController {
   /// Whether fingers are zooming now. Meanwhile no ink tile rasterises:
   /// that work shares the raster thread with the frames, and the zoom
   /// level keeps changing, so images stand in until the fingers lift.
+  /// Ink previews still do: they do not depend on the zoom, and a page a
+  /// pinch brings on screen without one drew its ink as vectors every
+  /// frame, which dropped frames on pages of handwriting (#175).
   bool get pinching => _pinching;
   set pinching(bool value) {
     if (_pinching == value) return;
@@ -612,7 +615,7 @@ final class ReaderController {
   /// of its pages first, then its tiles (the screen first, then one screen
   /// ahead).
   void _ensureInk() {
-    if (_disposed || _renderingSuspended || _pinching) return;
+    if (_disposed || _renderingSuspended) return;
     final layout = _layout;
     if (layout == null) return;
     for (final page in {for (final tile in _inkWanted) tile.page}) {
@@ -639,6 +642,7 @@ final class ReaderController {
         }
       }
     }
+    if (_pinching) return;
     for (final tile in _inkWanted) {
       for (final tool in InkTool.values) {
         if (!_rasterize(

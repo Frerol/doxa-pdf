@@ -56,9 +56,9 @@ TextMarkup _highlight(PdfRect rect, {bool byDoxa = true}) => TextMarkup(
   byDoxa: byDoxa,
 );
 
-InkAnnotation _ink(PdfRect rect) => InkAnnotation(
+InkAnnotation _ink(PdfRect rect, {int pageIndex = 0}) => InkAnnotation(
   id: DoxaMarker.newId(),
-  pageIndex: 0,
+  pageIndex: pageIndex,
   strokes: [
     InkStroke([
       PdfPoint(rect.left + 20, (rect.bottom + rect.top) / 2),
@@ -77,6 +77,7 @@ Future<ReaderController> _show(
   InkRasterizer? rasterizer,
   int cacheBudgetBytes = 160 << 20,
   PageColorMode colorMode = PageColorMode.normal,
+  List<FakePage> morePages = const [],
 }) async {
   tester.view
     ..physicalSize = _view
@@ -92,6 +93,7 @@ Future<ReaderController> _show(
           cropOrigin: page.cropOrigin,
           annotations: annotations,
         ),
+        ...morePages,
       ],
     ),
   });
@@ -503,6 +505,46 @@ void main() {
             .map((t) => controller.inkTile(t, InkTool.pen)),
         everyElement(isNotNull),
       );
+    });
+
+    testWidgets('a page a pinch brings on screen gets its ink preview '
+        'before the fingers lift (#175)', (tester) async {
+      final page = _page(0, const PdfPoint(0, 0));
+      final controller = await _show(
+        tester,
+        page.page,
+        morePages: [
+          FakePage(
+            width: 400,
+            height: 600,
+            annotations: [_ink(page.topLeft, pageIndex: 1)],
+          ),
+        ],
+      );
+      // Zoomed in on the top of the first page: the second is far ahead.
+      controller.zoomTo(4);
+      await _settle(tester);
+      expect(controller.inkStandIns(1, InkTool.pen), isEmpty);
+
+      controller.pinching = true;
+      controller.zoomTo(1);
+      // Where both pages show.
+      controller.panBy(const Offset(0, -400));
+      await _settle(tester);
+      expect(
+        controller
+            .visibleTiles(1)
+            .any((t) => controller.inksOn(t, InkTool.pen).isNotEmpty),
+        isTrue,
+      );
+      // The page's ink preview stands in, so its ink is not drawn as
+      // vectors on every frame of the pinch.
+      expect(controller.inkStandIns(1, InkTool.pen), isNotEmpty);
+      debugInkVectorPasses = 0;
+      controller.repaint.value++;
+      await tester.pump();
+      expect(debugInkVectorPasses, 0);
+      controller.pinching = false;
     });
 
     testWidgets('ink tiles rasterise when fingers of a pinch lift one by '
