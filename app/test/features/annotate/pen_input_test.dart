@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:math' as math;
+
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
 import 'package:doxa_engine/testing.dart';
@@ -155,6 +157,57 @@ void main() {
       expect((p.x * 100).roundToDouble(), closeTo(p.x * 100, 1e-6));
       expect((p.y * 100).roundToDouble(), closeTo(p.y * 100, 1e-6));
     }
+  });
+
+  testWidgets('FR-INK-001 a stroke keeps its shape within the tolerance', (
+    tester,
+  ) async {
+    final h = await penHarness(tester, blank);
+    // A quarter circle of 60 pt radius, densely sampled.
+    final arc = [
+      for (var i = 0; i <= 300; i++)
+        PdfPoint(
+          100 + 60 * math.cos(i / 300 * math.pi / 2),
+          300 + 60 * math.sin(i / 300 * math.pi / 2),
+        ),
+    ];
+    await stroke(tester, h, arc);
+    final points = inkOf(h.recorded.single).strokes.single.points;
+    expect(points.length, lessThan(arc.length ~/ 4));
+    // Every sample drawn lies within the tolerance (and the rounding) of
+    // the stored line.
+    double distanceToStored(PdfPoint p) {
+      var best = double.infinity;
+      for (var i = 1; i < points.length; i++) {
+        final a = points[i - 1], b = points[i];
+        final dx = b.x - a.x, dy = b.y - a.y;
+        final t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy))
+            .clamp(0.0, 1.0);
+        best = math.min(
+          best,
+          math.sqrt(
+            math.pow(p.x - a.x - t * dx, 2) + math.pow(p.y - a.y - t * dy, 2),
+          ),
+        );
+      }
+      return best;
+    }
+
+    for (final p in arc) {
+      expect(
+        distanceToStored(p),
+        lessThan(PenInput.tolerance + PenInput.precision + 0.02),
+      );
+    }
+
+    // A straight line needs only its ends.
+    await stroke(
+      tester,
+      h,
+      path(const PdfPoint(50, 100), const PdfPoint(150, 100), steps: 400),
+      at: const Duration(seconds: 5),
+    );
+    expect(inkOf(h.recorded.last).strokes.last.points, hasLength(2));
   });
 
   testWidgets('FR-INK-011 strokes in quick succession join one ink', (

@@ -160,13 +160,19 @@ final class PenInput implements PageInput {
   /// same; every sample would make the file heavy (Spike B, ADR-0006).
   static const sampleStep = 0.5;
 
+  /// Samples that leave the stroke within this distance of a straight line
+  /// between their neighbours are dropped (Douglas–Peucker), in points
+  /// (0.018 mm): nearly straight runs need few samples.
+  static const tolerance = 0.05;
+
   /// Stored coordinates are rounded to this, in points (0.0035 mm).
   static const precision = 0.01;
 
   /// [samples] (view positions) as a stroke in PDF user space of [page]:
-  /// smoothed, thinned to one sample per [sampleStep], with pressures under
-  /// the pen type, rounded to [precision] and straightened as the preset
-  /// says. Null when the page is not laid out yet.
+  /// smoothed, thinned to one sample per [sampleStep], simplified within
+  /// [tolerance], with pressures under the pen type, rounded to
+  /// [precision] and straightened as the preset says. Null when the page
+  /// is not laid out yet.
   InkStroke? _stroke(
     int page,
     ToolPreset preset,
@@ -180,13 +186,17 @@ final class PenInput implements PageInput {
           : arcSmooth(samples, preset.stabilisation.radius),
       sampleStep,
     );
+    final onPage = <InkSample>[];
+    for (final s in smoothed) {
+      final user = reader.userPoint(page, reader.toDocument(Offset(s.x, s.y)));
+      if (user == null) return null;
+      onPage.add(InkSample(user.x, user.y, s.pressure, s.timeUs));
+    }
     double round(double v) => (v / precision).roundToDouble() * precision;
     final points = <PdfPoint>[];
     final pressures = <double>[];
-    for (final s in smoothed) {
-      final exact = reader.userPoint(page, reader.toDocument(Offset(s.x, s.y)));
-      if (exact == null) return null;
-      final user = PdfPoint(round(exact.x), round(exact.y));
+    for (final s in simplify(onPage, tolerance)) {
+      final user = PdfPoint(round(s.x), round(s.y));
       if (points.isNotEmpty && points.last == user) continue;
       points.add(user);
       pressures.add(nibPressure(preset.nib, s.pressure));

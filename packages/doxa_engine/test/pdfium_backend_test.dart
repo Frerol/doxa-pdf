@@ -118,6 +118,23 @@ void main() {
 
     final bytes = File(path).readAsBytesSync();
     expect(_unreachableObjects(bytes), isEmpty);
+    // The appearance's outline is written with at most two decimals.
+    final text = String.fromCharCodes(bytes);
+    var forms = 0;
+    for (final m in RegExp(r'(?<!end)stream\r?\n').allMatches(text)) {
+      final header = text.substring(text.lastIndexOf(' obj', m.start), m.start);
+      if (!header.contains('/Subtype/Form') ||
+          !header.contains('/FlateDecode')) {
+        continue;
+      }
+      forms++;
+      final end = text.indexOf('endstream', m.end);
+      final content = String.fromCharCodes(
+        zlib.decode(bytes.sublist(m.end, end)),
+      );
+      expect(RegExp(r'\d\.\d{3,}').hasMatch(content), isFalse);
+    }
+    expect(forms, 1);
     expect(backend.open(2, FileSource(path), null), isA<DocumentOpened>());
     final saved = backend.annotations(2, 0).cast<InkAnnotation>().single;
     expect(saved.strokes, hasLength(4));
