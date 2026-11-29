@@ -215,7 +215,7 @@ Each point below is the target for alpha 1 unless it names a feature that is not
 
 ### Annotation toolbar (maintainer decisions 2026-11-28, #149)
 Observed in two leading commercial tablet readers through a behaviour specification (clean-room §3); Doxa follows their layout and flows
-with its own icons (Lucide), colours and words.
+with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and words.
 
 - **Position:** the tool row sits under the app bar by default. On medium and expanded widths a handle at its end drags it to the **top,
   bottom, left or right** edge, with drop zones shown while dragging; on a side edge it becomes a vertical rail. The edge is remembered.
@@ -263,7 +263,7 @@ Maintainer decision (2026-11-24): the viewer should **strongly resemble the layo
 | Resemble (layout, flows, conventions) | Keep original (identity) |
 |---|---|
 | Screen structure: top app bar, document tabs, annotation toolbar at the top, side/bottom panels | Name, logo, app icon, splash |
-| Tool order and grouping in the annotation toolbar; long-press for tool options | Icon set (Lucide, [ADR-0011](../adr/0011-lucide-icons.md)), illustrations |
+| Tool order and grouping in the annotation toolbar; long-press for tool options | Icon set (Tabler Icons and our own tool glyphs, [ADR-0014](../adr/0014-tabler-icons-and-tool-glyphs.md)), illustrations |
 | Viewing modes, page navigation, thumbnail grid, outline and annotation list panels | Colour palette (Doxa seed colour) and typography |
 | Gestures: pinch/double-tap zoom, swipe paging, tap to show/hide chrome | UI texts and help content (written by us) |
 | Annotation selection handles, context menu actions, colour/thickness pickers | Store listing, screenshots and marketing |
