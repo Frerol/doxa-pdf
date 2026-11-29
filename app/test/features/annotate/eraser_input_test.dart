@@ -86,18 +86,21 @@ void main() {
       ..start(_at(h, 150, 270), PointerDeviceKind.stylus)
       ..update(_at(h, 150, 340));
     await tester.pump();
-    // Erased as the pen passes, nothing recorded until it lifts.
+    // Nothing is erased before the pen lifts: the preview shows what will
+    // go, and the touched annotations leave the page's own drawing.
     expect(h.recorded, isEmpty);
-    expect(h.reader.annotations.page(0).keys, ['ink']);
-    expect(
-      (h.reader.annotations.page(0)['ink']! as InkAnnotation).strokes,
-      hasLength(2),
-    );
+    expect(h.reader.annotations.page(0), before);
+    final preview = h.reader.eraserPreview.value!;
+    expect(preview.original.map((a) => a.id), unorderedEquals(['ink', 'dot']));
+    expect((preview.kept.single as InkAnnotation).strokes, hasLength(2));
+    expect(h.reader.drawnAnnotations(0), isEmpty);
     expect(h.reader.eraserCursor.value, isNotNull);
 
     input.end();
     await tester.pump();
     expect(h.reader.eraserCursor.value, isNull);
+    expect(h.reader.eraserPreview.value, isNull);
+    expect(h.reader.drawnAnnotations(0), isNotEmpty);
     final command = h.recorded.single as EraseStrokeSegments;
     final after = h.reader.annotations.page(0).values.single as InkAnnotation;
     final [left, right] = after.strokes;
@@ -110,6 +113,83 @@ void main() {
     expect(after.modified, _erasedAt);
     h.reader.annotations.apply(command.inverse());
     expect(h.reader.annotations.page(0), before);
+  });
+
+  testWidgets('FR-INK-005 whole-stroke erasing takes only the touched '
+      'stroke, the piece a partial pass left', (tester) async {
+    // One annotation with two strokes, as a word written in two strokes.
+    final word = InkAnnotation(
+      id: 'word',
+      pageIndex: 0,
+      strokes: [
+        InkStroke(const [PdfPoint(50, 300), PdfPoint(250, 300)]),
+        InkStroke(const [PdfPoint(50, 340), PdfPoint(250, 340)]),
+      ],
+      width: 2,
+      byDoxa: true,
+      modified: _modified,
+    );
+    final h = await _harness(tester, [word]);
+    h.tools.select(AnnotationTool.eraser);
+    // A partial pass cuts the first stroke in two.
+    _eraser(h)
+      ..start(_at(h, 150, 290), PointerDeviceKind.stylus)
+      ..update(_at(h, 150, 310))
+      ..end();
+    await tester.pump();
+    expect(
+      (h.reader.annotations.page(0)['word']! as InkAnnotation).strokes,
+      hasLength(3),
+    );
+
+    h.tools.updatePreset(
+      AnnotationTool.eraser,
+      0,
+      h.tools
+          .preset(AnnotationTool.eraser)!
+          .copyWith(eraserMode: EraserMode.stroke),
+    );
+    // Touching the right piece removes it alone.
+    _eraser(h)
+      ..start(_at(h, 230, 295), PointerDeviceKind.stylus)
+      ..update(_at(h, 230, 305))
+      ..end();
+    await tester.pump();
+    final left =
+        (h.reader.annotations.page(0)['word']! as InkAnnotation).strokes;
+    expect(left, hasLength(2));
+    expect(
+      left.any((s) => s.points.first.x == 50 && s.points.first.y == 300),
+      isTrue,
+    );
+    expect(left.any((s) => s.points.first.y == 340), isTrue);
+  });
+
+  testWidgets('FR-INK-005 a wide highlighter erases where the eraser meets '
+      'its edge', (tester) async {
+    final band = InkAnnotation(
+      id: 'band',
+      pageIndex: 0,
+      tool: InkTool.highlighter,
+      strokes: [
+        InkStroke(const [PdfPoint(50, 300), PdfPoint(250, 300)]),
+      ],
+      width: 12,
+      byDoxa: true,
+      modified: _modified,
+    );
+    final h = await _harness(tester, [band]);
+    h.tools.select(AnnotationTool.eraser);
+    // Along the band's upper edge, 5 pt from its centreline; the smallest
+    // eraser (6 pt) does not reach the centreline.
+    _eraser(h)
+      ..start(_at(h, 140, 305), PointerDeviceKind.stylus)
+      ..update(_at(h, 160, 305))
+      ..end();
+    await tester.pump();
+    final strokes =
+        (h.reader.annotations.page(0)['band']! as InkAnnotation).strokes;
+    expect(strokes, hasLength(2));
   });
 
   testWidgets('FR-INK-005 a cancelled pass puts back what it erased', (

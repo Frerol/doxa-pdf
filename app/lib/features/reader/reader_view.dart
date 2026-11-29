@@ -707,7 +707,7 @@ class ReaderPainter extends CustomPainter {
   void _paintAnnotations(Canvas canvas, int page) {
     final matrix = controller.userToDocument(page);
     if (matrix == null) return;
-    final drawn = controller.annotations.drawn(page);
+    final drawn = controller.drawnAnnotations(page);
     if (drawn.isEmpty) return;
     canvas
       ..save()
@@ -808,6 +808,7 @@ class LiveStrokePainter extends CustomPainter {
           controller.repaint,
           controller.liveStroke,
           controller.eraserCursor,
+          controller.eraserPreview,
         ]),
       );
 
@@ -830,6 +831,7 @@ class LiveStrokePainter extends CustomPainter {
           ..restore();
       }
     }
+    _paintEraserPreview(canvas, size, offset);
     final eraser = controller.eraserCursor.value;
     final matrix = eraser == null
         ? null
@@ -857,6 +859,40 @@ class LiveStrokePainter extends CustomPainter {
           ..color = const Color(0xCC5A6070),
       )
       ..restore();
+  }
+
+  /// What the eraser will take, faint, under what it will leave.
+  void _paintEraserPreview(Canvas canvas, Size size, Offset offset) {
+    final preview = controller.eraserPreview.value;
+    final matrix = preview == null
+        ? null
+        : controller.userToDocument(preview.page);
+    if (preview == null || matrix == null) return;
+    void paintAll(List<Annotation> annotations) {
+      for (final a in annotations) {
+        switch (a) {
+          case TextMarkup():
+            paintMarkup(canvas, a);
+          case InkAnnotation():
+            canvas.drawPath(inkPath(a), inkPaint(a));
+          default:
+            break;
+        }
+      }
+    }
+
+    canvas
+      ..save()
+      ..clipRect(Offset.zero & size)
+      ..scale(controller.zoom)
+      ..translate(-offset.dx, -offset.dy)
+      ..transform(matrix)
+      // The part to be erased shows through at a quarter of its strength.
+      ..saveLayer(null, Paint()..color = const Color(0x40000000));
+    paintAll(preview.original);
+    canvas.restore();
+    paintAll(preview.kept);
+    canvas.restore();
   }
 
   @override

@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -109,6 +110,34 @@ final class ReaderController {
 
   /// The eraser's circle while it erases, drawn with the live stroke.
   final eraserCursor = ValueNotifier<EraserCursor?>(null);
+
+  /// The eraser's preview, drawn with the live stroke; the annotations it
+  /// shows are hidden from the page meanwhile ([hideAnnotations]).
+  final eraserPreview = ValueNotifier<EraserPreview?>(null);
+
+  final _hidden = <int, Set<String>>{};
+
+  /// Doxa's annotations of [page] the page draws: the shown ones, less
+  /// those an input draws on its own layer for now.
+  Iterable<Annotation> drawnAnnotations(int page) {
+    final hidden = _hidden[page];
+    final drawn = annotations.drawn(page);
+    return hidden == null ? drawn : drawn.where((a) => !hidden.contains(a.id));
+  }
+
+  /// Leaves [ids] out of what [page] draws, until called again with
+  /// another set (empty to show them all). Ink tiles of the page are made
+  /// again once per change, not per frame.
+  void hideAnnotations(int page, Set<String> ids) {
+    final current = _hidden[page] ?? const <String>{};
+    if (setEquals(current, ids)) return;
+    if (ids.isEmpty) {
+      _hidden.remove(page);
+    } else {
+      _hidden[page] = Set.of(ids);
+    }
+    _annotationsChanged({page});
+  }
 
   /// The page under the middle of the screen, for page indicators.
   final page = ValueNotifier<int>(0);
@@ -527,7 +556,7 @@ final class ReaderController {
     if (cached != null && cached.$1 == key) return cached.$2;
     if (userToDocument(page) == null) return const [];
     final list = [
-      for (final a in annotations.drawn(page))
+      for (final a in drawnAnnotations(page))
         if (a is InkAnnotation)
           if (documentRect(page, a.rect) case final rect?) (a, rect),
     ];
@@ -1301,6 +1330,7 @@ final class ReaderController {
     repaint.dispose();
     liveStroke.dispose();
     eraserCursor.dispose();
+    eraserPreview.dispose();
     page.dispose();
     history.dispose();
   }

@@ -15,11 +15,19 @@ import 'markup_input.dart' show quadContains;
 /// Erases Doxa annotations on the page where the gesture began
 /// (FR-INK-005, FR-INK-006, FR-INK-007).
 ///
-/// Ink goes as the pen passes: each step is applied to what the reader
-/// draws at once, and the eraser's circle follows the pen
-/// ([ReaderController.eraserCursor]). When the pen lifts, those steps are
-/// taken back and the whole gesture is recorded as one command, so undo,
-/// the journal and saving see one change.
+/// While the pen moves, nothing is erased yet: the touched annotations
+/// leave the page's tiles and are drawn on the live layer instead, what
+/// will go faint and what stays as usual
+/// ([ReaderController.eraserPreview]), under the eraser's circle
+/// ([ReaderController.eraserCursor]). When the pen lifts, the gesture is
+/// recorded as one command (one undo step).
+///
+/// - Partial: cuts the touched strokes where the eraser passes.
+/// - Whole stroke: removes each touched stroke, so after a partial pass it
+///   takes the piece that was left, not the strokes that join it in the
+///   same annotation (a handwritten word is one annotation, FR-INK-011).
+/// - A stroke counts as touched where the eraser meets its visible width,
+///   not only its centreline, so a wide highlighter erases at its edge.
 final class EraserInput implements PageInput {
   EraserInput({
     required this.reader,
@@ -40,12 +48,14 @@ final class EraserInput implements PageInput {
   ToolPreset? _preset;
   final _positions = <Offset>[];
 
-  /// The last point (user space) the live erasing reached, or null when
-  /// the page was not ready and erasing waits for the pen to lift.
+  /// The last point (user space) erased up to, or null when the page was
+  /// not ready and erasing waits for the pen to lift.
   PdfPoint? _last;
 
-  /// The steps applied to the reader while erasing, in order.
-  final _steps = <AnnotationCommand>[];
+  /// The touched annotations as they were, and as they will be (null:
+  /// removed), by id.
+  final _original = <String, Annotation>{};
+  final _working = <String, Annotation?>{};
 
   @override
   bool accepts(PointerDeviceKind kind) {
@@ -71,8 +81,11 @@ final class EraserInput implements PageInput {
     _preset = tools.preset(AnnotationTool.eraser);
     _positions.add(point);
     if (reader.annotations.isLoaded(page)) {
-      _last = reader.userPoint(page, point);
-      if (_last != null) _eraseTo(_last!);
+      final user = reader.userPoint(page, point);
+      if (user != null) {
+        _last = user;
+        _eraseTo(user);
+      }
     }
   }
 
@@ -88,35 +101,53 @@ final class EraserInput implements PageInput {
     }
   }
 
-  /// Erases from [_last] to [to] on the reader now.
+  /// Erases from [_last] to [to] in the preview.
   void _eraseTo(PdfPoint to) {
     final page = _page!, preset = _preset!;
     final from = _last!;
+    _last = to;
     reader.eraserCursor.value = (
       page: page,
       centre: to,
       radius: preset.width / 2,
     );
-    final step = _command(page, preset, [from, to]);
-    _last = to;
-    if (step == null) return;
-    reader.annotations.apply(step);
-    _steps.add(step);
+    final before = _working.length;
+    final changes = _erase(page, preset, [from, to], _working);
+    if (changes.isEmpty) return;
+    for (final MapEntry(key: id, value: current) in changes.entries) {
+      _original.putIfAbsent(id, () => reader.annotations.page(page)[id]!);
+      _working[id] = current;
+    }
+    // Touched annotations leave the page's tiles once, when first touched.
+    if (_working.length != before) {
+      reader.hideAnnotations(page, _working.keys.toSet());
+    }
+    reader.eraserPreview.value = (
+      page: page,
+      original: _original.values.toList(),
+      kept: [for (final a in _working.values) ?a],
+    );
   }
 
   @override
   void end() {
     final page = _page, preset = _preset;
     final positions = List.of(_positions);
-    final live = _last != null;
-    final gesture = live ? _gestureCommand() : null;
-    cancel();
-    if (page == null || preset == null) return;
-    if (live) {
+    if (_last != null) {
+      final gesture = _command(_original, _working);
       final record = apply();
-      if (gesture != null && record != null) unawaited(record(gesture));
+      _resetGesture();
+      if (gesture == null || record == null) {
+        _clearPreview(page!);
+      } else {
+        // The preview stays until the command reaches the page, so nothing
+        // blinks back in between.
+        unawaited(record(gesture).whenComplete(() => _clearPreview(page!)));
+      }
       return;
     }
+    cancel();
+    if (page == null || preset == null) return;
     // The page was not ready when the pen went down: erase it all now.
     unawaited(() async {
       await reader.pageDetails(page);
@@ -129,107 +160,53 @@ final class EraserInput implements PageInput {
         if (point == null) return;
         points.add(point);
       }
-      final command = _command(page, preset, points);
+      final changes = _erase(page, preset, points, const {});
+      final command = _command({
+        for (final id in changes.keys) id: reader.annotations.page(page)[id]!,
+      }, changes);
       if (command != null) await record(command);
     }());
   }
 
-  /// The live steps as one command, from the annotations as they were to
-  /// as they are now.
-  AnnotationCommand? _gestureCommand() {
-    if (_steps.isEmpty) return null;
-    final before = <String, Annotation>{};
-    void saw(Annotation? a) {
-      if (a != null) before.putIfAbsent(a.id, () => a);
-    }
-
-    for (final step in _steps) {
-      switch (step) {
-        case EraseStrokeSegments(:final erasures):
-          for (final e in erasures) {
-            saw(e.before);
-          }
-        case DeleteAnnotations(:final annotations):
-          annotations.forEach(saw);
-        case CommandGroup(:final commands):
-          for (final c in commands) {
-            if (c case EraseStrokeSegments(:final erasures)) {
-              for (final e in erasures) {
-                saw(e.before);
-              }
-            } else if (c case DeleteAnnotations(:final annotations)) {
-              annotations.forEach(saw);
-            }
-          }
-        default:
-          break;
-      }
-    }
-    final now = reader.annotations.page(_page!);
-    final erasures = [
-      for (final a in before.values)
-        if (a is InkAnnotation)
-          StrokeErasure(before: a, after: now[a.id] as InkAnnotation?),
-    ];
-    final markups = [
-      for (final a in before.values)
-        if (a is! InkAnnotation) a,
-    ];
-    final commands = [
-      if (erasures.isNotEmpty) EraseStrokeSegments(erasures),
-      if (markups.isNotEmpty) DeleteAnnotations(markups),
-    ];
-    return switch (commands) {
-      [] => null,
-      [final command] => command,
-      _ => CommandGroup(commands),
-    };
-  }
-
   @override
   void cancel() {
-    // Takes back what the reader shows; the session never saw it.
-    for (final step in _steps.reversed) {
-      reader.annotations.apply(step.inverse());
-    }
-    _steps.clear();
-    if (reader.eraserCursor.value != null) reader.eraserCursor.value = null;
+    final page = _page;
+    _resetGesture();
+    if (page != null) _clearPreview(page);
+  }
+
+  void _resetGesture() {
     _page = null;
     _preset = null;
     _last = null;
     _positions.clear();
+    _original.clear();
+    _working.clear();
+    if (reader.eraserCursor.value != null) reader.eraserCursor.value = null;
   }
 
+  void _clearPreview(int page) {
+    if (reader.eraserPreview.value?.page == page) {
+      reader.eraserPreview.value = null;
+    }
+    reader.hideAnnotations(page, const {});
+  }
+
+  /// The command from [original] to [working] (null: removed).
   AnnotationCommand? _command(
-    int page,
-    ToolPreset preset,
-    List<PdfPoint> points,
+    Map<String, Annotation> original,
+    Map<String, Annotation?> working,
   ) {
-    final radius = preset.width / 2;
-    if (radius == 0) return null;
-    final centres = _circleCentres(points, radius).toList();
     final erasures = <StrokeErasure>[];
-    final markups = <TextMarkup>[];
-    for (final annotation in reader.annotations.page(page).values) {
-      if (!annotation.byDoxa) continue;
-      final bounds = annotation.rect.inflate(radius);
-      final nearby = centres.where(bounds.contains).toList();
-      if (nearby.isEmpty) continue;
-      switch (annotation) {
+    final markups = <Annotation>[];
+    for (final MapEntry(key: id, value: before) in original.entries) {
+      switch (before) {
         case InkAnnotation():
-          final erasure = _eraseInk(
-            annotation,
-            nearby,
-            radius,
-            preset.eraserMode,
+          erasures.add(
+            StrokeErasure(before: before, after: working[id] as InkAnnotation?),
           );
-          if (erasure != null) erasures.add(erasure);
-        case TextMarkup() when !preset.inkOnly:
-          if (annotation.quads.any((quad) => _hitsQuad(quad, nearby, radius))) {
-            markups.add(annotation);
-          }
         default:
-          break;
+          markups.add(before);
       }
     }
     final commands = [
@@ -241,6 +218,52 @@ final class EraserInput implements PageInput {
       [final command] => command,
       _ => CommandGroup(commands),
     };
+  }
+
+  /// What erasing along [points] changes on [page], starting from
+  /// [working] where it has an entry and from the page otherwise: the new
+  /// state of each changed annotation by id (null: removed).
+  Map<String, Annotation?> _erase(
+    int page,
+    ToolPreset preset,
+    List<PdfPoint> points,
+    Map<String, Annotation?> working,
+  ) {
+    final radius = preset.width / 2;
+    final changes = <String, Annotation?>{};
+    if (radius == 0) return changes;
+    final centres = _circleCentres(points, radius).toList();
+    for (final stored in reader.annotations.page(page).values) {
+      if (!stored.byDoxa) continue;
+      final annotation = working.containsKey(stored.id)
+          ? working[stored.id]
+          : stored;
+      if (annotation == null) continue;
+      switch (annotation) {
+        case InkAnnotation():
+          final bounds = annotation.rect.inflate(radius);
+          final nearby = centres.where(bounds.contains).toList();
+          if (nearby.isEmpty) continue;
+          // The stroke's own half width: the eraser meets its edge.
+          final after = _eraseInk(
+            annotation,
+            nearby,
+            radius + annotation.width / 2,
+            preset.eraserMode,
+          );
+          if (!identical(after, annotation)) changes[annotation.id] = after;
+        case TextMarkup() when !preset.inkOnly:
+          final bounds = annotation.rect.inflate(radius);
+          final nearby = centres.where(bounds.contains).toList();
+          if (nearby.isEmpty) continue;
+          if (annotation.quads.any((quad) => _hitsQuad(quad, nearby, radius))) {
+            changes[annotation.id] = null;
+          }
+        default:
+          break;
+      }
+    }
+    return changes;
   }
 
   /// Overlapping circles fill the gaps between pointer events, including
@@ -263,10 +286,14 @@ final class EraserInput implements PageInput {
     }
   }
 
-  StrokeErasure? _eraseInk(
+  /// [ink] with its touched strokes cut ([EraserMode.partial]) or removed
+  /// ([EraserMode.stroke]); [ink] itself when nothing is touched, null when
+  /// nothing is left. [reach] is the eraser's radius plus the stroke's
+  /// half width.
+  InkAnnotation? _eraseInk(
     InkAnnotation ink,
     List<PdfPoint> centres,
-    double radius,
+    double reach,
     EraserMode mode,
   ) {
     final remaining = <InkStroke>[];
@@ -277,16 +304,10 @@ final class EraserInput implements PageInput {
           InkSample(point.x, point.y, stroke.pressures?[i] ?? 0.5, 0),
       ];
       if (mode == EraserMode.stroke) {
-        if (centres.any(
-          (p) => hitsStroke(
-            samples,
-            p.x,
-            p.y,
-            radius,
-            strokeRadius: ink.width / 2,
-          ),
-        )) {
-          return StrokeErasure(before: ink, after: null);
+        if (centres.any((p) => distanceToPolyline(p.x, p.y, samples) < reach)) {
+          changed = true;
+        } else {
+          remaining.add(stroke);
         }
         continue;
       }
@@ -294,8 +315,8 @@ final class EraserInput implements PageInput {
       for (final p in centres) {
         pieces = [
           for (final piece in pieces)
-            if (distanceToPolyline(p.x, p.y, piece) < radius)
-              ...eraseSegment(piece, p.x, p.y, radius)
+            if (distanceToPolyline(p.x, p.y, piece) < reach)
+              ...eraseSegment(piece, p.x, p.y, reach)
             else
               piece,
         ];
@@ -316,13 +337,9 @@ final class EraserInput implements PageInput {
         ]);
       }
     }
-    if (!changed) return null;
-    return StrokeErasure(
-      before: ink,
-      after: remaining.isEmpty
-          ? null
-          : ink.copyWith(strokes: remaining, modified: _clock()),
-    );
+    if (!changed) return ink;
+    if (remaining.isEmpty) return null;
+    return ink.copyWith(strokes: remaining, modified: _clock());
   }
 
   bool _hitsQuad(PdfQuad quad, List<PdfPoint> centres, double radius) {

@@ -255,6 +255,15 @@ ui.Paint inkPaint(Annotation ink) => ui.Paint()..color = annotationColor(ink);
 /// space of [page] (FR-INK-005).
 typedef EraserCursor = ({int page, PdfPoint centre, double radius});
 
+/// What the eraser will leave, shown until the pen lifts (FR-INK-005): the
+/// touched annotations of [page] as they were ([original], drawn faint)
+/// and as they will be ([kept], drawn as usual over them).
+typedef EraserPreview = ({
+  int page,
+  List<Annotation> original,
+  List<Annotation> kept,
+});
+
 /// A stroke being drawn, before it becomes ink (ADR-0006): kept in PDF user
 /// space of its page.
 @immutable
