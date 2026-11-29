@@ -390,13 +390,15 @@ final class AnnotationWriter {
       roundCaps:
           ink.tool == InkTool.pen || ink.lineStyle == InkLineStyle.dotted,
     );
+    // Rounded to 0.01 pt (0.0035 mm): more digits only make the file heavy.
+    double round(double v) => (v * 100).roundToDouble() / 100;
     final path = _pdf.FPDFPageObj_CreateNewPath(
-      outline.first.x,
-      outline.first.y,
+      round(outline.first.x),
+      round(outline.first.y),
     );
     _check(path != nullptr, 'CreateNewPath');
     for (final p in outline.skip(1)) {
-      _pdf.FPDFPath_LineTo(path, p.x, p.y);
+      _pdf.FPDFPath_LineTo(path, round(p.x), round(p.y));
     }
     _pdf.FPDFPath_Close(path);
     _pdf.FPDFPath_SetDrawMode(path, FPDF_FILLMODE_WINDING, 0);
