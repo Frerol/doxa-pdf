@@ -65,4 +65,36 @@ void main() {
       );
     }
   });
+
+  testWidgets('FR-INK-005 the eraser panel sets its mode and ink only', (
+    tester,
+  ) async {
+    final tools = AnnotationTools();
+    addTearDown(tools.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PresetStylePanel(
+              tools: tools,
+              tool: AnnotationTool.eraser,
+              index: 0,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Whole stroke'));
+    await tester.pump();
+    expect(tools.preset(AnnotationTool.eraser)!.eraserMode, EraserMode.stroke);
+    await tester.tap(find.text('Ink only'));
+    await tester.pump();
+    expect(tools.preset(AnnotationTool.eraser)!.inkOnly, isFalse);
+  });
 }

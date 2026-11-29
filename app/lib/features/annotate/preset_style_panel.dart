@@ -212,11 +212,52 @@ class PresetStylePanel extends StatelessWidget {
               ],
               if (tool.kind == ToolKind.pen)
                 ..._penSettings(context, preset, update),
+              if (tool == AnnotationTool.eraser)
+                ..._eraserSettings(context, preset, update),
             ],
           ),
         );
       },
     );
+  }
+
+  /// Whole strokes or the part under the eraser (FR-INK-005), and whether
+  /// it leaves text markup alone (§7, "Eraser").
+  List<Widget> _eraserSettings(
+    BuildContext context,
+    ToolPreset preset,
+    void Function(ToolPreset) update,
+  ) {
+    final l10n = AppLocalizations.of(context);
+    return [
+      const SizedBox(height: 16),
+      SegmentedButton<EraserMode>(
+        key: const ValueKey('eraser-mode'),
+        showSelectedIcon: false,
+        segments: [
+          ButtonSegment(
+            value: EraserMode.partial,
+            label: _SegmentLabel(l10n.toolStyleEraserPartial),
+          ),
+          ButtonSegment(
+            value: EraserMode.stroke,
+            label: _SegmentLabel(l10n.toolStyleEraserStroke),
+          ),
+        ],
+        selected: {preset.eraserMode},
+        onSelectionChanged: (value) =>
+            update(preset.copyWith(eraserMode: value.single)),
+      ),
+      const SizedBox(height: 8),
+      SwitchListTile(
+        key: const ValueKey('ink-only'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(l10n.toolStyleInkOnly),
+        subtitle: Text(l10n.toolStyleInkOnlyHint),
+        value: preset.inkOnly,
+        onChanged: (value) => update(preset.copyWith(inkOnly: value)),
+      ),
+    ];
   }
 
   List<Widget> _penSettings(

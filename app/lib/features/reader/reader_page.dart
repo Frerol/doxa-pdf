@@ -15,6 +15,7 @@ import '../../src/icons/dictionary_icon.dart';
 import '../../src/icons/tabler_icons.g.dart';
 import '../annotate/annotation_toolbar.dart';
 import '../annotate/annotation_tools.dart';
+import '../annotate/eraser_input.dart';
 import '../annotate/markup_input.dart';
 import '../annotate/markup_menu.dart';
 import '../annotate/pen_input.dart';
@@ -324,6 +325,11 @@ class _ReaderPageState extends State<ReaderPage> {
           _selection = TextSelectionController(controller);
           if (widget.tools case final tools?) {
             _input = ToolInput([
+              EraserInput(
+                reader: controller,
+                tools: tools,
+                apply: () => _recorder(controller),
+              ),
               MarkupInput(
                 reader: controller,
                 tools: tools,
@@ -383,7 +389,10 @@ class _ReaderPageState extends State<ReaderPage> {
         pageCount: controller.info.pageCount,
         annotations: controller.annotations,
         reloadPage: controller.reloadPage,
-        strokeInProgress: () => controller.liveStroke.value != null,
+        // Autosave waits while a stroke is drawn or the eraser erases.
+        strokeInProgress: () =>
+            controller.liveStroke.value != null ||
+            controller.eraserCursor.value != null,
         autosave: widget.settings?.value.annotationAutosave ?? true,
         saf: android ? platform.pdfSaves : null,
         cacheDirectory: android
@@ -442,6 +451,7 @@ class _ReaderPageState extends State<ReaderPage> {
       if (!mounted) return;
       if (controller.annotationSession case final session?) {
         controller.liveStroke.removeListener(session.onStrokeChanged);
+        controller.eraserCursor.removeListener(session.onStrokeChanged);
         setState(() => controller.annotationSession = null);
         widget.onAnnotationSession?.call(null);
         await session.dispose();
@@ -459,6 +469,7 @@ class _ReaderPageState extends State<ReaderPage> {
     // Rebuilds so the tool row's undo and redo follow the session.
     setState(() => controller.annotationSession = session);
     controller.liveStroke.addListener(session.onStrokeChanged);
+    controller.eraserCursor.addListener(session.onStrokeChanged);
     widget.onAnnotationSession?.call(session);
   }
 

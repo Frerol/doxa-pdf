@@ -67,6 +67,16 @@ PageSample pageSample(PointerEvent event) {
   );
 }
 
+/// The pointer kind a [PageInput] sees for [event]: a stylus pressed with
+/// its side button (`kPrimaryStylusButton`) counts as the eraser end
+/// (`invertedStylus`), so both erase whatever tool is chosen (FR-INK-006,
+/// FR-INK-007).
+PointerDeviceKind inputKind(PointerEvent event) =>
+    event.kind == PointerDeviceKind.stylus &&
+        event.buttons & kPrimaryStylusButton != 0
+    ? PointerDeviceKind.invertedStylus
+    : event.kind;
+
 /// The reader (FR-VIEW-001..004, FR-VIEW-017..019): pinch zoom, drag and
 /// fling (or, in paged layouts, swipes and edge taps that turn pages),
 /// double-tap smart zoom and mouse-wheel scrolling, painted from previews
@@ -214,12 +224,13 @@ class _ReaderViewState extends State<ReaderView>
       }
       return;
     }
-    if (input == null || !input.accepts(event.kind)) return;
-    if (event.kind == PointerDeviceKind.touch && _touches.length > 1) return;
+    final kind = inputKind(event);
+    if (input == null || !input.accepts(kind)) return;
+    if (kind == PointerDeviceKind.touch && _touches.length > 1) return;
     _inputPointer = event.pointer;
-    _inputKind = event.kind;
+    _inputKind = kind;
     _ticker.stop();
-    input.start(pageSample(event), event.kind);
+    input.start(pageSample(event), kind);
   }
 
   void _onInputMove(PointerMoveEvent event) {
@@ -696,7 +707,7 @@ class ReaderPainter extends CustomPainter {
   void _paintAnnotations(Canvas canvas, int page) {
     final matrix = controller.userToDocument(page);
     if (matrix == null) return;
-    final drawn = controller.annotations.drawn(page);
+    final drawn = controller.drawnAnnotations(page);
     if (drawn.isEmpty) return;
     canvas
       ..save()
@@ -788,28 +799,100 @@ class ReaderPainter extends CustomPainter {
 }
 
 /// Paints [ReaderController.liveStroke] on its own layer, so a pen sample
-/// repaints only this stroke (ADR-0006).
+/// repaints only this stroke (ADR-0006), and the eraser's circle while it
+/// erases ([ReaderController.eraserCursor]).
 class LiveStrokePainter extends CustomPainter {
   LiveStrokePainter(this.controller)
     : super(
-        repaint: Listenable.merge([controller.repaint, controller.liveStroke]),
+        repaint: Listenable.merge([
+          controller.repaint,
+          controller.liveStroke,
+          controller.eraserCursor,
+          controller.eraserPreview,
+        ]),
       );
 
   final ReaderController controller;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final stroke = controller.liveStroke.value;
-    if (stroke == null || stroke.points.isEmpty) return;
-    final matrix = controller.userToDocument(stroke.pageIndex);
-    if (matrix == null) return;
     final offset = controller.offset;
+    final stroke = controller.liveStroke.value;
+    if (stroke != null && stroke.points.isNotEmpty) {
+      final matrix = controller.userToDocument(stroke.pageIndex);
+      if (matrix != null) {
+        canvas
+          ..save()
+          ..clipRect(Offset.zero & size)
+          ..scale(controller.zoom)
+          ..translate(-offset.dx, -offset.dy)
+          ..transform(matrix)
+          ..drawPath(stroke.path(), stroke.paint())
+          ..restore();
+      }
+    }
+    _paintEraserPreview(canvas, size, offset);
+    final eraser = controller.eraserCursor.value;
+    final matrix = eraser == null
+        ? null
+        : controller.userToDocument(eraser.page);
+    if (eraser == null || matrix == null) return;
+    // A thin ring with a light fill, the same on light and dark pages.
+    final centre = Offset(eraser.centre.x, eraser.centre.y);
     canvas
+      ..save()
       ..clipRect(Offset.zero & size)
       ..scale(controller.zoom)
       ..translate(-offset.dx, -offset.dy)
       ..transform(matrix)
-      ..drawPath(stroke.path(), stroke.paint());
+      ..drawCircle(
+        centre,
+        eraser.radius,
+        Paint()..color = const Color(0x33808080),
+      )
+      ..drawCircle(
+        centre,
+        eraser.radius,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5 / controller.zoom
+          ..color = const Color(0xCC5A6070),
+      )
+      ..restore();
+  }
+
+  /// What the eraser will take, faint, under what it will leave.
+  void _paintEraserPreview(Canvas canvas, Size size, Offset offset) {
+    final preview = controller.eraserPreview.value;
+    final matrix = preview == null
+        ? null
+        : controller.userToDocument(preview.page);
+    if (preview == null || matrix == null) return;
+    void paintAll(List<Annotation> annotations) {
+      for (final a in annotations) {
+        switch (a) {
+          case TextMarkup():
+            paintMarkup(canvas, a);
+          case InkAnnotation():
+            canvas.drawPath(inkPath(a), inkPaint(a));
+          default:
+            break;
+        }
+      }
+    }
+
+    canvas
+      ..save()
+      ..clipRect(Offset.zero & size)
+      ..scale(controller.zoom)
+      ..translate(-offset.dx, -offset.dy)
+      ..transform(matrix)
+      // The part to be erased shows through at a quarter of its strength.
+      ..saveLayer(null, Paint()..color = const Color(0x40000000));
+    paintAll(preview.original);
+    canvas.restore();
+    paintAll(preview.kept);
+    canvas.restore();
   }
 
   @override

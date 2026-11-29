@@ -247,7 +247,10 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
   - Text markup: type, colour, opacity (FR-MARK-008).
   - Colour: a page of preset swatches, a custom colour picker, and recent colours.
 - **Eraser:** whole-stroke or partial erasing (FR-INK-005), sizes as its presets, and an "ink only" switch so it does not erase text
-  markup. The S Pen side button erases with the same settings (FR-INK-006).
+  markup. The S Pen side button erases with the same settings (FR-INK-006). Maintainer decisions (2026-11-29):
+  - Until the pen lifts, what will be erased turns faint, under the eraser's circle; it goes when the pen lifts (one undo step).
+  - Whole-stroke erasing removes the touched stroke only (after a partial pass, the piece that was left), as other readers do.
+  - The eraser reaches a stroke's visible edge, not only its centreline, so a wide highlighter erases where it is touched.
 - **Lasso (FR-INK-008):** a box with handles to move, resize and **rotate**, and a pop-up with style (recolour, width), copy, delete, and
   **bring forward / send back**. Maintainer decisions (2026-11-29):
   - The lasso selects **ink only** (pen and highlighter pen strokes; notes and text boxes when they come). Text markup belongs to its text
