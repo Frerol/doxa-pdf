@@ -265,9 +265,15 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
   becomes a dark amber band that lightens the text above it; on a light page (normal, sepia, a light custom scheme) nothing changes.
   Annotations of other apps are still drawn with the page and tinted like it.
 
-### Still open
-- Settings: default tool behaviours (FR-SET-003), author name (FR-ANNO-006), area highlight (FR-MARK-009), notes on markups
-  (FR-NOTE-002), and feedback on pages without text (FR-TEXT-007).
+- **Tool settings (maintainer decisions 2026-11-29):**
+  - **Area highlight (FR-MARK-009, #202):** a "Rectangle" mode in the text highlighter's style panel. With it on, dragging draws a highlight
+    rectangle, for figures and scanned pages; the tool row gets no new tool.
+  - **No text on the page (FR-TEXT-007, #203):** a text markup tool used on a page without a text layer says so and points to the rectangle
+    mode and the highlighter pen (and to OCR once it comes in alpha 4).
+  - **Author name (FR-ANNO-006, #204):** a field in Settings, empty by default; new annotations carry it in `/T` once it is filled.
+  - **Default tool behaviours (FR-SET-003):** fixed, with no setting for now: the tool stays on, saving is automatic, a finger never
+    annotates, and the pressure curve is each preset's pen type.
+  - **Notes on markups (FR-NOTE-002)** come in alpha 3 with the other notes.
 
 ## 8. Familiar layout and workflows
 
