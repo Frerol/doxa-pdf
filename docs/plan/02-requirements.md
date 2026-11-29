@@ -78,7 +78,7 @@ Android-only and becomes 1.0.0; desktop specifics land in M5 (Linux, 1.1.0) and 
 | FR-MARK-006 | Extend or shrink an existing highlight with handles. | M | M3 |
 | FR-MARK-007 | Merge overlapping highlights of the same color into one annotation. | M | M3 |
 | FR-MARK-008 | Opacity setting per markup tool (default for highlight is around 40% under multiply blend). | M | M2 |
-| FR-MARK-009 | Rectangular "area highlight" for figures or scanned pages without text. | M | M2 |
+| FR-MARK-009 | Rectangular "area highlight" for figures or scanned pages without text: a "Rectangle" mode of the text highlighter, in its style panel (maintainer decision 2026-11-29). | M | M2 |
 | FR-MARK-010 | Store the selected text in the annotation (`/Contents` or a private key) for review and export. | M | M2 |
 | FR-MARK-011 | Color labels: name palette colors (e.g. "Definition", "Exam"); labels are used for filtering and in exports. | M | M3 |
 | FR-MARK-012 | Create StrikeOut annotations from a text selection. | S | M7 |
@@ -106,7 +106,7 @@ Android-only and becomes 1.0.0; desktop specifics land in M5 (Linux, 1.1.0) and 
 | ID | Requirement | Pri | MS |
 |---|---|---|---|
 | FR-NOTE-001 | Sticky notes (Text annotations) with an icon on the page and an editor popup. | M | M3 |
-| FR-NOTE-002 | Notes attached to markups (Popup/`/Contents`), shown in the review panel. | M | M2 |
+| FR-NOTE-002 | Notes attached to markups (Popup/`/Contents`), shown in the review panel. Moved to M3 with the other notes and the review panel, as `11-mvp.md` plans (maintainer decision 2026-11-29). | M | M3 |
 | FR-NOTE-003 | Free text boxes with font size, color and background options. | M | M3 |
 | FR-NOTE-004 | Shapes: line, arrow, rectangle, ellipse, with stroke and fill options. | M | M3 |
 | FR-NOTE-005 | Insert blank, ruled, grid or dotted **note pages** after the current page, sized like it. | M | M3 |
@@ -125,7 +125,7 @@ Android-only and becomes 1.0.0; desktop specifics land in M5 (Linux, 1.1.0) and 
 | FR-ANNO-003 | Review panel listing all annotations with type, color, page, text excerpt and note; filter and sort. | M | M3 |
 | FR-ANNO-004 | Show/hide all annotations (view toggle, file unchanged). | M | M3 |
 | FR-ANNO-005 | Export highlights and notes to Markdown (grouped by page/outline section, with page links) and plain text. | M | M3 |
-| FR-ANNO-006 | Author name setting stored in `/T` (default empty or the OS user name, user confirms). | M | M2 |
+| FR-ANNO-006 | Author name setting stored in `/T` of new annotations; empty by default, and then no `/T` is written (maintainer decision 2026-11-29). | M | M2 |
 | FR-ANNO-007 | Flatten annotations into page content when exporting a copy. | C | later |
 | FR-ANNO-008 | Lock an annotation against accidental edits. | M | M3 |
 | FR-ANNO-009 | Style presets for every annotation tool (not only pens) and a free colour picker with favourite colours, in addition to the study palette. | M | M2 |
@@ -154,7 +154,7 @@ Android-only and becomes 1.0.0; desktop specifics land in M5 (Linux, 1.1.0) and 
 |---|---|---|---|
 | FR-SET-001 | Theme: system/light/dark; accent color (Material You dynamic color on Android 12+). | M | M1 |
 | FR-SET-002 | Language selection, defaulting to the system language. | M | M1 |
-| FR-SET-003 | Default tool behaviors (sticky tool, autosave, stylus-only auto-detect, pressure curve). | M | M2 |
+| FR-SET-003 | Default tool behaviors (sticky tool, autosave, stylus-only auto-detect, pressure curve). Met by fixed behaviours, with no setting for now (maintainer decision 2026-11-29): the tool stays on after each markup; saving is always automatic; a finger never annotates; the pressure curve is the pen type of each preset. A setting can come later if readers ask (for example, finger annotation on devices without a stylus). | M | M2 |
 | FR-SET-004 | Customizable keyboard shortcuts (desktop). | C | M7 |
 | FR-SET-005 | Reset settings, plus import/export of settings and pen presets. | C | M7 |
 | FR-SET-006 | Customizable annotation toolbar: choose and order favourite tools, one or two rows. | C | later |
