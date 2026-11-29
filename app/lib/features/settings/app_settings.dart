@@ -30,6 +30,7 @@ final class AppSettings {
     this.zoomOutPastFit = false,
     this.toolbarEdge = ToolbarEdge.top,
     this.recentColours = const [],
+    this.lassoRotationSnap = true,
   });
 
   final ThemeMode themeMode;
@@ -68,6 +69,9 @@ final class AppSettings {
   /// Colours last chosen for a preset, newest first (FR-ANNO-009).
   final List<int> recentColours;
 
+  /// Whether lasso drags snap near multiples of 45 degrees (FR-INK-008).
+  final bool lassoRotationSnap;
+
   AppSettings copyWith({
     ThemeMode? themeMode,
     bool? dynamicColor,
@@ -85,6 +89,7 @@ final class AppSettings {
     bool? zoomOutPastFit,
     ToolbarEdge? toolbarEdge,
     List<int>? recentColours,
+    bool? lassoRotationSnap,
   }) => AppSettings(
     themeMode: themeMode ?? this.themeMode,
     dynamicColor: dynamicColor ?? this.dynamicColor,
@@ -102,6 +107,7 @@ final class AppSettings {
     zoomOutPastFit: zoomOutPastFit ?? this.zoomOutPastFit,
     toolbarEdge: toolbarEdge ?? this.toolbarEdge,
     recentColours: recentColours ?? this.recentColours,
+    lassoRotationSnap: lassoRotationSnap ?? this.lassoRotationSnap,
   );
 
   Map<String, Object?> toJson() => {
@@ -121,6 +127,7 @@ final class AppSettings {
     'zoomOutPastFit': zoomOutPastFit,
     'toolbarEdge': toolbarEdge.name,
     'recentColours': recentColours,
+    'lassoRotationSnap': lassoRotationSnap,
   };
 
   /// Reads settings written by [toJson]; unknown or broken values fall back
@@ -176,6 +183,7 @@ final class AppSettings {
                   colour,
             ].take(AnnotationTools.maxRecentColours).toList()
           : defaults.recentColours,
+      lassoRotationSnap: pick('lassoRotationSnap', defaults.lassoRotationSnap),
     );
   }
 }

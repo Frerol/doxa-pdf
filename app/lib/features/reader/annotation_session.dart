@@ -330,6 +330,8 @@ final class AnnotationSession implements ToolHistory {
         before: before(a),
         after: after(b),
       ),
+      // Reordering only uses Doxa ids, which already have a persistent /NM.
+      ReorderAnnotations() => command,
       MoveAnnotations(before: final from, after: final to) => CommandGroup([
         for (final (i, a) in from.indexed)
           UpdateAnnotation(before: before(a), after: after(to[i])),
@@ -370,6 +372,10 @@ final class AnnotationSession implements ToolHistory {
           ]);
           if (deleted.any((a) => !a.byDoxa) && !_disposed) reloadPage(page);
         }
+      case ReorderAnnotations(:final pageIndex, :final after):
+        await engine.reorderAnnotations(document, pageIndex, [
+          for (final id in after) _engineIds[(pageIndex, id)] ?? id,
+        ]);
       case MoveAnnotations(:final before, :final after):
         for (final (i, annotation) in after.indexed) {
           await _sync(UpdateAnnotation(before: before[i], after: annotation));

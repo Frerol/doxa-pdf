@@ -149,12 +149,19 @@ class _LibraryHomeState extends State<LibraryHome> {
       store: widget.library,
       edge: saved.toolbarEdge,
       recentColours: saved.recentColours,
-      onSettings: ({required edge, required recentColours}) => settings.update(
-        settings.value.copyWith(
-          toolbarEdge: edge,
-          recentColours: recentColours,
-        ),
-      ),
+      lassoRotationSnap: saved.lassoRotationSnap,
+      onSettings:
+          ({
+            required edge,
+            required recentColours,
+            required lassoRotationSnap,
+          }) => settings.update(
+            settings.value.copyWith(
+              toolbarEdge: edge,
+              recentColours: recentColours,
+              lassoRotationSnap: lassoRotationSnap,
+            ),
+          ),
     );
     unawaited(
       tools.load().catchError(

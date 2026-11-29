@@ -395,6 +395,7 @@ final class PdfiumBackend implements EngineBackend {
       ],
       UpdateAnnotationEdit(:final annotation) => [annotation.pageIndex],
       DeleteAnnotationsEdit(:final pageIndex) => [pageIndex],
+      ReorderAnnotationsEdit(:final pageIndex) => [pageIndex],
     });
     if (edit is! AddAnnotationsEdit) {
       _document(documentId).removedSinceLoad = true;
@@ -413,6 +414,9 @@ final class PdfiumBackend implements EngineBackend {
           });
         }
         return after;
+      case ReorderAnnotationsEdit(:final pageIndex, :final ids):
+        _writer.reorder(doc, pageIndex, ids);
+        return null;
       case DeleteAnnotationsEdit(:final pageIndex, :final ids):
         final deleted = _foreign(doc, pageIndex, ids);
         _writer.delete(doc, pageIndex, ids);

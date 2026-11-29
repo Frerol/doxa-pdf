@@ -66,6 +66,14 @@ abstract interface class PdfEngine {
     Annotation annotation,
   );
 
+  /// Sets the bottom-to-top order of all Doxa annotations on this page.
+  /// Foreign annotations keep their relative order and dictionaries.
+  Future<void> reorderAnnotations(
+    DocumentHandle document,
+    int pageIndex,
+    List<String> ids,
+  );
+
   /// Deletes the annotations with [ids] from page [pageIndex], with their
   /// popups. Nothing is deleted when an id is not on the page
   /// ([EngineErrorKind.unknownAnnotation]).

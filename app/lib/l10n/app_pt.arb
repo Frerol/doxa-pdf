@@ -251,6 +251,7 @@
   "toolHighlighterPen": "Caneta marca-texto",
   "toolEraser": "Borracha",
   "toolLasso": "Laço",
+  "lassoRotationSnap": "Girar em passos de 45°",
   "toolNote": "Nota",
   "toolUndo": "Desfazer",
   "toolRedo": "Refazer",
@@ -286,6 +287,10 @@
   "toolStyleStabilisationOff": "Desligada",
   "toolStyleStabilisationLow": "Baixa",
   "toolStyleStabilisationHigh": "Alta",
+  "lassoCopied": "Copiado. Toque longo com o laço para colar.",
+  "lassoPaste": "Colar",
+  "lassoBringForward": "Trazer para frente",
+  "lassoSendBack": "Enviar para trás",
   "markupHighlight": "Realçar",
   "markupDelete": "Excluir"
 }

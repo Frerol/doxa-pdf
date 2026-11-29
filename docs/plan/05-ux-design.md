@@ -252,7 +252,11 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
   - Whole-stroke erasing removes the touched stroke only (after a partial pass, the piece that was left), as other readers do.
   - The eraser reaches a stroke's visible edge, not only its centreline, so a wide highlighter erases where it is touched.
 - **Lasso (FR-INK-008):** a box with handles to move, resize and **rotate**, and a pop-up with style (recolour, width), copy, delete, and
-  **bring forward / send back**.
+  **bring forward / send back**. Maintainer decisions (2026-11-29):
+  - The lasso selects **ink only** (pen and highlighter pen strokes; notes and text boxes when they come). Text markup belongs to its text
+    and stays edited by tapping it (its menu).
+  - **Paste:** after copying, a long press of the stylus on an empty spot with the lasso shows "Paste"; the copy lands there, selected, on
+    any page or in another open document.
 - **After a markup** the tool stays active (FR-MARK-003) and the new markup is not selected, so passages can be marked one after another.
   Tapping a markup later opens its menu (FR-MARK-005).
 

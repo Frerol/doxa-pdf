@@ -2,11 +2,13 @@
 
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
 import 'package:doxa_engine/src/engine/pdfium_backend.dart';
 import 'package:doxa_engine/src/engine/protocol.dart';
+import 'package:ffi/ffi.dart';
 import 'package:pdfium_ffi/pdfium_ffi.dart';
 import 'package:pdfium_ffi/testing.dart';
 import 'package:test/test.dart';
@@ -159,6 +161,117 @@ void main() {
       pdf.FPDF_ClosePage(page);
     }
   });
+
+  test(
+    'FR-INK-008 reordered layers and transformed geometry survive a save',
+    () {
+      final pdf = openPdfium();
+      final dir = Directory.systemTemp.createTempSync('doxa-lasso-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      backend.open(1, MemorySource(buildMinimalPdf()), null);
+      InkAnnotation ink() => InkAnnotation(
+        id: DoxaMarker.newId(),
+        pageIndex: 0,
+        width: 4,
+        strokes: [
+          InkStroke(const [PdfPoint(20, 40), PdfPoint(180, 40)]),
+        ],
+        byDoxa: true,
+      );
+
+      const privateKey = 'ExternalPrivateKey';
+      void foreign(String id) {
+        final page = pdf.FPDF_LoadPage(backend.editInstance(1), 0);
+        final annot = pdf.FPDFPage_CreateAnnot(page, FPDF_ANNOT_TEXT);
+        final value = id.toNativeUtf16().cast<UnsignedShort>();
+        try {
+          for (final key in ['NM', privateKey]) {
+            final name = key.toNativeUtf8().cast<Char>();
+            try {
+              expect(pdf.FPDFAnnot_SetStringValue(annot, name, value), 1);
+            } finally {
+              malloc.free(name);
+            }
+          }
+        } finally {
+          malloc.free(value);
+          pdf.FPDFPage_CloseAnnot(annot);
+          pdf.FPDF_ClosePage(page);
+        }
+      }
+
+      final a = ink();
+      final b = ink();
+      foreign('foreign-first');
+      backend.edit(1, AddAnnotationsEdit([a]));
+      foreign('foreign-second');
+      backend.edit(1, AddAnnotationsEdit([b]));
+      List<String> ids(int doc) => [
+        for (final annotation in backend.annotations(doc, 0)) annotation.id,
+      ];
+      final original = ['foreign-first', a.id, 'foreign-second', b.id];
+      final reordered = ['foreign-first', 'foreign-second', b.id, a.id];
+      expect(ids(1), original);
+      backend.edit(1, ReorderAnnotationsEdit(0, [b.id, a.id]));
+      expect(ids(1), reordered);
+      final path = '${dir.path}/reordered.pdf';
+      expect(backend.save(1, path), isA<Saved>());
+      expect(_unreachableObjects(File(path).readAsBytesSync()), isEmpty);
+      expect(backend.open(2, FileSource(path), null), isA<DocumentOpened>());
+      expect(ids(2), reordered);
+
+      expect(
+        () =>
+            backend.edit(1, ReorderAnnotationsEdit(0, [a.id, 'foreign-first'])),
+        throwsA(isA<PdfEngineException>()),
+      );
+      expect(ids(1), reordered);
+
+      const pivot = PdfPoint(20, 40);
+      final transform = PdfAffine.rotation(math.pi / 2, pivot)
+          .then(PdfAffine.scaling(2, 2, pivot))
+          .then(const PdfAffine.translation(10, -20));
+      final transformed = transformAnnotation(b, transform) as InkAnnotation;
+      backend.edit(1, UpdateAnnotationEdit(transformed));
+      expect(ids(1), reordered);
+
+      final transformedPath = '${dir.path}/transformed.pdf';
+      expect(backend.save(1, transformedPath), isA<Saved>());
+      expect(
+        backend.open(3, FileSource(transformedPath), null),
+        isA<DocumentOpened>(),
+      );
+      expect(ids(3), reordered);
+      final saved = backend.annotations(3, 0).whereType<InkAnnotation>().first;
+      expect(saved.width, closeTo(transformed.width, 1e-5));
+      expect(saved.strokes.single.points.last.x, closeTo(30, 1e-5));
+      expect(saved.strokes.single.points.last.y, closeTo(340, 1e-5));
+
+      final page = pdf.FPDF_LoadPage(backend.editInstance(2), 0);
+      final key = privateKey.toNativeUtf8().cast<Char>();
+      try {
+        for (final (index, id) in reordered.take(2).indexed) {
+          final annot = pdf.FPDFPage_GetAnnot(page, index);
+          try {
+            final length = pdf.FPDFAnnot_GetStringValue(annot, key, nullptr, 0);
+            expect(length, (id.length + 1) * 2);
+            final buffer = calloc<UnsignedShort>(length ~/ 2);
+            try {
+              pdf.FPDFAnnot_GetStringValue(annot, key, buffer, length);
+              expect(buffer.cast<Utf16>().toDartString(), id);
+            } finally {
+              calloc.free(buffer);
+            }
+          } finally {
+            pdf.FPDFPage_CloseAnnot(annot);
+          }
+        }
+      } finally {
+        malloc.free(key);
+        pdf.FPDF_ClosePage(page);
+      }
+    },
+  );
 
   test('a deleted annotation leaves no unreachable objects after a save', () {
     final dir = Directory.systemTemp.createTempSync('doxa-delete-');

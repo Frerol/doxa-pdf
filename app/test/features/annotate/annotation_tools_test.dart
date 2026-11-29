@@ -108,11 +108,34 @@ void main() {
     );
   });
 
+  test(
+    'FR-INK-008 reports the lasso rotation preference when settings change',
+    () {
+      final saved = <bool>[];
+      final tools = AnnotationTools(
+        lassoRotationSnap: false,
+        onSettings: ({
+          required edge,
+          required recentColours,
+          required lassoRotationSnap,
+        }) => saved.add(lassoRotationSnap),
+      );
+      addTearDown(tools.dispose);
+      tools.dock(ToolbarEdge.left);
+      tools.lassoRotationSnap = true;
+      tools.lassoRotationSnap = false;
+      expect(saved, [false, true, false]);
+    },
+  );
+
   test('FR-ANNO-009 a colour chosen again moves to the front once', () {
     final saved = <List<int>>[];
     final tools = AnnotationTools(
-      onSettings: ({required edge, required recentColours}) =>
-          saved.add(recentColours),
+      onSettings: ({
+        required edge,
+        required recentColours,
+        required lassoRotationSnap,
+      }) => saved.add(recentColours),
     );
     addTearDown(tools.dispose);
     void pick(int colour) => tools.updatePreset(

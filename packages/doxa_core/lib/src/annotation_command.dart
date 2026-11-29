@@ -37,18 +37,41 @@ final class AnnotationStore {
   void apply(AnnotationCommand command) {
     switch (command) {
       case CommandGroup(:final commands):
-        final applied = <AnnotationCommand>[];
+        final before = {
+          for (final page in command.pageIndexes)
+            page: _pages[page] == null ? null : {..._pages[page]!},
+        };
         try {
           for (final c in commands) {
             apply(c);
-            applied.add(c);
           }
         } catch (_) {
-          for (final c in applied.reversed) {
-            apply(c.inverse());
+          for (final MapEntry(:key, :value) in before.entries) {
+            if (value == null) {
+              _pages.remove(key);
+            } else {
+              _pages[key] = value;
+            }
           }
           rethrow;
         }
+      case ReorderAnnotations(:final pageIndex, :final before, :final after):
+        final page = _pages[pageIndex] ?? const <String, Annotation>{};
+        final owned = {
+          for (final a in page.values)
+            if (a.byDoxa) a.id,
+        };
+        if (owned.length != before.length || !owned.containsAll(before)) {
+          throw StateError(
+            'Annotation ids differ from the order for page $pageIndex',
+          );
+        }
+        if (page.isEmpty) return;
+        _pages[pageIndex] = {
+          for (final a in page.values)
+            if (!a.byDoxa) a.id: a,
+          for (final id in after) id: page[id]!,
+        };
       case _ChangeCommand():
         _applyChanges(command._changes);
     }
@@ -122,6 +145,11 @@ sealed class AnnotationCommand {
         UpdateAnnotation._type => UpdateAnnotation(
           before: AnnotationJson.decode(map['before']),
           after: AnnotationJson.decode(map['after']),
+        ),
+        ReorderAnnotations._type => ReorderAnnotations(
+          pageIndex: jsonField<int>(map, 'pageIndex'),
+          before: _orderFromJson(map, 'before'),
+          after: _orderFromJson(map, 'after'),
         ),
         MoveAnnotations._type => MoveAnnotations._(
           annotations('before'),
@@ -259,6 +287,77 @@ final class UpdateAnnotation extends _ChangeCommand {
     'after': AnnotationJson.encode(after),
   };
 }
+
+/// Changes the drawing order of all Doxa annotations on one page.
+final class ReorderAnnotations extends AnnotationCommand {
+  ReorderAnnotations({
+    required this.pageIndex,
+    required List<String> before,
+    required List<String> after,
+  }) : before = List.unmodifiable(before),
+       after = List.unmodifiable(after) {
+    final ids = before.toSet();
+    if (pageIndex < 0 ||
+        ids.length != before.length ||
+        ids.length != after.toSet().length ||
+        after.length != before.length ||
+        !ids.containsAll(after)) {
+      throw ArgumentError(
+        'A reorder needs a page and two permutations of the same ids',
+      );
+    }
+  }
+
+  static const _type = 'reorder';
+
+  final int pageIndex;
+  final List<String> before;
+  final List<String> after;
+
+  @override
+  Set<int> get pageIndexes => {pageIndex};
+
+  @override
+  ReorderAnnotations inverse() =>
+      ReorderAnnotations(pageIndex: pageIndex, before: after, after: before);
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': _type,
+    'pageIndex': pageIndex,
+    'before': before,
+    'after': after,
+  };
+}
+
+List<String> _orderFromJson(Map<String, Object?> map, String key) => [
+  for (final id in jsonField<List<Object?>>(map, key))
+    if (id is String)
+      id
+    else
+      throw FormatException('Invalid annotation id', id),
+];
+
+/// Moves each selected block one step towards the top of [order].
+List<String> bringAnnotationsForward(List<String> order, Set<String> selected) {
+  final result = order.toList();
+  for (var i = result.length - 2; i >= 0; i--) {
+    final id = result[i];
+    final above = result[i + 1];
+    if (selected.contains(id) && !selected.contains(above)) {
+      result[i] = above;
+      result[i + 1] = id;
+    }
+  }
+  return result;
+}
+
+/// Moves each selected block one step towards the bottom of [order].
+List<String> sendAnnotationsBack(List<String> order, Set<String> selected) =>
+    bringAnnotationsForward(
+      order.reversed.toList(),
+      selected,
+    ).reversed.toList();
 
 /// Moves annotations of a page by ([dx], [dy]) in PDF user space, as a
 /// lasso move does (FR-INK-011).

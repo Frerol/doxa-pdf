@@ -264,6 +264,32 @@ typedef EraserPreview = ({
   List<Annotation> kept,
 });
 
+/// The lasso on screen (FR-INK-008), in PDF user space of [page]: the
+/// path being drawn, the selection's [box] (its four corners in order,
+/// turned with the selection) and the selected annotations as they are
+/// being moved ([moving], hidden from the page meanwhile).
+typedef LassoOverlay = ({
+  int page,
+  List<PdfPoint> path,
+  List<PdfPoint>? box,
+  List<Annotation> moving,
+});
+
+/// Where the rotation handle of a selection box sits on screen: beyond the
+/// middle of its top edge ([corners] 0 and 1), away from its centre.
+ui.Offset lassoRotateHandle(List<ui.Offset> corners) {
+  final top = (corners[0] + corners[1]) / 2;
+  final centre = corners.reduce((a, b) => a + b) / corners.length.toDouble();
+  final out = top - centre;
+  final length = out.distance;
+  return length == 0
+      ? top - const ui.Offset(0, lassoHandleReach)
+      : top + out / length * lassoHandleReach;
+}
+
+/// How far the rotation handle sits from the box, in logical pixels.
+const lassoHandleReach = 28.0;
+
 /// A stroke being drawn, before it becomes ink (ADR-0006): kept in PDF user
 /// space of its page.
 @immutable

@@ -218,6 +218,30 @@ final class FakePdfEngine implements PdfEngine {
   }
 
   @override
+  Future<void> reorderAnnotations(
+    DocumentHandle document,
+    int pageIndex,
+    List<String> ids,
+  ) async {
+    final list = _annotationsOf(document, pageIndex);
+    final owned = {
+      for (final a in list)
+        if (a.byDoxa) a.id: a,
+    };
+    if (ids.length != owned.length ||
+        ids.toSet().length != ids.length ||
+        !ids.every(owned.containsKey)) {
+      throw const PdfEngineException(
+        EngineErrorKind.unsupportedEdit,
+        'Expected every Doxa annotation id on the page exactly once',
+      );
+    }
+    list
+      ..removeWhere((a) => a.byDoxa)
+      ..addAll(ids.map((id) => owned[id]!));
+  }
+
+  @override
   Future<void> deleteAnnotations(
     DocumentHandle document,
     int pageIndex,

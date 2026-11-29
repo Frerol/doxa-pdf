@@ -305,13 +305,14 @@ final class MemoryPresetStore implements PresetStore {
 /// The toolbar's state, shared by every open document: the active tool,
 /// each tool's presets and chosen preset, the dock edge and recent colours.
 ///
-/// The edge and recent colours are app settings; [onSettings]
-/// keeps them (the settings controller), and they stay in memory without it.
+/// [onSettings] persists the dock edge, recent colours and lasso rotation
+/// preference. Without it, those settings stay in memory.
 final class AnnotationTools extends ChangeNotifier {
   AnnotationTools({
     PresetStore? store,
     this._edge = ToolbarEdge.top,
     List<int> recentColours = const [],
+    this._lassoRotationSnap = true,
     this.onSettings,
   }) : _store = store ?? MemoryPresetStore(),
        _recent = List.of(recentColours) {
@@ -326,6 +327,7 @@ final class AnnotationTools extends ChangeNotifier {
   final void Function({
     required ToolbarEdge edge,
     required List<int> recentColours,
+    required bool lassoRotationSnap,
   })?
   onSettings;
 
@@ -334,6 +336,7 @@ final class AnnotationTools extends ChangeNotifier {
   AnnotationTool? _active;
   ToolbarEdge _edge;
   final List<int> _recent;
+  bool _lassoRotationSnap;
   Future<void> _saving = Future.value();
 
   /// The tool in use, or null when the page is only read. Sticky until
@@ -352,6 +355,13 @@ final class AnnotationTools extends ChangeNotifier {
   }
 
   List<int> get recentColours => List.unmodifiable(_recent);
+
+  bool get lassoRotationSnap => _lassoRotationSnap;
+  set lassoRotationSnap(bool value) {
+    if (_lassoRotationSnap == value) return;
+    _lassoRotationSnap = value;
+    _settingsChanged();
+  }
 
   List<ToolPreset> presets(AnnotationTool tool) =>
       List.unmodifiable(_presets[tool]!);
@@ -415,13 +425,26 @@ final class AnnotationTools extends ChangeNotifier {
       ..remove(colour)
       ..insert(0, colour);
     if (_recent.length > maxRecentColours) _recent.removeLast();
-    onSettings?.call(edge: _edge, recentColours: List.of(_recent));
+    _saveSettings();
   }
 
   void _settingsChanged() {
     notifyListeners();
-    onSettings?.call(edge: _edge, recentColours: List.of(_recent));
+    _saveSettings();
   }
+
+  void _saveSettings() {
+    onSettings?.call(
+      edge: _edge,
+      recentColours: List.of(_recent),
+      lassoRotationSnap: _lassoRotationSnap,
+    );
+  }
+
+  /// Ink copied with the lasso (FR-INK-008), shared by every open
+  /// document so it can be pasted into another one; empty when nothing
+  /// was copied.
+  List<InkAnnotation> clipboard = const [];
 
   /// Completes when every preset change so far is saved; for tests.
   Future<void> flush() => _saving;

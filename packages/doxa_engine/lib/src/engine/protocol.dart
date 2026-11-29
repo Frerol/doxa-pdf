@@ -70,6 +70,12 @@ final class DeleteAnnotationsEdit extends AnnotationEdit {
   final List<String> ids;
 }
 
+final class ReorderAnnotationsEdit extends AnnotationEdit {
+  const ReorderAnnotationsEdit(this.pageIndex, this.ids);
+  final int pageIndex;
+  final List<String> ids;
+}
+
 /// Saves the editing instance to [path] (ADR-0008).
 final class SaveCommand extends EngineCommand {
   const SaveCommand(super.id, this.documentId, this.path);

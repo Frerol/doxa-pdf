@@ -120,6 +120,13 @@ final class PdfiumEngine implements PdfEngine {
   ) async => (await _edit(document, UpdateAnnotationEdit(annotation)))!;
 
   @override
+  Future<void> reorderAnnotations(
+    DocumentHandle document,
+    int pageIndex,
+    List<String> ids,
+  ) => _edit(document, ReorderAnnotationsEdit(pageIndex, ids));
+
+  @override
   Future<void> deleteAnnotations(
     DocumentHandle document,
     int pageIndex,

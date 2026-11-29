@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import 'package:doxa_core/doxa_core.dart';
+import 'package:doxa_engine/testing.dart';
+import 'package:doxa_pdf/features/annotate/annotation_tools.dart';
+import 'package:doxa_pdf/features/annotate/lasso_input.dart';
+import 'package:doxa_pdf/features/annotate/lasso_menu.dart';
+import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'pen_input_test.dart' show PenHarness, penHarness;
+
+InkAnnotation _ink(String id, double x, double y) => InkAnnotation(
+  id: id,
+  pageIndex: 0,
+  strokes: [
+    InkStroke([PdfPoint(x, y), PdfPoint(x + 100, y + 60)]),
+  ],
+  width: 2,
+  byDoxa: true,
+);
+
+Future<({PenHarness h, LassoInput lasso})> _menu(WidgetTester tester) async {
+  final h = await penHarness(tester, const FakePage(width: 400, height: 600));
+  h.reader.annotations.apply(
+    AddAnnotations([_ink('a', 100, 300), _ink('b', 120, 320)]),
+  );
+  h.tools.select(AnnotationTool.lasso);
+  final lasso = LassoInput(
+    reader: h.reader,
+    tools: h.tools,
+    apply: () => (command) async {
+      h.recorded.add(command);
+      h.reader.annotations.apply(command);
+    },
+  );
+  addTearDown(lasso.dispose);
+  Future<void> apply(AnnotationCommand command) async {
+    h.recorded.add(command);
+    h.reader.annotations.apply(command);
+  }
+
+  await tester.pumpWidget(
+    MaterialApp(
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: const Locale('en'),
+      home: Scaffold(
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: LassoMenu(
+                reader: h.reader,
+                lasso: lasso,
+                tools: h.tools,
+                apply: apply,
+              ),
+            ),
+            Positioned.fill(
+              child: PasteMenu(
+                reader: h.reader,
+                lasso: lasso,
+                tools: h.tools,
+                apply: apply,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  return (h: h, lasso: lasso);
+}
+
+void main() {
+  testWidgets('FR-INK-008 the menu deletes the selection', (tester) async {
+    final m = await _menu(tester);
+    m.lasso.select(0, [m.h.reader.annotations.page(0)['a']! as InkAnnotation]);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Delete'));
+    await tester.pump();
+    expect(m.h.recorded.single, isA<DeleteAnnotations>());
+    expect(m.h.reader.annotations.page(0).keys, ['b']);
+    expect(m.lasso.selection.value, isNull);
+  });
+
+  testWidgets('FR-INK-008 bring forward moves the selection up one step', (
+    tester,
+  ) async {
+    final m = await _menu(tester);
+    m.lasso.select(0, [m.h.reader.annotations.page(0)['a']! as InkAnnotation]);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Bring forward'));
+    await tester.pump();
+    final reorder = m.h.recorded.single as ReorderAnnotations;
+    expect(reorder.before, ['a', 'b']);
+    expect(reorder.after, ['b', 'a']);
+    expect(m.h.reader.annotations.page(0).keys, ['b', 'a']);
+    // Already on top: nothing more to do.
+    await tester.tap(find.byTooltip('Bring forward'));
+    await tester.pump();
+    expect(m.h.recorded, hasLength(1));
+  });
+
+  testWidgets('FR-INK-008 a copy pastes where the long press was, selected', (
+    tester,
+  ) async {
+    final m = await _menu(tester);
+    final a = m.h.reader.annotations.page(0)['a']! as InkAnnotation;
+    m.lasso.select(0, [a]);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Copy'));
+    await tester.pump();
+    expect(m.h.tools.clipboard, [a]);
+
+    m.lasso.pasteAt.value = (page: 0, point: const PdfPoint(300, 150));
+    await tester.pump();
+    await tester.tap(find.text('Paste'));
+    await tester.pump();
+    final add = m.h.recorded.single as AddAnnotations;
+    final pasted = add.annotations.single as InkAnnotation;
+    expect(pasted.id, isNot(a.id));
+    expect(pasted.byDoxa, isTrue);
+    final centre = PdfPoint(
+      (pasted.rect.left + pasted.rect.right) / 2,
+      (pasted.rect.bottom + pasted.rect.top) / 2,
+    );
+    expect(centre.x, closeTo(300, 0.01));
+    expect(centre.y, closeTo(150, 0.01));
+    expect(m.lasso.selection.value!.annotations.single.id, pasted.id);
+    expect(m.lasso.pasteAt.value, isNull);
+  });
+
+  testWidgets('FR-INK-008 the menu turns rotation snapping on and off', (
+    tester,
+  ) async {
+    final m = await _menu(tester);
+    m.lasso.select(0, [m.h.reader.annotations.page(0)['a']! as InkAnnotation]);
+    await tester.pump();
+    final snap = find.byKey(const ValueKey('lasso-snap'));
+    expect(m.h.tools.lassoRotationSnap, isTrue);
+    await tester.tap(snap);
+    await tester.pump();
+    expect(m.h.tools.lassoRotationSnap, isFalse);
+    expect(tester.widget<IconButton>(snap).isSelected, isFalse);
+    await tester.tap(snap);
+    await tester.pump();
+    expect(m.h.tools.lassoRotationSnap, isTrue);
+  });
+}
