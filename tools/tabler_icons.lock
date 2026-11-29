@@ -1,0 +1,6 @@
+# Official Tabler Icons webfont (MIT), published as @tabler/icons-webfont on npm.
+# To update, pin the new version and archive URL, record the archive's SHA-256,
+# then run python3 -I tools/update_tabler_icons.py and review the outputs.
+version 3.53.0
+archive https://registry.npmjs.org/@tabler/icons-webfont/-/icons-webfont-3.53.0.tgz
+sha256 138ef8ae6729be466a2e761e83ecee7bc9d46a43e3e3e49642cf683dba77d7c6

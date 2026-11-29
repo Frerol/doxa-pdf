@@ -15,11 +15,11 @@ import 'package:doxa_pdf/features/settings/settings_page.dart';
 import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
 import 'package:doxa_pdf/src/app_version.dart';
 import 'package:doxa_pdf/src/doxa_app.dart';
+import 'package:doxa_pdf/src/icons/tabler_icons.g.dart';
 import 'package:doxa_pdf/src/pdfium_licenses.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../reader/test_images.dart';
@@ -279,7 +279,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Open-source licenses'), findsOneWidget);
       }
-      await tester.tap(find.byIcon(LucideIcons.x));
+      await tester.tap(find.byIcon(TablerIcons.x));
       await tester.pumpAndSettle();
       await tester.tap(find.text('About'));
       await tester.pumpAndSettle();
@@ -355,7 +355,7 @@ void main() {
       expect(find.byType(SwitchListTile), findsNothing);
 
       // Clearing the search brings the categories back.
-      await tester.tap(find.byIcon(LucideIcons.x));
+      await tester.tap(find.byIcon(TablerIcons.x));
       await tester.pumpAndSettle();
       expect(find.text('Geral'), findsOneWidget);
     });

@@ -2,11 +2,11 @@
 
 import 'dart:io';
 
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 import '../../src/doxa_theme.dart';
+import '../../src/icons/tabler_icons.g.dart';
 import 'document_actions.dart';
 import 'library_home.dart' show lastReadLabel;
 import 'library_repository.dart';
@@ -458,7 +458,7 @@ class _FolderTile extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
-                    LucideIcons.folder,
+                    TablerIcons.folder,
                     color: dark ? Color.lerp(color, Colors.white, 0.45) : color,
                   ),
                 ),
@@ -626,7 +626,7 @@ class _Empty extends StatelessWidget {
               const SizedBox(height: 16),
               OutlinedButton.icon(
                 onPressed: add,
-                icon: const Icon(LucideIcons.folderPlus),
+                icon: const Icon(TablerIcons.folderPlus),
                 label: Text(l10n.addFolder),
               ),
             ],
@@ -657,7 +657,7 @@ class Cover extends StatelessWidget {
       width: width,
       height: height,
       color: scheme.surfaceContainerHighest,
-      child: Icon(LucideIcons.fileText, color: scheme.outline),
+      child: Icon(TablerIcons.fileText, color: scheme.outline),
     );
     final file = this.file;
     return ClipRRect(

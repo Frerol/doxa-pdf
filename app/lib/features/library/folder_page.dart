@@ -4,10 +4,10 @@ import 'dart:async';
 
 import 'package:doxa_platform/doxa_platform.dart';
 import 'package:intl/intl.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../src/icons/tabler_icons.g.dart';
 import 'document_actions.dart';
 import 'selection.dart';
 
@@ -197,7 +197,7 @@ class _FolderPageState extends State<FolderPage> {
     return [
       if (pdfs.every((pdf) => actions.canMove(pdf.uri)))
         IconButton(
-          icon: const Icon(LucideIcons.folderSymlink),
+          icon: const Icon(TablerIcons.folderSymlink),
           tooltip: l10n.moveDocument,
           onPressed: () => _onSelected(
             (actions, pdfs) =>
@@ -205,7 +205,7 @@ class _FolderPageState extends State<FolderPage> {
           ),
         ),
       IconButton(
-        icon: const Icon(LucideIcons.trash2),
+        icon: const Icon(TablerIcons.trash),
         tooltip: l10n.deleteDocument,
         onPressed: () => _onSelected(
           (actions, pdfs) => actions.deleteAll(context, [
@@ -258,7 +258,7 @@ class _FolderPageState extends State<FolderPage> {
                   : Text(widget.title, overflow: TextOverflow.ellipsis),
               actions: [
                 IconButton(
-                  icon: Icon(_searching ? LucideIcons.x : LucideIcons.search),
+                  icon: Icon(_searching ? TablerIcons.x : TablerIcons.search),
                   tooltip: _searching
                       ? l10n.libraryCloseSearch
                       : l10n.librarySearch,
@@ -268,7 +268,7 @@ class _FolderPageState extends State<FolderPage> {
                   }),
                 ),
                 PopupMenuButton<FolderSort>(
-                  icon: const Icon(LucideIcons.arrowDownWideNarrow),
+                  icon: const Icon(TablerIcons.sortDescending),
                   tooltip: l10n.sortBy,
                   initialValue: _sort,
                   onSelected: _setSort,
@@ -339,7 +339,7 @@ class _FolderPageState extends State<FolderPage> {
         final entry = shown[i];
         if (entry.isDirectory) {
           return ListTile(
-            leading: const Icon(LucideIcons.folder),
+            leading: const Icon(TablerIcons.folder),
             title: Text(entry.name),
             // Only PDFs are selected; folders wait until selection ends.
             enabled: !selecting,
@@ -364,7 +364,7 @@ class _FolderPageState extends State<FolderPage> {
           selected: selected,
           leading: SelectedMark(
             selected: selected,
-            child: const Icon(LucideIcons.fileText),
+            child: const Icon(TablerIcons.fileText),
           ),
           title: Text(entry.name, maxLines: 2, overflow: TextOverflow.ellipsis),
           subtitle: details.isEmpty ? null : Text(details),

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'package:doxa_dict/doxa_dict.dart' show foldDiacritics;
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 import '../../src/app_version.dart';
+import '../../src/icons/tabler_icons.g.dart';
 import '../dictionary/dictionaries_page.dart';
 import '../dictionary/dictionary_library.dart';
 import '../reader/color_mode.dart';
@@ -262,7 +262,7 @@ final List<_Setting> _settings = [
     build: (context, _, openUri) {
       final l10n = AppLocalizations.of(context);
       return ListTile(
-        leading: const Icon(LucideIcons.coffee),
+        leading: const Icon(TablerIcons.coffee),
         title: Text(l10n.settingsSupport),
         subtitle: Text(l10n.settingsSupportHint),
         onTap: openUri == null
@@ -292,7 +292,7 @@ final List<_Setting> _settings = [
     description: (_) =>
         '$_applicationName $_displayVersion · open source licence license',
     build: (context, _, _) => ListTile(
-      leading: const Icon(LucideIcons.scrollText),
+      leading: const Icon(TablerIcons.license),
       title: Text(AppLocalizations.of(context).settingsLicenses),
       subtitle: Text('$_applicationName $_displayVersion'),
       onTap: () => showLicensePage(
@@ -368,11 +368,11 @@ class _SettingsPageState extends State<SettingsPage> {
             child: SearchBar(
               controller: _search,
               hintText: l10n.settingsSearchHint,
-              leading: const Icon(LucideIcons.search),
+              leading: const Icon(TablerIcons.search),
               trailing: [
                 if (_search.text.isNotEmpty)
                   IconButton(
-                    icon: const Icon(LucideIcons.x),
+                    icon: const Icon(TablerIcons.x),
                     tooltip: MaterialLocalizations.of(context)
                         .deleteButtonTooltip,
                     onPressed: _search.clear,
@@ -385,26 +385,26 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 field,
                 _CategoryTile(
-                  icon: LucideIcons.slidersHorizontal,
+                  icon: TablerIcons.adjustmentsHorizontal,
                   title: l10n.settingsGeneral,
                   summary: l10n.settingsGeneralSummary,
                   onTap: () => _open(context, SettingsCategory.general),
                 ),
                 _CategoryTile(
-                  icon: LucideIcons.eye,
+                  icon: TablerIcons.eye,
                   title: l10n.settingsViewing,
                   summary: l10n.settingsViewingSummary,
                   onTap: () => _open(context, SettingsCategory.viewing),
                 ),
                 if (dictionaries != null)
                   _CategoryTile(
-                    icon: LucideIcons.bookA,
+                    icon: TablerIcons.vocabulary,
                     title: l10n.dictionariesTitle,
                     summary: l10n.settingsDictionariesSummary,
                     onTap: () => _openDictionaries(context, dictionaries),
                   ),
                 _CategoryTile(
-                  icon: LucideIcons.info,
+                  icon: TablerIcons.infoCircle,
                   title: l10n.settingsAbout,
                   summary: '${l10n.settingsSupport} · ${l10n.settingsLicenses}',
                   onTap: () => _open(context, SettingsCategory.about),
@@ -435,7 +435,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ],
               if (dictionariesFound)
                 _CategoryTile(
-                  icon: LucideIcons.bookA,
+                  icon: TablerIcons.vocabulary,
                   title: l10n.dictionariesTitle,
                   summary: l10n.settingsDictionariesSummary,
                   onTap: () => _openDictionaries(context, dictionaries),
@@ -485,7 +485,7 @@ class _CategoryTile extends StatelessWidget {
     leading: Icon(icon),
     title: Text(title),
     subtitle: Text(summary),
-    trailing: const Icon(LucideIcons.chevronRight),
+    trailing: const Icon(TablerIcons.chevronRight),
     onTap: onTap,
   );
 }
@@ -739,7 +739,7 @@ class _Swatches extends StatelessWidget {
                   isSelected: customSelected,
                   semanticsLabel: '$label: $customLabel',
                   icon: Icon(
-                    LucideIcons.pipette,
+                    TablerIcons.colorPicker,
                     size: 20,
                     color: customIconColor,
                   ),

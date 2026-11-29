@@ -3,10 +3,10 @@
 import 'dart:async';
 
 import 'package:flutter/scheduler.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../src/icons/tabler_icons.g.dart';
 import '../library/favorite_button.dart';
 import '../library/library_repository.dart';
 import 'reader_controller.dart';
@@ -307,12 +307,12 @@ class _ReaderHistoryControlState extends State<ReaderHistoryControl> {
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton(
-              icon: const Icon(LucideIcons.arrowLeft),
+              icon: const Icon(TablerIcons.arrowLeft),
               tooltip: l10n.historyBack,
               onPressed: controller.canGoBack ? controller.goBack : null,
             ),
             IconButton(
-              icon: const Icon(LucideIcons.arrowRight),
+              icon: const Icon(TablerIcons.arrowRight),
               tooltip: l10n.historyForward,
               onPressed: controller.canGoForward ? controller.goForward : null,
             ),
@@ -420,7 +420,7 @@ class _ReaderDocumentActionsState extends State<ReaderDocumentActions> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final viewOptions = IconButton(
-      icon: const Icon(LucideIcons.eye),
+      icon: const Icon(TablerIcons.eye),
       tooltip: l10n.viewOptions,
       onPressed: widget.onViewOptions,
     );
@@ -468,7 +468,7 @@ class _ReaderDocumentActionsState extends State<ReaderDocumentActions> {
               value: _ReaderAction.viewOptions,
               child: Row(
                 children: [
-                  const Icon(LucideIcons.eye),
+                  const Icon(TablerIcons.eye),
                   const SizedBox(width: 12),
                   Flexible(child: Text(l10n.viewOptions)),
                 ],

@@ -2,10 +2,10 @@
 
 import 'dart:io';
 
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../src/icons/tabler_icons.g.dart';
 
 /// The app's own folder in shared storage on Android, where
 /// `adb push file.pdf <dir>` works without any permission.
@@ -76,7 +76,7 @@ class _DevDocumentsState extends State<DevDocuments> {
                 ),
                 IconButton(
                   onPressed: _scan,
-                  icon: const Icon(LucideIcons.refreshCw),
+                  icon: const Icon(TablerIcons.refresh),
                   tooltip: l10n.devDocumentsRefresh,
                 ),
               ],
@@ -86,7 +86,7 @@ class _DevDocumentsState extends State<DevDocuments> {
             else
               for (final file in _files)
                 ListTile(
-                  leading: const Icon(LucideIcons.fileText),
+                  leading: const Icon(TablerIcons.fileText),
                   title: Text(file.uri.pathSegments.last),
                   onTap: () => widget.onOpen(file),
                 ),

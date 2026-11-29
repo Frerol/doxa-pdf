@@ -4,10 +4,10 @@ import 'dart:math' as math;
 
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_ink/doxa_ink.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../src/icons/tabler_icons.g.dart';
 import '../settings/colour_picker.dart';
 import 'annotation_toolbar.dart';
 import 'annotation_tools.dart';
@@ -132,7 +132,7 @@ class PresetStylePanel extends StatelessWidget {
                   onPick: (colour) => update(preset.copyWith(colour: colour)),
                   trailing: IconButton.filledTonal(
                     key: const ValueKey('custom-colour'),
-                    icon: const Icon(LucideIcons.pipette),
+                    icon: const Icon(TablerIcons.colorPicker),
                     tooltip: l10n.toolStyleCustomColour,
                     onPressed: () async {
                       final colour = await showColourPicker(
@@ -372,7 +372,7 @@ class _Swatches extends StatelessWidget {
                 ),
                 child: colour == selected
                     ? Icon(
-                        LucideIcons.check,
+                        TablerIcons.check,
                         size: 18,
                         color: Color(colour).computeLuminance() > 0.4
                             ? Colors.black

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../src/icons/tabler_icons.g.dart';
 
 /// The documents selected in a list, in the order they were picked
 /// (FR-FILE-011). Selection mode is on while anything is selected.
@@ -47,14 +47,14 @@ AppBar selectionAppBar(
   final l10n = AppLocalizations.of(context);
   return AppBar(
     leading: IconButton(
-      icon: const Icon(LucideIcons.x),
+      icon: const Icon(TablerIcons.x),
       tooltip: l10n.clearSelection,
       onPressed: onClear,
     ),
     title: Text(l10n.selectedCount(count)),
     actions: [
       IconButton(
-        icon: const Icon(LucideIcons.listChecks),
+        icon: const Icon(TablerIcons.listCheck),
         tooltip: l10n.selectAll,
         onPressed: onSelectAll,
       ),
@@ -85,7 +85,7 @@ class SelectedMark extends StatelessWidget {
               color: scheme.primary.withValues(alpha: 0.7),
               borderRadius: BorderRadius.circular(4),
             ),
-            child: Icon(LucideIcons.check, color: scheme.onPrimary),
+            child: Icon(TablerIcons.check, color: scheme.onPrimary),
           ),
         ),
       ],

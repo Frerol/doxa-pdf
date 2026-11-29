@@ -2,10 +2,10 @@
 
 import 'dart:async';
 
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../src/icons/tabler_icons.g.dart';
 import '../library/folder_page.dart' show formatFileSize;
 import 'dictionary_import.dart';
 import 'dictionary_library.dart';
@@ -58,12 +58,12 @@ class DictionariesPage extends StatelessWidget {
         actions: [
           if (importer != null) ...[
             IconButton(
-              icon: const Icon(LucideIcons.fileInput),
+              icon: const Icon(TablerIcons.fileImport),
               tooltip: l10n.dictionaryImport,
               onPressed: () => unawaited(importer.pickFiles(context)),
             ),
             IconButton(
-              icon: const Icon(LucideIcons.folderInput),
+              icon: const Icon(TablerIcons.folderDown),
               tooltip: l10n.dictionaryImportFolder,
               onPressed: () => unawaited(importer.pickFolder(context)),
             ),
@@ -125,7 +125,7 @@ class DictionariesPage extends StatelessWidget {
                   onChanged: (on) => unawaited(library.setEnabled(d.id, on)),
                 ),
                 trailing: IconButton(
-                  icon: const Icon(LucideIcons.trash2),
+                  icon: const Icon(TablerIcons.trash),
                   tooltip: l10n.dictionaryRemoveTooltip(d.name),
                   onPressed: () => _remove(context, d),
                 ),
@@ -152,12 +152,12 @@ class _ImportButtons extends StatelessWidget {
       runSpacing: 8,
       children: [
         OutlinedButton.icon(
-          icon: const Icon(LucideIcons.fileInput),
+          icon: const Icon(TablerIcons.fileImport),
           label: Text(l10n.dictionaryImport),
           onPressed: () => unawaited(importer.pickFiles(context)),
         ),
         OutlinedButton.icon(
-          icon: const Icon(LucideIcons.folderInput),
+          icon: const Icon(TablerIcons.folderDown),
           label: Text(l10n.dictionaryImportFolder),
           onPressed: () => unawaited(importer.pickFolder(context)),
         ),
