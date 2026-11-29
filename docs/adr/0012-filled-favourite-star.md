@@ -13,7 +13,7 @@ The maintainer chose a filled star for favourites so that the shape indicates th
 
 Use the standard Lucide star for documents outside Favourites. For documents in Favourites, fill and stroke the same
 [Lucide 1.81.0 star path](https://github.com/lucide-icons/lucide/blob/1.81.0/icons/star.svg) with a Flutter custom painter.
-The path is ISC-licensed and covered by the [bundled Lucide notice](../../app/assets/licenses/lucide.txt).
+The path is ISC-licensed and covered by the [bundled Lucide notice](https://github.com/Frerol/doxa-pdf/blob/b8e83d487baa6c7aa26485682455b592b46d9881/app/assets/licenses/lucide.txt).
 
 Use both shapes on the dashboard and in the full lists and reader. Keep action labels and expose the selected state to accessibility services.
 
