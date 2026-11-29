@@ -80,8 +80,8 @@ final class AnnotationWriter {
           }
           // Doxa's own annotations hold nothing Doxa did not write, so a
           // rebuild loses nothing.
-          _remove(page, [index]);
-          _create(page, annotation);
+          final tail = _ownedFrom(page, pageIndex, index + 1);
+          _rebuild(page, [index, ...tail.keys], [annotation, ...tail.values]);
           final rebuilt = _find(page, pageIndex, annotation.id)!;
           return _readAt(page, pageIndex, rebuilt)!;
         }
@@ -98,6 +98,64 @@ final class AnnotationWriter {
           _pdf.FPDFPage_CloseAnnot(annot);
         }
       });
+
+  /// Rebuilds Doxa's annotations in [ids] order on the editing page.
+  void reorder(
+    Pointer<fpdf_document_t__> doc,
+    int pageIndex,
+    List<String> ids,
+  ) => _onPage(doc, pageIndex, (page) {
+    final owned = _ownedFrom(page, pageIndex, 0);
+    final byId = {for (final a in owned.values) a.id: a};
+    if (ids.length != owned.length ||
+        ids.toSet().length != ids.length ||
+        !ids.every(byId.containsKey)) {
+      throw const PdfEngineException(
+        EngineErrorKind.unsupportedEdit,
+        'Expected every Doxa annotation id on the page exactly once',
+      );
+    }
+    final current = owned.values.toList();
+    if (ids.indexed.every((entry) => entry.$2 == current[entry.$1].id)) {
+      return;
+    }
+    _rebuild(page, owned.keys, ids.map((id) => byId[id]!));
+  });
+
+  Map<int, Annotation> _ownedFrom(_Page page, int pageIndex, int start) {
+    final owned = <int, Annotation>{};
+    final count = _pdf.FPDFPage_GetAnnotCount(page);
+    for (var i = start; i < count; i++) {
+      final annot = _pdf.FPDFPage_GetAnnot(page, i);
+      if (annot == nullptr) continue;
+      try {
+        if (!_reader.isDoxa(annot)) continue;
+        final value = _reader.readOne(annot, pageIndex, i);
+        if (value != null) owned[i] = value;
+      } finally {
+        _pdf.FPDFPage_CloseAnnot(annot);
+      }
+    }
+    return owned;
+  }
+
+  void _rebuild(
+    _Page page,
+    Iterable<int> originals,
+    Iterable<Annotation> replacements,
+  ) {
+    final count = _pdf.FPDFPage_GetAnnotCount(page);
+    try {
+      for (final annotation in replacements) {
+        _create(page, annotation);
+      }
+    } catch (_) {
+      final added = _pdf.FPDFPage_GetAnnotCount(page) - count;
+      _remove(page, Iterable.generate(added, (i) => count + i));
+      rethrow;
+    }
+    _remove(page, originals);
+  }
 
   /// Deletes the annotations with [ids] from page [pageIndex], with the
   /// popups that belong to them. Nothing is deleted when an id is not on
