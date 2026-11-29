@@ -13,8 +13,8 @@ import 'annotation_tools.dart';
 /// - Text markup: a letter "A" with a band behind it (highlight), or a line
 ///   under it (underline), through it (strikeout) or a wave under it
 ///   (squiggly), in [colour].
-/// - Pens: the pen or highlighter outline with a stroke under it in
-///   [colour], wider and translucent for the highlighter.
+/// - Pens: the pen or highlighter outline with an S-shaped stroke under it
+///   in [colour], wider for the highlighter.
 /// - Note: a speech bubble filled with [colour].
 /// - Eraser and lasso: their outline only.
 ///
@@ -191,17 +191,20 @@ class ToolGlyphPainter extends CustomPainter {
     IconData glyph, {
     required bool highlighter,
   }) {
-    // The pen in the upper part, the stroke it leaves under it.
-    const scale = 0.78;
-    _icon(canvas, glyph, s * scale, foreground, Offset(s * 0.11, 0));
-    final t = _line(s) * (highlighter ? 2.4 : 1.4);
-    final y = s * 0.88;
-    final bar = Rect.fromLTRB(s * 0.1, y - t / 2, s * 0.9, y + t / 2);
-    _bar(
+    // The pen in the upper part, and under it the stroke it leaves: an
+    // S-shaped curve, as handwriting.
+    const scale = 0.72;
+    _icon(canvas, glyph, s * scale, foreground, Offset(s * 0.14, 0));
+    final t = _line(s) * (highlighter ? 2.2 : 1.3);
+    // One smooth S lying on its side, from lower left to upper right.
+    final curve = Path()
+      ..moveTo(s * 0.12, s * 0.9)
+      ..cubicTo(s * 0.48, s * 1.06, s * 0.52, s * 0.7, s * 0.88, s * 0.84);
+    _strokePath(
       canvas,
-      bar,
-      radius: highlighter ? s * 0.04 : t / 2,
-      fill: highlighter ? colour.withValues(alpha: colour.a * 0.75) : colour,
+      curve,
+      t,
+      cap: highlighter ? StrokeCap.butt : StrokeCap.round,
     );
   }
 
@@ -221,14 +224,21 @@ class ToolGlyphPainter extends CustomPainter {
     canvas.drawRRect(rrect, Paint()..color = fill ?? colour);
   }
 
-  void _strokePath(Canvas canvas, Path path, double width) {
+  void _strokePath(
+    Canvas canvas,
+    Path path,
+    double width, {
+    Color? colour,
+    StrokeCap cap = StrokeCap.round,
+  }) {
     if (outlined) {
       canvas.drawPath(
         path,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = width * 1.7
-          ..strokeCap = StrokeCap.round
+          ..strokeWidth = width * 1.6
+          ..strokeCap = cap
+          ..strokeJoin = StrokeJoin.round
           ..color = foreground,
       );
     }
@@ -237,9 +247,9 @@ class ToolGlyphPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = width
-        ..strokeCap = StrokeCap.round
+        ..strokeCap = cap
         ..strokeJoin = StrokeJoin.round
-        ..color = colour,
+        ..color = colour ?? this.colour,
     );
   }
 
