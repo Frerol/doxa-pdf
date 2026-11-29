@@ -264,6 +264,7 @@ void main() {
     h.tools.select(AnnotationTool.underline);
     expect(h.input.accepts(PointerDeviceKind.stylus), isTrue);
     expect(h.input.accepts(PointerDeviceKind.mouse), isTrue);
+    expect(h.input.accepts(PointerDeviceKind.invertedStylus), isFalse);
     expect(h.input.accepts(PointerDeviceKind.touch), isFalse);
     h.tools.select(AnnotationTool.pen);
     expect(h.input.accepts(PointerDeviceKind.stylus), isFalse);

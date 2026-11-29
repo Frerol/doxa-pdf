@@ -32,12 +32,26 @@ void main() {
           stabilisation: Stabilisation.high,
         );
     before.updatePreset(AnnotationTool.pen, 2, edited);
+    final eraser = before.preset(AnnotationTool.eraser)!;
+    before.updatePreset(
+      AnnotationTool.eraser,
+      0,
+      eraser.copyWith(eraserMode: EraserMode.stroke),
+    );
+    before.updatePreset(
+      AnnotationTool.eraser,
+      0,
+      before.preset(AnnotationTool.eraser)!.copyWith(inkOnly: false),
+    );
     await before.flush();
 
     final after = AnnotationTools(store: library);
     addTearDown(after.dispose);
     await after.load();
     expect(after.presets(AnnotationTool.pen)[2], edited);
+    final restoredEraser = after.preset(AnnotationTool.eraser)!;
+    expect(restoredEraser.eraserMode, EraserMode.stroke);
+    expect(restoredEraser.inkOnly, isFalse);
     // Only the edited slot changed.
     expect(
       after.presets(AnnotationTool.pen)[1],
@@ -66,6 +80,8 @@ void main() {
     await tools.flush();
     expect(store.rows[('pen', 0)], containsPair('tilt', 'follow'));
     expect(store.rows[('pen', 0)], containsPair('width', 4.0));
+    expect(store.rows[('pen', 0)], containsPair('eraserMode', 'partial'));
+    expect(store.rows[('pen', 0)], containsPair('inkOnly', true));
   });
 
   test('broken or unknown preset rows leave the defaults in place', () async {
@@ -78,6 +94,8 @@ void main() {
       'lineStyle': 3,
       'straightLine': 'yes',
       'stabilisation': 'max',
+      'eraserMode': 'unknown',
+      'inkOnly': 'yes',
     };
     store.rows[('pen', 9)] = {'colour': 0xFFFF0000};
     store.rows[('crayon', 0)] = {'colour': 0xFFFF0000};

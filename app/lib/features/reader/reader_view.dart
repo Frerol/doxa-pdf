@@ -799,28 +799,64 @@ class ReaderPainter extends CustomPainter {
 }
 
 /// Paints [ReaderController.liveStroke] on its own layer, so a pen sample
-/// repaints only this stroke (ADR-0006).
+/// repaints only this stroke (ADR-0006), and the eraser's circle while it
+/// erases ([ReaderController.eraserCursor]).
 class LiveStrokePainter extends CustomPainter {
   LiveStrokePainter(this.controller)
     : super(
-        repaint: Listenable.merge([controller.repaint, controller.liveStroke]),
+        repaint: Listenable.merge([
+          controller.repaint,
+          controller.liveStroke,
+          controller.eraserCursor,
+        ]),
       );
 
   final ReaderController controller;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final stroke = controller.liveStroke.value;
-    if (stroke == null || stroke.points.isEmpty) return;
-    final matrix = controller.userToDocument(stroke.pageIndex);
-    if (matrix == null) return;
     final offset = controller.offset;
+    final stroke = controller.liveStroke.value;
+    if (stroke != null && stroke.points.isNotEmpty) {
+      final matrix = controller.userToDocument(stroke.pageIndex);
+      if (matrix != null) {
+        canvas
+          ..save()
+          ..clipRect(Offset.zero & size)
+          ..scale(controller.zoom)
+          ..translate(-offset.dx, -offset.dy)
+          ..transform(matrix)
+          ..drawPath(stroke.path(), stroke.paint())
+          ..restore();
+      }
+    }
+    final eraser = controller.eraserCursor.value;
+    final matrix = eraser == null
+        ? null
+        : controller.userToDocument(eraser.page);
+    if (eraser == null || matrix == null) return;
+    // A thin ring with a light fill, the same on light and dark pages.
+    final centre = Offset(eraser.centre.x, eraser.centre.y);
     canvas
+      ..save()
       ..clipRect(Offset.zero & size)
       ..scale(controller.zoom)
       ..translate(-offset.dx, -offset.dy)
       ..transform(matrix)
-      ..drawPath(stroke.path(), stroke.paint());
+      ..drawCircle(
+        centre,
+        eraser.radius,
+        Paint()..color = const Color(0x33808080),
+      )
+      ..drawCircle(
+        centre,
+        eraser.radius,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5 / controller.zoom
+          ..color = const Color(0xCC5A6070),
+      )
+      ..restore();
   }
 
   @override

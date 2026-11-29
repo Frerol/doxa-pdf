@@ -125,7 +125,7 @@ final class MarkupInput implements PageInput {
       return false;
     }
     return switch (kind) {
-      PointerDeviceKind.stylus || PointerDeviceKind.invertedStylus => true,
+      PointerDeviceKind.stylus => true,
       // A finger never annotates: it scrolls, zooms and selects text
       // (maintainer decision 2026-11-28). A mouse is the pen on desktop.
       PointerDeviceKind.mouse => true,

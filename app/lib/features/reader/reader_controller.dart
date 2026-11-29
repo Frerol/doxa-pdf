@@ -107,6 +107,9 @@ final class ReaderController {
   /// The stroke being drawn, on its own layer (ADR-0006); null when none.
   final liveStroke = ValueNotifier<LiveStroke?>(null);
 
+  /// The eraser's circle while it erases, drawn with the live stroke.
+  final eraserCursor = ValueNotifier<EraserCursor?>(null);
+
   /// The page under the middle of the screen, for page indicators.
   final page = ValueNotifier<int>(0);
 
@@ -1297,6 +1300,7 @@ final class ReaderController {
     cache.clear();
     repaint.dispose();
     liveStroke.dispose();
+    eraserCursor.dispose();
     page.dispose();
     history.dispose();
   }

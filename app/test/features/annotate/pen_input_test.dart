@@ -333,6 +333,7 @@ void main() {
     expect(h.input.accepts(PointerDeviceKind.touch), isFalse);
     expect(h.input.accepts(PointerDeviceKind.stylus), isTrue);
     expect(h.input.accepts(PointerDeviceKind.mouse), isTrue);
+    expect(h.input.accepts(PointerDeviceKind.invertedStylus), isFalse);
     h.tools.select(AnnotationTool.underline);
     expect(h.input.accepts(PointerDeviceKind.stylus), isFalse);
   });

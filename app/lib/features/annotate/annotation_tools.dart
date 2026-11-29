@@ -47,6 +47,9 @@ enum AnnotationTool {
 
 enum ToolKind { markup, pen, eraser, lasso, note }
 
+/// Whether the eraser removes the entire ink annotation or cuts its strokes.
+enum EraserMode { stroke, partial }
+
 /// How much a pen stroke is smoothed: the optional arc-length smoothing
 /// of ADR-0006, with its radius in screen pixels.
 enum Stabilisation {
@@ -81,6 +84,8 @@ final class ToolPreset {
     this.lineStyle = InkLineStyle.solid,
     this.straightLine = false,
     this.stabilisation = Stabilisation.off,
+    this.eraserMode = EraserMode.partial,
+    this.inkOnly = true,
     this.extra = const {},
   });
 
@@ -106,6 +111,10 @@ final class ToolPreset {
   /// where it ended (pens; FR-INK-004 for the highlighter pen).
   final bool straightLine;
   final Stabilisation stabilisation;
+  final EraserMode eraserMode;
+
+  /// Whether the eraser leaves text markup in place.
+  final bool inkOnly;
   final Map<String, Object?> extra;
 
   static const _known = {
@@ -117,6 +126,8 @@ final class ToolPreset {
     'lineStyle',
     'straightLine',
     'stabilisation',
+    'eraserMode',
+    'inkOnly',
   };
 
   Color get color => Color(colour);
@@ -130,6 +141,8 @@ final class ToolPreset {
     InkLineStyle? lineStyle,
     bool? straightLine,
     Stabilisation? stabilisation,
+    EraserMode? eraserMode,
+    bool? inkOnly,
   }) => ToolPreset(
     colour: colour ?? this.colour,
     width: width ?? this.width,
@@ -139,6 +152,8 @@ final class ToolPreset {
     lineStyle: lineStyle ?? this.lineStyle,
     straightLine: straightLine ?? this.straightLine,
     stabilisation: stabilisation ?? this.stabilisation,
+    eraserMode: eraserMode ?? this.eraserMode,
+    inkOnly: inkOnly ?? this.inkOnly,
     extra: extra,
   );
 
@@ -152,6 +167,8 @@ final class ToolPreset {
     'lineStyle': lineStyle.name,
     'straightLine': straightLine,
     'stabilisation': stabilisation.name,
+    'eraserMode': eraserMode.name,
+    'inkOnly': inkOnly,
   };
 
   /// Broken values fall back to [fallback]'s, so a damaged row never hides
@@ -165,6 +182,7 @@ final class ToolPreset {
     final opacity = json['opacity'];
     final pressure = json['pressure'];
     final straightLine = json['straightLine'];
+    final inkOnly = json['inkOnly'];
     return ToolPreset(
       colour: colour is int && colour >= 0 && colour <= 0xffffffff
           ? colour | 0xff000000
@@ -183,6 +201,9 @@ final class ToolPreset {
       stabilisation:
           _named(Stabilisation.values, json['stabilisation']) ??
           fallback.stabilisation,
+      eraserMode:
+          _named(EraserMode.values, json['eraserMode']) ?? fallback.eraserMode,
+      inkOnly: inkOnly is bool ? inkOnly : fallback.inkOnly,
       extra: {
         for (final entry in json.entries)
           if (!_known.contains(entry.key)) entry.key: entry.value,
@@ -204,6 +225,8 @@ final class ToolPreset {
       lineStyle == other.lineStyle &&
       straightLine == other.straightLine &&
       stabilisation == other.stabilisation &&
+      eraserMode == other.eraserMode &&
+      inkOnly == other.inkOnly &&
       _sameExtra(extra, other.extra);
 
   static bool _sameExtra(Map<String, Object?> a, Map<String, Object?> b) =>
@@ -219,6 +242,8 @@ final class ToolPreset {
     lineStyle,
     straightLine,
     stabilisation,
+    eraserMode,
+    inkOnly,
   );
 }
 
