@@ -4,10 +4,8 @@ import 'dart:async';
 
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
-import 'package:doxa_ink/doxa_ink.dart';
 import 'package:flutter/gestures.dart';
 
-import '../reader/annotation_layer.dart';
 import '../reader/reader_controller.dart';
 import '../reader/reader_view.dart';
 import '../reader/text_selection.dart';
@@ -83,13 +81,12 @@ bool quadContains(PdfQuad quad, PdfPoint point) {
 }
 
 /// What a text markup tool does on the page (FR-MARK-003, FR-MARK-004,
-/// FR-MARK-013, `docs/plan/05-ux-design.md` §7).
+/// `docs/plan/05-ux-design.md` §7).
 ///
-/// - Underline, strikeout and squiggly mark the words from where the drag
-///   started to where it is, in reading order, on that page.
-/// - The smart highlighter draws a stroke. One that runs along text
-///   becomes a highlight over the words it covers (`snapStrokeToText`);
-///   anything else stays a highlighter ink stroke.
+/// Each tool marks the words from where the drag started to where it is,
+/// in reading order, on that page, with a preview while dragging. A drag
+/// that does not start on text marks nothing; free highlighter strokes are
+/// the highlighter pen's (maintainer decision 2026-11-28).
 ///
 /// The tool stays active afterwards and the new markup is not selected, so
 /// passages can be marked one after another.
@@ -119,8 +116,8 @@ final class MarkupInput implements PageInput {
   bool _previewed = false;
   final _points = <PdfPoint>[];
 
-  /// A markup tool with a session to record in. The stylus always marks;
-  /// a finger or a mouse only with the stylus-only switch off (FR-INK-006).
+  /// A markup tool with a session to record in, for a stylus or a mouse
+  /// (FR-INK-006). A finger marks text through the selection menu.
   @override
   bool accepts(PointerDeviceKind kind) {
     final tool = tools.active;
@@ -129,7 +126,9 @@ final class MarkupInput implements PageInput {
     }
     return switch (kind) {
       PointerDeviceKind.stylus || PointerDeviceKind.invertedStylus => true,
-      PointerDeviceKind.touch || PointerDeviceKind.mouse => !tools.stylusOnly,
+      // A finger never annotates: it scrolls, zooms and selects text
+      // (maintainer decision 2026-11-28). A mouse is the pen on desktop.
+      PointerDeviceKind.mouse => true,
       _ => false,
     };
   }
@@ -209,41 +208,6 @@ final class MarkupInput implements PageInput {
     List<PdfPoint> points,
   ) {
     final kind = markupKindOf(tool)!;
-    if (tool == AnnotationTool.smartHighlighter) {
-      if (points.length < 2) return null;
-      final stroke = InkStroke(points);
-      if (text != null) {
-        final snap = snapStrokeToText(stroke, [
-          for (var i = 0; i < text.charCount; i++) text.charBox(i),
-        ]);
-        if (snap != null && snap.endExclusive > snap.start) {
-          final (first, _) = wordAround(text, snap.start);
-          final (_, last) = wordAround(text, snap.endExclusive - 1);
-          final markup = markupOver(
-            text,
-            first,
-            last,
-            kind: kind,
-            preset: preset,
-            modified: _clock(),
-          );
-          if (markup != null) return AddAnnotations([markup]);
-        }
-      }
-      return AddAnnotations([
-        InkAnnotation(
-          id: DoxaMarker.newId(),
-          pageIndex: page,
-          strokes: [stroke],
-          width: preset.width,
-          tool: InkTool.highlighter,
-          color: preset.colour & 0xFFFFFF,
-          opacity: preset.opacity,
-          modified: _clock(),
-          byDoxa: true,
-        ),
-      ]);
-    }
     if (text == null) return null;
     final range = _rangeIn(text, points);
     if (range == null) return null;
@@ -265,27 +229,12 @@ final class MarkupInput implements PageInput {
     if (user == null) return;
     if (_points.isNotEmpty && _points.last == user) return;
     _points.add(user);
-    if (_tool == AnnotationTool.smartHighlighter && _moved) {
-      final preset = _preset!;
-      reader.liveStroke.value = LiveStroke(
-        pageIndex: page,
-        points: List.of(_points),
-        width: preset.width,
-        tool: InkTool.highlighter,
-        color: preset.colour & 0xFFFFFF,
-        opacity: preset.opacity,
-      );
-    }
   }
 
-  /// Underline, strikeout and squiggly preview the words they will mark.
+  /// Previews the words the tool will mark.
   void _updateRange() {
     final text = _text, page = _page;
-    if (text == null ||
-        page == null ||
-        _tool == AnnotationTool.smartHighlighter) {
-      return;
-    }
+    if (text == null || page == null) return;
     if (!_moved) return;
     final range = _rangeIn(text, _points);
     if (range == null) return;
@@ -310,7 +259,6 @@ final class MarkupInput implements PageInput {
 
   void _clearPreview() {
     if (_previewed) reader.setHighlights(HighlightLayer.draft, const {});
-    if (reader.liveStroke.value != null) reader.liveStroke.value = null;
   }
 
   void _reset() {

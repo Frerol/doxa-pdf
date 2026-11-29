@@ -29,7 +29,6 @@ final class AppSettings {
     this.fitMode = FitMode.width,
     this.zoomOutPastFit = false,
     this.toolbarEdge = ToolbarEdge.top,
-    this.stylusOnly = false,
     this.recentColours = const [],
   });
 
@@ -66,9 +65,6 @@ final class AppSettings {
   /// Where the annotation tool row is docked on tablets (§7).
   final ToolbarEdge toolbarEdge;
 
-  /// The toolbar's stylus-only switch (FR-INK-006).
-  final bool stylusOnly;
-
   /// Colours last chosen for a preset, newest first (FR-ANNO-009).
   final List<int> recentColours;
 
@@ -88,7 +84,6 @@ final class AppSettings {
     FitMode? fitMode,
     bool? zoomOutPastFit,
     ToolbarEdge? toolbarEdge,
-    bool? stylusOnly,
     List<int>? recentColours,
   }) => AppSettings(
     themeMode: themeMode ?? this.themeMode,
@@ -106,7 +101,6 @@ final class AppSettings {
     fitMode: fitMode ?? this.fitMode,
     zoomOutPastFit: zoomOutPastFit ?? this.zoomOutPastFit,
     toolbarEdge: toolbarEdge ?? this.toolbarEdge,
-    stylusOnly: stylusOnly ?? this.stylusOnly,
     recentColours: recentColours ?? this.recentColours,
   );
 
@@ -126,7 +120,6 @@ final class AppSettings {
     'fitMode': fitMode.name,
     'zoomOutPastFit': zoomOutPastFit,
     'toolbarEdge': toolbarEdge.name,
-    'stylusOnly': stylusOnly,
     'recentColours': recentColours,
   };
 
@@ -176,7 +169,6 @@ final class AppSettings {
         'toolbarEdge',
         defaults.toolbarEdge,
       ),
-      stylusOnly: pick('stylusOnly', defaults.stylusOnly),
       recentColours: recent is List<Object?>
           ? [
               for (final colour in recent)

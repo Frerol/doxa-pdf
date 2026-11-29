@@ -218,8 +218,8 @@ void main() {
     expect(onlyMarkup(h.recorded).text, 'helps you');
   });
 
-  testWidgets('FR-MARK-013 the smart highlighter highlights a stroke along '
-      'text, and keeps one in the margin as ink', (tester) async {
+  testWidgets('FR-MARK-004 the smart highlighter highlights the words '
+      'dragged over, and nothing in the margin', (tester) async {
     final h = await harness(tester, linesPage([(line, 72, 500)]));
     h.tools.select(AnnotationTool.smartHighlighter);
     await drag(
@@ -231,17 +231,14 @@ void main() {
     expect(markup.kind, MarkupKind.highlight);
     expect(markup.text, 'helps you study');
 
+    // Free highlighter strokes are the highlighter pen's.
     h.recorded.clear();
     await drag(
       tester,
       h,
       path(const PdfPoint(60, 200), const PdfPoint(300, 120)),
     );
-    final ink =
-        (h.recorded.single as AddAnnotations).annotations.single
-            as InkAnnotation;
-    expect(ink.tool, InkTool.highlighter);
-    expect(ink.width, h.tools.preset(AnnotationTool.smartHighlighter)!.width);
+    expect(h.recorded, isEmpty);
     expect(h.reader.liveStroke.value, isNull);
   });
 
@@ -259,16 +256,14 @@ void main() {
     expect(h.recorded, isEmpty);
   });
 
-  testWidgets('FR-INK-006 fingers mark only with stylus-only off', (
+  testWidgets('FR-INK-006 a stylus or a mouse marks, a finger never does', (
     tester,
   ) async {
     final h = await harness(tester, linesPage([(line, 72, 500)]));
     expect(h.input.accepts(PointerDeviceKind.stylus), isFalse);
     h.tools.select(AnnotationTool.underline);
     expect(h.input.accepts(PointerDeviceKind.stylus), isTrue);
-    expect(h.input.accepts(PointerDeviceKind.touch), isTrue);
-    h.tools.stylusOnly = true;
-    expect(h.input.accepts(PointerDeviceKind.stylus), isTrue);
+    expect(h.input.accepts(PointerDeviceKind.mouse), isTrue);
     expect(h.input.accepts(PointerDeviceKind.touch), isFalse);
     h.tools.select(AnnotationTool.pen);
     expect(h.input.accepts(PointerDeviceKind.stylus), isFalse);

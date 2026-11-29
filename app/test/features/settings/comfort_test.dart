@@ -80,7 +80,6 @@ void main() {
         tapZones: false,
         keepZoomOnTurn: true,
         toolbarEdge: ToolbarEdge.left,
-        stylusOnly: true,
         recentColours: [0xFF7048E8, 0xFFE03131],
       );
       final copy = AppSettings.fromJson(settings.toJson());

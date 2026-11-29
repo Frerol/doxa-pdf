@@ -92,7 +92,7 @@ Android-only and becomes 1.0.0; desktop specifics land in M5 (Linux, 1.1.0) and 
 | FR-INK-003 | Low latency: render the live stroke on an overlay layer and commit it to the PDF afterwards (see [NFR-PERF-004](#21-performance-perf)). | M | M2 |
 | FR-INK-004 | Highlighter pen: semi-transparent, flat-tipped, multiply blend, optional straight-line snap. | M | M2 |
 | FR-INK-005 | Eraser: stroke eraser (deletes whole strokes) and partial/pixel eraser (splits strokes). | M | M2 |
-| FR-INK-006 | Stylus-only mode: the pen draws, fingers scroll and zoom (palm rejection). Auto-enabled when a stylus is detected. | M | M2 |
+| FR-INK-006 | Stylus-only input: the pen (and the mouse on desktop) annotates; fingers scroll, zoom and select text, never annotate (palm rejection). No switch (maintainer decision 2026-11-28). | M | M2 |
 | FR-INK-007 | Stylus button/eraser end mapping (side button → eraser or lasso; eraser tip → eraser). | M | M2 |
 | FR-INK-008 | Lasso selection of strokes and annotations: move, resize, recolor, delete, copy/paste. | M | M2 |
 | FR-INK-009 | Pen presets: at least 3 favorite pen configurations (color, width, type) one tap away. | M | M2 |

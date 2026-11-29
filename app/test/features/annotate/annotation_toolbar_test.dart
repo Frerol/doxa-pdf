@@ -134,9 +134,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('preset-pen-2')));
     await tester.pumpAndSettle();
     expect(find.byType(PresetStylePanel), findsOneWidget);
-    final colour = presetSwatches.firstWhere(
-      (c) => c != tools.preset(AnnotationTool.pen)!.colour,
-    );
+    final colour = presetSwatchesFor(highlights: false)
+        .firstWhere((c) => c != tools.preset(AnnotationTool.pen)!.colour);
     await tester.tap(find.byKey(ValueKey('swatch-$colour')));
     await tester.pumpAndSettle();
     expect(tools.presets(AnnotationTool.pen)[2].colour, colour);
@@ -335,7 +334,60 @@ void main() {
     await tester.pumpWidget(dock(visible: true, overlay: true));
     tools.dock(ToolbarEdge.top);
     await tester.pump();
+    tools.collapsed = true;
+    await tester.pump();
+    tools.collapsed = false;
+    await tester.pump();
     expect(created, 1);
+  });
+
+  testWidgets('the row folds into a tab and back, keeping the tool', (
+    tester,
+  ) async {
+    final tools = await _dock(tester);
+    tools.select(AnnotationTool.pen);
+    final page = find.byKey(const ValueKey('page'));
+    final docked = tester.getRect(page);
+
+    await tester.tap(find.byTooltip('Hide tools'));
+    await tester.pump();
+    expect(_tool(AnnotationTool.pen), findsNothing);
+    // The page takes the row's place.
+    expect(tester.getRect(page).height, greaterThan(docked.height));
+    expect(tools.active, AnnotationTool.pen);
+
+    await tester.tap(find.byTooltip('Show tools'));
+    await tester.pump();
+    expect(_tool(AnnotationTool.pen), findsOneWidget);
+    expect(tester.getRect(page), docked);
+  });
+
+  testWidgets('a rail keeps its end clear of the system bars at the bottom', (
+    tester,
+  ) async {
+    _screen(tester, const Size(1280, 800));
+    final tools = AnnotationTools()..dock(ToolbarEdge.left);
+    addTearDown(tools.dispose);
+    const taskbar = 48.0;
+    await tester.pumpWidget(
+      _app(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(1280, 800),
+            padding: EdgeInsets.only(bottom: taskbar),
+          ),
+          child: Scaffold(
+            body: AnnotationDock(
+              tools: tools,
+              history: null,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      ),
+    );
+    final handle = tester.getRect(find.byTooltip('Move the toolbar'));
+    expect(handle.bottom, lessThanOrEqualTo(800 - taskbar));
   });
 }
 

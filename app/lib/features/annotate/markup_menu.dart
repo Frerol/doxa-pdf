@@ -266,7 +266,9 @@ class _MarkupStylePanelState extends State<_MarkupStylePanel> {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              for (final swatch in presetSwatches)
+              for (final swatch in presetSwatchesFor(
+                highlights: markup.kind == MarkupKind.highlight,
+              ))
                 InkResponse(
                   key: ValueKey('markup-swatch-$swatch'),
                   onTap: () =>

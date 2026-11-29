@@ -156,6 +156,43 @@ bool _isPage(({int r, int g, int b}) c) =>
     (c.r - 128).abs() < 8 && (c.g - 128).abs() < 8 && (c.b - 128).abs() < 8;
 
 void main() {
+  for (final rotated in [false, true]) {
+    test('FR-MARK-001 rounded highlight corners (rotated: $rotated)', () {
+      ui.Offset point(double x, double y) =>
+          rotated ? ui.Offset(10 + y, 10 + x) : ui.Offset(10 + x, 30 - y);
+      PdfPoint pdf(double x, double y) {
+        final offset = point(x, y);
+        return PdfPoint(offset.dx, offset.dy);
+      }
+
+      final path = markupPath(
+        TextMarkup(
+          id: 'highlight',
+          pageIndex: 0,
+          kind: MarkupKind.highlight,
+          quads: [PdfQuad(pdf(0, 0), pdf(80, 0), pdf(0, 20), pdf(80, 20))],
+        ),
+      );
+      for (final (x, y) in [
+        (0.5, 0.5),
+        (79.5, 0.5),
+        (0.5, 19.5),
+        (79.5, 19.5),
+      ]) {
+        expect(path.contains(point(x, y)), isFalse);
+      }
+      for (final (x, y) in [
+        (40.0, 10.0),
+        (40.0, 0.0),
+        (40.0, 20.0),
+        (0.0, 10.0),
+        (80.0, 10.0),
+      ]) {
+        expect(path.contains(point(x, y)), isTrue);
+      }
+    });
+  }
+
   group('Doxa annotations over the page (ADR-0005 §4)', () {
     for (final rotation in [0, 90]) {
       for (final origin in [const PdfPoint(0, 0), const PdfPoint(37.5, 62)]) {

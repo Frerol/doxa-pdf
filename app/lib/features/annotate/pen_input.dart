@@ -50,8 +50,8 @@ final class PenInput implements PageInput {
   /// The ink the last stroke went into, which the next one may join.
   InkAnnotation? _group;
 
-  /// A pen with a session to record in. The stylus always draws; a finger
-  /// or a mouse only with the stylus-only switch off (FR-INK-006).
+  /// A pen with a session to record in, for a stylus or a mouse
+  /// (FR-INK-006).
   @override
   bool accepts(PointerDeviceKind kind) {
     final tool = tools.active;
@@ -60,7 +60,9 @@ final class PenInput implements PageInput {
     }
     return switch (kind) {
       PointerDeviceKind.stylus || PointerDeviceKind.invertedStylus => true,
-      PointerDeviceKind.touch || PointerDeviceKind.mouse => !tools.stylusOnly,
+      // A finger never annotates: it scrolls, zooms and selects text
+      // (maintainer decision 2026-11-28). A mouse is the pen on desktop.
+      PointerDeviceKind.mouse => true,
       _ => false,
     };
   }

@@ -12,16 +12,24 @@ import '../settings/colour_picker.dart';
 import 'annotation_toolbar.dart';
 import 'annotation_tools.dart';
 
-/// The swatches of the colour page: the study palette for highlights, then
-/// colours that read as lines and handwriting.
-final presetSwatches = [
+/// The study palette for highlights, or colours for lines and handwriting.
+List<int> presetSwatchesFor({required bool highlights}) =>
+    highlights ? _highlightSwatches : _lineSwatches;
+
+final _highlightSwatches = List<int>.unmodifiable([
   for (final colour in StudyPalette.defaults().colors) colour.argb,
+  0xFFFFC078,
+  0xFFD0BFFF,
+]);
+
+const _lineSwatches = [
   0xFF212529,
   0xFF868E96,
   0xFFE03131,
   0xFF1971C2,
   0xFF2F9E44,
   0xFFF08C00,
+  0xFF7048E8,
 ];
 
 /// Opens the style panel of one preset (§7, "Style panel"): a live preview
@@ -119,7 +127,7 @@ class PresetStylePanel extends StatelessWidget {
                 Text(l10n.toolStyleColour, style: text.labelLarge),
                 const SizedBox(height: 8),
                 _Swatches(
-                  colours: presetSwatches,
+                  colours: presetSwatchesFor(highlights: tool.highlights),
                   selected: preset.colour,
                   onPick: (colour) => update(preset.copyWith(colour: colour)),
                   trailing: IconButton.filledTonal(

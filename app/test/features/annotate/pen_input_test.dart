@@ -263,13 +263,12 @@ void main() {
     final widths = strokeWidths(pressed, 2, InkTool.pen);
     expect(widths.last, greaterThan(widths.first));
 
-    // A finger has no pressure: constant width.
-    h.tools.stylusOnly = false;
+    // A mouse has no pressure: constant width.
     await stroke(
       tester,
       h,
       line,
-      kind: PointerDeviceKind.touch,
+      kind: PointerDeviceKind.mouse,
       at: const Duration(seconds: 5),
     );
     expect(inkOf(h.recorded.last).strokes.last.pressures, isNull);
@@ -327,13 +326,13 @@ void main() {
     expect(ink.strokes.single.pressures, isNull);
   });
 
-  testWidgets('FR-INK-006 with stylus only, a finger draws nothing', (
+  testWidgets('FR-INK-006 a stylus or a mouse draws, a finger never does', (
     tester,
   ) async {
     final h = await penHarness(tester, blank);
-    h.tools.stylusOnly = true;
     expect(h.input.accepts(PointerDeviceKind.touch), isFalse);
     expect(h.input.accepts(PointerDeviceKind.stylus), isTrue);
+    expect(h.input.accepts(PointerDeviceKind.mouse), isTrue);
     h.tools.select(AnnotationTool.underline);
     expect(h.input.accepts(PointerDeviceKind.stylus), isFalse);
   });

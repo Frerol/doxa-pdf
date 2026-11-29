@@ -278,16 +278,14 @@ final class MemoryPresetStore implements PresetStore {
 }
 
 /// The toolbar's state, shared by every open document: the active tool,
-/// each tool's presets and chosen preset, the dock edge, the stylus-only
-/// switch and recent colours.
+/// each tool's presets and chosen preset, the dock edge and recent colours.
 ///
-/// The edge, the switch and recent colours are app settings; [onSettings]
+/// The edge and recent colours are app settings; [onSettings]
 /// keeps them (the settings controller), and they stay in memory without it.
 final class AnnotationTools extends ChangeNotifier {
   AnnotationTools({
     PresetStore? store,
     this._edge = ToolbarEdge.top,
-    this._stylusOnly = false,
     List<int> recentColours = const [],
     this.onSettings,
   }) : _store = store ?? MemoryPresetStore(),
@@ -302,7 +300,6 @@ final class AnnotationTools extends ChangeNotifier {
   final PresetStore _store;
   final void Function({
     required ToolbarEdge edge,
-    required bool stylusOnly,
     required List<int> recentColours,
   })?
   onSettings;
@@ -311,7 +308,6 @@ final class AnnotationTools extends ChangeNotifier {
   final _chosen = <AnnotationTool, int>{};
   AnnotationTool? _active;
   ToolbarEdge _edge;
-  bool _stylusOnly;
   final List<int> _recent;
   Future<void> _saving = Future.value();
 
@@ -320,10 +316,16 @@ final class AnnotationTools extends ChangeNotifier {
   AnnotationTool? get active => _active;
   ToolbarEdge get edge => _edge;
 
-  /// When on, the finger never annotates: it scrolls and zooms while the
-  /// stylus uses the tool (FR-INK-006). Turning it on by itself when a
-  /// stylus is first seen belongs to stylus input (#181).
-  bool get stylusOnly => _stylusOnly;
+  /// Whether the tool row is folded into a tab at its edge, to see more of
+  /// the page; the active tool stays active.
+  bool get collapsed => _collapsed;
+  bool _collapsed = false;
+  set collapsed(bool value) {
+    if (_collapsed == value) return;
+    _collapsed = value;
+    notifyListeners();
+  }
+
   List<int> get recentColours => List.unmodifiable(_recent);
 
   List<ToolPreset> presets(AnnotationTool tool) =>
@@ -383,31 +385,17 @@ final class AnnotationTools extends ChangeNotifier {
     _settingsChanged();
   }
 
-  set stylusOnly(bool value) {
-    if (_stylusOnly == value) return;
-    _stylusOnly = value;
-    _settingsChanged();
-  }
-
   void _remember(int colour) {
     _recent
       ..remove(colour)
       ..insert(0, colour);
     if (_recent.length > maxRecentColours) _recent.removeLast();
-    onSettings?.call(
-      edge: _edge,
-      stylusOnly: _stylusOnly,
-      recentColours: List.of(_recent),
-    );
+    onSettings?.call(edge: _edge, recentColours: List.of(_recent));
   }
 
   void _settingsChanged() {
     notifyListeners();
-    onSettings?.call(
-      edge: _edge,
-      stylusOnly: _stylusOnly,
-      recentColours: List.of(_recent),
-    );
+    onSettings?.call(edge: _edge, recentColours: List.of(_recent));
   }
 
   /// Completes when every preset change so far is saved; for tests.
