@@ -251,6 +251,8 @@
   "toolHighlighterPen": "Caneta marca-texto",
   "toolEraser": "Borracha",
   "toolLasso": "Laço",
+  "lassoRotationSnap": "Girar em passos de 45°",
+  "lassoRotationSnapDescription": "A seleção se ajusta ao chegar perto de 0°, 45°, 90° e outros múltiplos de 45°.",
   "toolNote": "Nota",
   "toolUndo": "Desfazer",
   "toolRedo": "Refazer",

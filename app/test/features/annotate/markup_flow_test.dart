@@ -201,4 +201,63 @@ void main() {
     expect(menu, findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('FR-INK-008 a finger tap clears the lasso selection, not the '
+      'bars', (tester) async {
+    final (:session, :tools, engine: _) = await open(tester);
+    await tester.runAsync(
+      () => session.apply(
+        AddAnnotations([
+          InkAnnotation(
+            id: 'ink',
+            pageIndex: 0,
+            strokes: [
+              InkStroke(const [PdfPoint(100, 740), PdfPoint(200, 760)]),
+            ],
+            width: 2,
+            byDoxa: true,
+          ),
+        ]),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Offset onScreen(double x, double y) {
+      final view = find.byType(ReaderView);
+      final reader = tester.widget<ReaderView>(view).controller;
+      final rect = reader.documentRect(0, PdfRect(x, y, x, y))!;
+      return tester.getTopLeft(view) +
+          (rect.topLeft - reader.offset) * reader.zoom;
+    }
+
+    tools.select(AnnotationTool.lasso);
+    await tester.pumpAndSettle();
+    final pen = await tester.startGesture(
+      onScreen(60, 730),
+      kind: PointerDeviceKind.stylus,
+    );
+    for (final (x, y) in [
+      (260.0, 730.0),
+      (260.0, 775.0),
+      (60.0, 775.0),
+      (60.0, 732.0),
+    ]) {
+      await pen.moveTo(onScreen(x, y));
+      await tester.pump();
+    }
+    await pen.up();
+    await tester.pumpAndSettle();
+    final menu = find.byKey(const ValueKey('lasso-menu'));
+    expect(menu, findsOneWidget);
+    final search = find.byTooltip('Search');
+    expect(search, findsOneWidget);
+
+    // A finger tap away from the selection: the selection goes, the bars
+    // stay.
+    await tester.tapAt(onScreen(400, 600));
+    await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+    expect(menu, findsNothing);
+    expect(search, findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

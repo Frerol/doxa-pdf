@@ -88,7 +88,32 @@ List<PdfPoint> _line(PdfPoint from, PdfPoint to) => [
     ),
 ];
 
+double _radians(num degrees) => degrees * math.pi / 180;
+
 void main() {
+  group('FR-INK-008 magnetic rotation snap', () {
+    test('snaps near a 45-degree step on either side', () {
+      expect(snapRotation(_radians(39)), math.pi / 4);
+      expect(snapRotation(_radians(51)), math.pi / 4);
+      expect(snapRotation(_radians(-43)), -math.pi / 4);
+      expect(snapRotation(_radians(5)), 0);
+    });
+
+    test('keeps angles outside the snap tolerance', () {
+      for (final degrees in [38.9, 51.1, -38.9, -51.1]) {
+        final angle = _radians(degrees);
+        expect(snapRotation(angle), angle);
+      }
+    });
+
+    test('keeps exact steps', () {
+      for (final step in [-2, -1, 0, 1, 2, 4]) {
+        final angle = step * (math.pi / 4);
+        expect(snapRotation(angle), angle);
+      }
+    });
+  });
+
   testWidgets('FR-INK-008 the lasso selects Doxa ink only, inside it', (
     tester,
   ) async {
@@ -152,45 +177,59 @@ void main() {
     );
   });
 
-  testWidgets('FR-INK-008 the handle above the box rotates it', (tester) async {
-    final l = await _setUp(tester);
-    await _drag(tester, l, _around);
-    final selection = l.lasso.selection.value!;
-    final before = selection.annotations.single;
-    final corners = [for (final p in selection.box) screenOf(l.h.reader, p)];
-    final handle = lassoRotateHandle(corners);
-    final centre = corners.reduce((a, b) => a + b) / corners.length.toDouble();
-    // A quarter turn of the handle about the box's centre.
-    final arm = handle - centre;
-    final turned = centre + Offset(-arm.dy, arm.dx);
-    l.lasso.start(sampleAt(handle), PointerDeviceKind.stylus);
-    for (var i = 1; i <= 10; i++) {
-      final t = i / 10 * math.pi / 2;
-      l.lasso.update(
-        sampleAt(
-          centre +
-              Offset(
-                arm.dx * math.cos(t) - arm.dy * math.sin(t),
-                arm.dx * math.sin(t) + arm.dy * math.cos(t),
-              ),
-        ),
-      );
-    }
-    l.lasso.update(sampleAt(turned));
-    l.lasso.end();
-    await tester.pump();
-    final after =
-        ((l.h.recorded.single as CommandGroup).commands.single
-                    as UpdateAnnotation)
-                .after
-            as InkAnnotation;
-    final a = before.strokes.single.points, b = after.strokes.single.points;
-    final was = math.atan2(a[1].y - a[0].y, a[1].x - a[0].x);
-    final now = math.atan2(b[1].y - b[0].y, b[1].x - b[0].x);
-    final turn = (now - was).abs() % (2 * math.pi);
-    expect(math.min(turn, 2 * math.pi - turn), closeTo(math.pi / 2, 0.05));
-    expect(after.width, closeTo(before.width, 1e-9));
-  });
+  for (final (snap, dragDegrees, expectedDegrees) in [
+    (true, 90, 90),
+    (true, 43, 45),
+    (false, 43, 43),
+  ]) {
+    testWidgets(
+      'FR-INK-008 a $dragDegrees° rotation drag turns ink by $expectedDegrees° '
+      'with snapping ${snap ? 'on' : 'off'}',
+      (tester) async {
+        final l = await _setUp(tester);
+        if (!snap) l.h.tools.lassoRotationSnap = false;
+        await _drag(tester, l, _around);
+        final selection = l.lasso.selection.value!;
+        final before = selection.annotations.single;
+        final corners = [
+          for (final p in selection.box) screenOf(l.h.reader, p),
+        ];
+        final handle = lassoRotateHandle(corners);
+        final centre =
+            corners.reduce((a, b) => a + b) / corners.length.toDouble();
+        final arm = handle - centre;
+        l.lasso.start(sampleAt(handle), PointerDeviceKind.stylus);
+        for (var i = 1; i <= 10; i++) {
+          final t = i / 10 * _radians(dragDegrees);
+          l.lasso.update(
+            sampleAt(
+              centre +
+                  Offset(
+                    arm.dx * math.cos(t) - arm.dy * math.sin(t),
+                    arm.dx * math.sin(t) + arm.dy * math.cos(t),
+                  ),
+            ),
+          );
+        }
+        l.lasso.end();
+        await tester.pump();
+        final after =
+            ((l.h.recorded.single as CommandGroup).commands.single
+                        as UpdateAnnotation)
+                    .after
+                as InkAnnotation;
+        final a = before.strokes.single.points, b = after.strokes.single.points;
+        final was = math.atan2(a[1].y - a[0].y, a[1].x - a[0].x);
+        final now = math.atan2(b[1].y - b[0].y, b[1].x - b[0].x);
+        final turn = (now - was).abs() % (2 * math.pi);
+        expect(
+          math.min(turn, 2 * math.pi - turn),
+          closeTo(_radians(expectedDegrees), 1e-9),
+        );
+        expect(after.width, closeTo(before.width, 1e-9));
+      },
+    );
+  }
 
   testWidgets('a tap outside the box clears the selection', (tester) async {
     final l = await _setUp(tester);

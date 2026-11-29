@@ -286,7 +286,17 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   /// A tap on the page away from links and edge zones (#95).
-  void _onPageTap() => _showBars(!_barsShown);
+  void _onPageTap() {
+    // A finger tap first clears the lasso's selection (or its paste
+    // offer); only a tap with nothing selected shows or hides the bars.
+    final lasso = _lasso;
+    if (lasso != null &&
+        (lasso.selection.value != null || lasso.pasteAt.value != null)) {
+      lasso.clear();
+      return;
+    }
+    _showBars(!_barsShown);
+  }
 
   Future<void> _open([String? password]) async {
     OpenResult result;

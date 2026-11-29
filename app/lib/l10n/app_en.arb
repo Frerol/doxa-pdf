@@ -1087,6 +1087,8 @@
   },
   "toolEraser": "Eraser",
   "toolLasso": "Lasso",
+  "lassoRotationSnap": "Snap rotation to 45°",
+  "lassoRotationSnapDescription": "The selection snaps into place near 0°, 45°, 90°, and other multiples of 45°.",
   "toolNote": "Note",
   "toolUndo": "Undo",
   "toolRedo": "Redo",

@@ -124,6 +124,42 @@ void main() {
     expect(find.byType(PresetStylePanel), findsNothing);
   });
 
+  testWidgets('FR-INK-008 a second lasso tap opens rotation options', (
+    tester,
+  ) async {
+    final tools = await _dock(tester);
+    final lasso = _tool(AnnotationTool.lasso);
+    final snap = find.widgetWithText(SwitchListTile, 'Snap rotation to 45°');
+    await tester.tap(lasso);
+    await tester.pumpAndSettle();
+    expect(tools.active, AnnotationTool.lasso);
+    expect(snap, findsNothing);
+
+    await tester.tap(lasso);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(Dialog, 'Lasso'), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(snap).value, isTrue);
+    await tester.tap(snap);
+    await tester.pumpAndSettle();
+    expect(tools.lassoRotationSnap, isFalse);
+    expect(tester.widget<SwitchListTile>(snap).value, isFalse);
+  });
+
+  testWidgets('FR-INK-008 long pressing the lasso on a phone opens a sheet', (
+    tester,
+  ) async {
+    final tools = await _dock(tester, size: const Size(390, 800));
+    final lasso = _tool(AnnotationTool.lasso);
+    await tester.ensureVisible(lasso);
+    await tester.longPress(lasso);
+    await tester.pumpAndSettle();
+    expect(tools.active, AnnotationTool.lasso);
+    expect(
+      find.widgetWithText(BottomSheet, 'Snap rotation to 45°'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('FR-INK-009 a second tap opens the style panel, which edits the '
       'preset in place', (tester) async {
     final tools = await _dock(tester);

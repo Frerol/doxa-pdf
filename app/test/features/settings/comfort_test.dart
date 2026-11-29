@@ -81,9 +81,15 @@ void main() {
         keepZoomOnTurn: true,
         toolbarEdge: ToolbarEdge.left,
         recentColours: [0xFF7048E8, 0xFFE03131],
+        lassoRotationSnap: false,
       );
       final copy = AppSettings.fromJson(settings.toJson());
       expect(copy.toJson(), settings.toJson());
+      expect(copy.lassoRotationSnap, isFalse);
+      expect(
+        copy.copyWith(toolbarEdge: ToolbarEdge.right).lassoRotationSnap,
+        isFalse,
+      );
     });
 
     test('ignores broken and unknown values', () {
@@ -97,6 +103,7 @@ void main() {
         'coverPage': 'false',
         'tapZones': 1,
         'keepZoomOnTurn': 'true',
+        'lassoRotationSnap': 'false',
       });
       expect(settings.themeMode, ThemeMode.system);
       expect(settings.dynamicColor, isTrue);
@@ -109,6 +116,7 @@ void main() {
         expect(value.coverPage, defaults.coverPage);
         expect(value.tapZones, defaults.tapZones);
         expect(value.keepZoomOnTurn, defaults.keepZoomOnTurn);
+        expect(value.lassoRotationSnap, isTrue);
       }
     });
 

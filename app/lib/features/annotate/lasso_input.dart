@@ -13,6 +13,16 @@ import '../reader/reader_controller.dart';
 import '../reader/reader_view.dart';
 import 'annotation_tools.dart';
 
+/// Snaps a rotation delta to the nearest 45° step within 6° of it.
+double snapRotation(double radians) {
+  const step = math.pi / 4;
+  const tolerance = 6 * math.pi / 180;
+  final nearest = (radians / step).round() * step;
+  return radians >= nearest - tolerance && radians <= nearest + tolerance
+      ? nearest
+      : radians;
+}
+
 /// The ink a lasso selected on [page], as it is now, and its box: four
 /// corners in PDF user space, turned with the selection.
 typedef LassoSelection = ({
@@ -315,7 +325,10 @@ final class LassoInput implements PageInput {
         final angle =
             math.atan2(point.y - centre.y, point.x - centre.x) -
             math.atan2(_anchor.y - centre.y, _anchor.x - centre.x);
-        return PdfAffine.rotation(angle, centre);
+        return PdfAffine.rotation(
+          tools.lassoRotationSnap ? snapRotation(angle) : angle,
+          centre,
+        );
       case _Drag.lasso:
         return const PdfAffine.identity();
     }

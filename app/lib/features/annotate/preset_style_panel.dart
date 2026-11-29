@@ -44,7 +44,44 @@ Future<void> showPresetStylePanel(
   required AnnotationTool tool,
   required int index,
 }) {
-  final panel = PresetStylePanel(tools: tools, tool: tool, index: index);
+  return _showToolPanel(
+    context,
+    PresetStylePanel(tools: tools, tool: tool, index: index),
+  );
+}
+
+/// Opens the lasso tool's rotation settings (FR-INK-008).
+Future<void> showLassoToolOptions(
+  BuildContext context, {
+  required AnnotationTools tools,
+}) {
+  final l10n = AppLocalizations.of(context);
+  return _showToolPanel(
+    context,
+    SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l10n.toolLasso, style: Theme.of(context).textTheme.titleMedium),
+          ListenableBuilder(
+            listenable: tools,
+            builder: (context, _) => SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.lassoRotationSnap),
+              subtitle: Text(l10n.lassoRotationSnapDescription),
+              value: tools.lassoRotationSnap,
+              onChanged: (value) => tools.lassoRotationSnap = value,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+Future<void> _showToolPanel(BuildContext context, Widget panel) {
   if (MediaQuery.sizeOf(context).width < compactToolbarWidth) {
     return showModalBottomSheet<void>(
       context: context,
