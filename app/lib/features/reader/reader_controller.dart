@@ -679,7 +679,10 @@ final class ReaderController {
       ..translate(-destination.left, -destination.top)
       ..transform(matrix);
     for (final ink in inks) {
-      canvas.drawPath(inkPath(ink), inkPaint(ink, _tint));
+      canvas.drawPath(
+        inkPathWithin(ink, matrix, destination),
+        inkPaint(ink, _tint),
+      );
     }
     final picture = recorder.endRecording();
     _inkPending.add(key);

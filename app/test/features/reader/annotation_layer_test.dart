@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:doxa_core/doxa_core.dart';
@@ -162,6 +163,58 @@ bool _isPage(({int r, int g, int b}) c) =>
     (c.r - 128).abs() < 8 && (c.g - 128).abs() < 8 && (c.b - 128).abs() < 8;
 
 void main() {
+  group('ink tiles draw only the strokes crossing them (#175)', () {
+    // Twice as large on screen, moved by (10, 20): a tile's document
+    // units differ from PDF user space.
+    final toDocument = Float64List.fromList([
+      2, 0, 0, 0, //
+      0, 2, 0, 0,
+      0, 0, 1, 0,
+      10, 20, 0, 1,
+    ]);
+    InkAnnotation ink(List<InkStroke> strokes) => InkAnnotation(
+      id: DoxaMarker.newId(),
+      pageIndex: 0,
+      strokes: strokes,
+      width: 4,
+      byDoxa: true,
+    );
+    final left = InkStroke(const [PdfPoint(10, 10), PdfPoint(20, 30)]);
+    final right = InkStroke(const [PdfPoint(300, 10), PdfPoint(310, 30)]);
+    final across = InkStroke(const [PdfPoint(0, 200), PdfPoint(400, 200)]);
+
+    test('a stroke away from the tile is left out', () {
+      final annotation = ink([left, right]);
+      // Around the left stroke only, in document units.
+      const tile = ui.Rect.fromLTRB(0, 0, 100, 100);
+      final bounds = inkPathWithin(annotation, toDocument, tile).getBounds();
+      expect(bounds, inkPathWithin(ink([left]), toDocument, tile).getBounds());
+      expect(bounds.right, lessThan(100));
+    });
+
+    test('a stroke passing through the tile is kept, though its points are '
+        'outside it', () {
+      final annotation = ink([left, across]);
+      // In the middle of the line, far from both of its ends.
+      const tile = ui.Rect.fromLTRB(300, 380, 400, 460);
+      final bounds = inkPathWithin(annotation, toDocument, tile).getBounds();
+      expect(bounds.width, greaterThan(300));
+      expect(bounds.top, greaterThan(150), reason: 'left out: $left');
+    });
+
+    test('a tile every stroke crosses draws the whole ink', () {
+      final annotation = ink([left, right]);
+      const page = ui.Rect.fromLTRB(0, 0, 1000, 1000);
+      expect(
+        identical(
+          inkPathWithin(annotation, toDocument, page),
+          inkPath(annotation),
+        ),
+        isTrue,
+      );
+    });
+  });
+
   for (final rotated in [false, true]) {
     test('FR-MARK-001 rounded highlight corners (rotated: $rotated)', () {
       ui.Offset point(double x, double y) =>
