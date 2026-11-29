@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:doxa_core/doxa_core.dart';
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
@@ -17,8 +18,8 @@ import 'markup_menu.dart' show FloatingBarLayout;
 import 'preset_style_panel.dart';
 
 /// The lasso selection's pop-up (`05-ux-design.md` §7, "Lasso"): style
-/// (recolour, width), copy, delete, bring forward and send back. Hidden
-/// while the selection is dragged.
+/// (recolour, width), 45° rotation snapping, copy, delete, bring forward
+/// and send back. Hidden while the selection is dragged.
 class LassoMenu extends StatelessWidget {
   const LassoMenu({
     super.key,
@@ -44,9 +45,9 @@ class LassoMenu extends StatelessWidget {
         if (selection == null || lasso.dragging.value) {
           return const SizedBox.shrink();
         }
-        return ListenableBuilder(
-          listenable: reader.repaint,
-          builder: (context, _) => _menu(context, selection),
+        return FollowView(
+          view: reader.repaint,
+          builder: (context) => _menu(context, selection),
         );
       },
     );
@@ -79,6 +80,23 @@ class LassoMenu extends StatelessWidget {
                 tooltip: l10n.toolStyle,
                 onPressed: () => unawaited(
                   showLassoStylePanel(context, lasso: lasso, apply: apply),
+                ),
+              ),
+              // Snapping is also in the lasso tool's options.
+              ListenableBuilder(
+                listenable: tools,
+                builder: (context, _) => IconButton(
+                  key: const ValueKey('lasso-snap'),
+                  icon: const Icon(TablerIcons.angle),
+                  tooltip: l10n.lassoRotationSnap,
+                  isSelected: tools.lassoRotationSnap,
+                  style: IconButton.styleFrom(
+                    backgroundColor: tools.lassoRotationSnap
+                        ? colours.secondaryContainer
+                        : null,
+                  ),
+                  onPressed: () =>
+                      tools.lassoRotationSnap = !tools.lassoRotationSnap,
                 ),
               ),
               IconButton(
@@ -181,9 +199,9 @@ class PasteMenu extends StatelessWidget {
         if (target == null || tools.clipboard.isEmpty) {
           return const SizedBox.shrink();
         }
-        return ListenableBuilder(
-          listenable: reader.repaint,
-          builder: (context, _) => _menu(context, target),
+        return FollowView(
+          view: reader.repaint,
+          builder: (context) => _menu(context, target),
         );
       },
     );
@@ -392,4 +410,60 @@ class _WidthSliderState extends State<_WidthSlider> {
         setState(() => _value = (value * 4).roundToDouble() / 4),
     onChangeEnd: widget.onChanged,
   );
+}
+
+/// Rebuilds [builder] when [view] changes (the reader's repaints), as a
+/// [ListenableBuilder] would, but never during a build: the reader resizes
+/// while it is laid out (entering full screen, for one), and a rebuild then
+/// would leave this widget broken on screen, showing a stale menu.
+class FollowView extends StatefulWidget {
+  const FollowView({super.key, required this.view, required this.builder});
+
+  final Listenable view;
+  final WidgetBuilder builder;
+
+  @override
+  State<FollowView> createState() => _FollowViewState();
+}
+
+class _FollowViewState extends State<FollowView> {
+  bool _scheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.view.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(FollowView old) {
+    super.didUpdateWidget(old);
+    if (old.view != widget.view) {
+      old.view.removeListener(_changed);
+      widget.view.addListener(_changed);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.view.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase != SchedulerPhase.persistentCallbacks) {
+      setState(() {});
+      return;
+    }
+    if (_scheduled) return;
+    _scheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
 }

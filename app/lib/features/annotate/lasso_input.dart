@@ -325,8 +325,15 @@ final class LassoInput implements PageInput {
         final angle =
             math.atan2(point.y - centre.y, point.x - centre.x) -
             math.atan2(_anchor.y - centre.y, _anchor.x - centre.x);
+        if (!tools.lassoRotationSnap) {
+          return PdfAffine.rotation(angle, centre);
+        }
+        // Snap the selection's orientation, not this drag's turn: after a
+        // free turn, it still sticks at 0°, 45°, 90°… The box's top edge
+        // (corners 0 to 1) gives the orientation; it starts level.
+        final heading = math.atan2(box[1].y - box[0].y, box[1].x - box[0].x);
         return PdfAffine.rotation(
-          tools.lassoRotationSnap ? snapRotation(angle) : angle,
+          snapRotation(heading + angle) - heading,
           centre,
         );
       case _Drag.lasso:

@@ -231,6 +231,51 @@ void main() {
     );
   }
 
+  testWidgets('FR-INK-008 snapping holds the selection at 0°, 45°, 90°… '
+      'after a free turn', (tester) async {
+    final l = await _setUp(tester);
+    await _drag(tester, l, _around);
+    final original = l.lasso.selection.value!.annotations.single;
+
+    /// Turns the selection by [degrees] with its rotation handle.
+    Future<void> turn(double degrees) async {
+      final selection = l.lasso.selection.value!;
+      final corners = [for (final p in selection.box) screenOf(l.h.reader, p)];
+      final handle = lassoRotateHandle(corners);
+      final centre =
+          corners.reduce((a, b) => a + b) / corners.length.toDouble();
+      final arm = handle - centre;
+      l.lasso.start(sampleAt(handle), PointerDeviceKind.stylus);
+      for (var i = 1; i <= 10; i++) {
+        final t = i / 10 * _radians(degrees);
+        l.lasso.update(
+          sampleAt(
+            centre +
+                Offset(
+                  arm.dx * math.cos(t) - arm.dy * math.sin(t),
+                  arm.dx * math.sin(t) + arm.dy * math.cos(t),
+                ),
+          ),
+        );
+      }
+      l.lasso.end();
+      await tester.pump();
+    }
+
+    // A free 25° turn, then 22° more with snapping: 47° in all, held at
+    // 45°; snapping the second turn alone would leave it free.
+    l.h.tools.lassoRotationSnap = false;
+    await turn(25);
+    l.h.tools.lassoRotationSnap = true;
+    await turn(22);
+    final after = l.lasso.selection.value!.annotations.single;
+    final a = original.strokes.single.points, b = after.strokes.single.points;
+    final was = math.atan2(a[1].y - a[0].y, a[1].x - a[0].x);
+    final now = math.atan2(b[1].y - b[0].y, b[1].x - b[0].x);
+    final total = (now - was).abs() % (2 * math.pi);
+    expect(math.min(total, 2 * math.pi - total), closeTo(_radians(45), 1e-9));
+  });
+
   testWidgets('a tap outside the box clears the selection', (tester) async {
     final l = await _setUp(tester);
     await _drag(tester, l, _around);

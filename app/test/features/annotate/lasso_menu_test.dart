@@ -134,4 +134,21 @@ void main() {
     expect(m.lasso.selection.value!.annotations.single.id, pasted.id);
     expect(m.lasso.pasteAt.value, isNull);
   });
+
+  testWidgets('FR-INK-008 the menu turns rotation snapping on and off', (
+    tester,
+  ) async {
+    final m = await _menu(tester);
+    m.lasso.select(0, [m.h.reader.annotations.page(0)['a']! as InkAnnotation]);
+    await tester.pump();
+    final snap = find.byKey(const ValueKey('lasso-snap'));
+    expect(m.h.tools.lassoRotationSnap, isTrue);
+    await tester.tap(snap);
+    await tester.pump();
+    expect(m.h.tools.lassoRotationSnap, isFalse);
+    expect(tester.widget<IconButton>(snap).isSelected, isFalse);
+    await tester.tap(snap);
+    await tester.pump();
+    expect(m.h.tools.lassoRotationSnap, isTrue);
+  });
 }
