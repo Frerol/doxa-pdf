@@ -38,7 +38,7 @@ Move opens Doxa's own folder picker: the library folders on the same storage, th
 | **Expanded** (large tablets, desktop) | Tabs row, annotation toolbar **fixed at the top**, a **side panel docked on the left** (bookmarks, contents, annotations) and a full-screen thumbnail grid (§7). |
 
 ### Annotation toolbar (all sizes)
-`[Smart highlighter] [Underline] [Strikeout] [Squiggly] [Pen] [Highlighter pen] [Eraser] [Lasso] [Note] | [Undo] [Redo] | [Hide ⌃]`
+`[Smart highlighter] [Underline] [Strikeout] [Squiggly] [Pen] [Highlighter pen] [Eraser] [Lasso] [Note] [Text box] | [Undo] [Redo] | [Hide ⌃]`
 
 The tools and their behaviour are in §7, "Annotation toolbar (maintainer decisions 2026-11-28)".
 
@@ -220,7 +220,7 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
 - **Position:** the tool row sits under the app bar by default. On medium and expanded widths a handle at its end drags it to the **top,
   bottom, left or right** edge, with drop zones shown while dragging; on a side edge it becomes a vertical rail. The edge is remembered.
   Phones keep the row at the top (§7 "Phones").
-- **Tools, in order:** smart highlighter, underline, strikeout, squiggly, pen, highlighter pen, eraser, lasso, note; then undo
+- **Tools, in order:** smart highlighter, underline, strikeout, squiggly, pen, highlighter pen, eraser, lasso, note, text box; then undo
   and redo; then a button that folds the row away. Every markup type is its own button, none hide in a submenu.
   - **A finger never annotates** (maintainer decision 2026-11-28): with any tool it scrolls, zooms and selects text, and the
     selection menu marks the text. The stylus (and the mouse on desktop) annotates, so there is no stylus-only switch.
@@ -228,6 +228,8 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
     tools; a drag that does not start on text marks nothing (maintainer decision 2026-11-28). Free highlighter strokes are the
     highlighter pen's. Highlights are drawn with rounded corners.
   - The **smart pen** is out of the row until a clearer design is found (maintainer decision 2026-11-28, #188).
+  - The **text box** (FR-NOTE-003, FR-NOTE-007) comes in alpha 3 with the other notes; its place after the note is reserved
+    (maintainer decision 2026-11-29, #194).
   - A text markup tool also highlights by dragging over text (FR-MARK-004), snapping to whole words.
 - **Undo and redo** are both always in the tool row, greyed out when unavailable.
 - **Hiding:** the row stays when a tap hides the bars, and in full screen, drawn over the page. Its last button folds it into a small
