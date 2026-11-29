@@ -67,6 +67,16 @@ PageSample pageSample(PointerEvent event) {
   );
 }
 
+/// The pointer kind a [PageInput] sees for [event]: a stylus pressed with
+/// its side button (`kPrimaryStylusButton`) counts as the eraser end
+/// (`invertedStylus`), so both erase whatever tool is chosen (FR-INK-006,
+/// FR-INK-007).
+PointerDeviceKind inputKind(PointerEvent event) =>
+    event.kind == PointerDeviceKind.stylus &&
+        event.buttons & kPrimaryStylusButton != 0
+    ? PointerDeviceKind.invertedStylus
+    : event.kind;
+
 /// The reader (FR-VIEW-001..004, FR-VIEW-017..019): pinch zoom, drag and
 /// fling (or, in paged layouts, swipes and edge taps that turn pages),
 /// double-tap smart zoom and mouse-wheel scrolling, painted from previews
@@ -214,12 +224,13 @@ class _ReaderViewState extends State<ReaderView>
       }
       return;
     }
-    if (input == null || !input.accepts(event.kind)) return;
-    if (event.kind == PointerDeviceKind.touch && _touches.length > 1) return;
+    final kind = inputKind(event);
+    if (input == null || !input.accepts(kind)) return;
+    if (kind == PointerDeviceKind.touch && _touches.length > 1) return;
     _inputPointer = event.pointer;
-    _inputKind = event.kind;
+    _inputKind = kind;
     _ticker.stop();
-    input.start(pageSample(event), event.kind);
+    input.start(pageSample(event), kind);
   }
 
   void _onInputMove(PointerMoveEvent event) {
