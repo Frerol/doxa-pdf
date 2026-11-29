@@ -145,4 +145,26 @@ void main() {
     expect(input.events, isNot(contains('end')));
     expect(controller.zoom, greaterThan(zoom));
   });
+
+  test('FR-INK-007 the side button makes the stylus the eraser end', () {
+    PointerDownEvent down(PointerDeviceKind kind, int buttons) =>
+        PointerDownEvent(kind: kind, buttons: buttons);
+    expect(
+      inputKind(down(PointerDeviceKind.stylus, kPrimaryStylusButton)),
+      PointerDeviceKind.invertedStylus,
+    );
+    expect(
+      inputKind(down(PointerDeviceKind.stylus, kPrimaryButton)),
+      PointerDeviceKind.stylus,
+    );
+    expect(
+      inputKind(down(PointerDeviceKind.invertedStylus, kPrimaryButton)),
+      PointerDeviceKind.invertedStylus,
+    );
+    // A finger never becomes an eraser.
+    expect(
+      inputKind(down(PointerDeviceKind.touch, kPrimaryStylusButton)),
+      PointerDeviceKind.touch,
+    );
+  });
 }

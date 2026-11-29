@@ -1149,6 +1149,16 @@
   "@toolStyleStabilisation": {
     "description": "How much a pen stroke is smoothed."
   },
+  "toolStyleEraserPartial": "Partial",
+  "@toolStyleEraserPartial": {
+    "description": "Eraser mode: erases only the part of a stroke under the eraser."
+  },
+  "toolStyleEraserStroke": "Whole stroke",
+  "@toolStyleEraserStroke": {
+    "description": "Eraser mode: a touched stroke is erased whole."
+  },
+  "toolStyleInkOnly": "Ink only",
+  "toolStyleInkOnlyHint": "Leaves highlights and other text markup alone",
   "toolStyleStabilisationOff": "Off",
   "toolStyleStabilisationLow": "Low",
   "toolStyleStabilisationHigh": "High",
