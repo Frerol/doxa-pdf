@@ -525,7 +525,9 @@ class _ReaderViewState extends State<ReaderView>
                 ratio != _controller.devicePixelRatio)) {
           _turn.stop();
         }
-        _controller.resize(size, ratio);
+        _controller
+          ..resize(size, ratio)
+          ..annotationTint = AnnotationTint.forPage(widget.sheetColor);
         final selecting =
             (widget.input?.accepts(PointerDeviceKind.touch) ?? false)
             ? null
@@ -715,13 +717,14 @@ class ReaderPainter extends CustomPainter {
     canvas
       ..save()
       ..transform(matrix);
+    final tint = controller.annotationTint;
     for (final markup in drawn.whereType<TextMarkup>()) {
-      paintMarkup(canvas, markup);
+      paintMarkup(canvas, markup, tint);
     }
     canvas.restore();
     final multiply = Paint()
       ..filterQuality = FilterQuality.low
-      ..blendMode = BlendMode.multiply;
+      ..blendMode = tint.highlightBlend;
     final normal = Paint()..filterQuality = FilterQuality.low;
     for (final tool in [InkTool.highlighter, InkTool.pen]) {
       final paint = tool == InkTool.highlighter ? multiply : normal;
@@ -760,7 +763,7 @@ class ReaderPainter extends CustomPainter {
           ..saveLayer(area, paint)
           ..transform(matrix);
         for (final ink in vectors) {
-          canvas.drawPath(inkPath(ink), inkPaint(ink));
+          canvas.drawPath(inkPath(ink), inkPaint(ink, tint));
         }
         canvas.restore();
       } else if (standIns.length == 1) {
@@ -834,7 +837,7 @@ class LiveStrokePainter extends CustomPainter {
           ..scale(controller.zoom)
           ..translate(-offset.dx, -offset.dy)
           ..transform(matrix)
-          ..drawPath(stroke.path(), stroke.paint())
+          ..drawPath(stroke.path(), stroke.paint(controller.annotationTint))
           ..restore();
       }
     }
@@ -892,7 +895,9 @@ class LiveStrokePainter extends CustomPainter {
         ..translate(-offset.dx, -offset.dy)
         ..transform(matrix);
       for (final a in lasso.moving) {
-        if (a is InkAnnotation) canvas.drawPath(inkPath(a), inkPaint(a));
+        if (a is InkAnnotation) {
+          canvas.drawPath(inkPath(a), inkPaint(a, controller.annotationTint));
+        }
       }
       canvas.restore();
     }
@@ -934,9 +939,9 @@ class LiveStrokePainter extends CustomPainter {
       for (final a in annotations) {
         switch (a) {
           case TextMarkup():
-            paintMarkup(canvas, a);
+            paintMarkup(canvas, a, controller.annotationTint);
           case InkAnnotation():
-            canvas.drawPath(inkPath(a), inkPaint(a));
+            canvas.drawPath(inkPath(a), inkPaint(a, controller.annotationTint));
           default:
             break;
         }

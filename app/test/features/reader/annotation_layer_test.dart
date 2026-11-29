@@ -7,6 +7,7 @@ import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
 import 'package:doxa_engine/testing.dart';
 import 'package:doxa_pdf/features/reader/annotation_layer.dart';
+import 'package:doxa_pdf/features/reader/color_mode.dart';
 import 'package:doxa_pdf/features/reader/reader_controller.dart';
 import 'package:doxa_pdf/features/reader/reader_view.dart';
 import 'package:flutter/rendering.dart';
@@ -74,6 +75,7 @@ Future<ReaderController> _show(
   List<Annotation> annotations = const [],
   InkRasterizer? rasterizer,
   int cacheBudgetBytes = 160 << 20,
+  PageColorMode colorMode = PageColorMode.normal,
 }) async {
   tester.view
     ..physicalSize = _view
@@ -108,7 +110,11 @@ Future<ReaderController> _show(
     MaterialApp(
       home: RepaintBoundary(
         key: _shot,
-        child: ReaderView(controller: controller),
+        child: ReaderView(
+          controller: controller,
+          colorFilter: pageColorFilter(colorMode),
+          sheetColor: sheetColor(colorMode),
+        ),
       ),
     ),
   );
@@ -536,6 +542,122 @@ void main() {
         );
       }
     }
+  });
+
+  group('annotations on tinted pages (#169)', () {
+    test('a page counts as dark by its colour, custom schemes included', () {
+      expect(
+        AnnotationTint.forPage(sheetColor(PageColorMode.normal)).dark,
+        isFalse,
+      );
+      expect(
+        AnnotationTint.forPage(sheetColor(PageColorMode.sepia)).dark,
+        isFalse,
+      );
+      expect(
+        AnnotationTint.forPage(sheetColor(PageColorMode.night)).dark,
+        isTrue,
+      );
+      // The default custom scheme is dark; a light one is not.
+      expect(
+        AnnotationTint.forPage(sheetColor(PageColorMode.custom)).dark,
+        isTrue,
+      );
+      expect(
+        AnnotationTint.forPage(
+          sheetColor(
+            PageColorMode.custom,
+            background: const ui.Color(0xFFFFF8E1),
+          ),
+        ).dark,
+        isFalse,
+      );
+    });
+
+    test('on a dark page lines turn light and keep their hue', () {
+      final tint = AnnotationTint.forPage(const ui.Color(0xFF101010));
+      HSLColor hsl(ui.Color c) => HSLColor.fromColor(c);
+      final black = tint.stroke(const ui.Color(0xFF000000));
+      expect(hsl(black).lightness, closeTo(1, 1e-6));
+      const navy = ui.Color(0xFF1A237E);
+      final light = tint.stroke(navy);
+      expect(hsl(light).lightness, greaterThan(0.5));
+      expect(hsl(light).hue, closeTo(hsl(navy).hue, 1));
+      // A colour already light stays.
+      const red = ui.Color(0xFFFF5252);
+      expect(tint.stroke(red), red);
+      // On a light page nothing changes.
+      const light2 = AnnotationTint.light();
+      expect(light2.stroke(navy), navy);
+      expect(light2.highlightBlend, ui.BlendMode.multiply);
+    });
+
+    test('on a dark page a highlight is a dark band of its hue, laid with '
+        'Screen', () {
+      final tint = AnnotationTint.forPage(const ui.Color(0xFF101010));
+      const yellow = ui.Color(0xFFFFEB3B);
+      final band = HSLColor.fromColor(tint.highlight(yellow));
+      expect(band.lightness, closeTo(0.3, 1e-6));
+      expect(band.hue, closeTo(HSLColor.fromColor(yellow).hue, 1));
+      expect(tint.highlightBlend, ui.BlendMode.screen);
+    });
+
+    testWidgets('a new tint makes the ink tiles again, once', (tester) async {
+      final page = _page(0, const PdfPoint(0, 0));
+      var rasterised = 0;
+      final controller = await _show(
+        tester,
+        page.page,
+        annotations: [_ink(page.bottomRight)],
+        rasterizer: (p, w, h) async {
+          rasterised++;
+          return p.toImageSync(w, h);
+        },
+      );
+      final before = rasterised;
+      controller.annotationTint = AnnotationTint.forPage(
+        const ui.Color(0xFF101010),
+      );
+      await _settle(tester);
+      expect(rasterised, greaterThan(before));
+      final again = rasterised;
+      // The same tint again changes nothing.
+      controller.annotationTint = AnnotationTint.forPage(
+        const ui.Color(0xFF000000),
+      );
+      await _settle(tester);
+      expect(rasterised, again);
+    });
+
+    testWidgets('in night mode a highlight and black ink stay visible', (
+      tester,
+    ) async {
+      final page = _page(0, const PdfPoint(0, 0));
+      final controller = await _show(
+        tester,
+        page.page,
+        annotations: [_highlight(page.topLeft), _ink(page.bottomRight)],
+        colorMode: PageColorMode.night,
+      );
+      final shot = await _pixels(tester);
+      final paper = _at(controller, shot, page.bottomLeft);
+      final highlight = _at(controller, shot, page.topLeft);
+      final ink = _at(controller, shot, page.bottomRight);
+      int distance(({int r, int g, int b}) a, ({int r, int g, int b}) b) =>
+          (a.r - b.r).abs() + (a.g - b.g).abs() + (a.b - b.b).abs();
+      // The highlight stands out from the page around it, and the black
+      // ink is drawn light on the dark page.
+      expect(
+        distance(highlight, paper),
+        greaterThan(60),
+        reason: '$highlight vs $paper',
+      );
+      expect(
+        ink.r + ink.g + ink.b,
+        greaterThan(paper.r + paper.g + paper.b + 150),
+        reason: '$ink vs $paper',
+      );
+    });
   });
 
   test('the user-to-document matrix maps like the page transform', () {

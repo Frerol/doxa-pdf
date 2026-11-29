@@ -121,6 +121,24 @@ final class ReaderController {
 
   final _hidden = <int, Set<String>>{};
 
+  AnnotationTint _tint = const AnnotationTint.light();
+
+  /// How Doxa's annotations are coloured for the page's colour mode
+  /// (#169). A change makes the ink tiles again, once.
+  AnnotationTint get annotationTint => _tint;
+  set annotationTint(AnnotationTint value) {
+    if (value == _tint) return;
+    _tint = value;
+    // Every ink image was made with the old colours.
+    for (final page in {..._inkVersions.keys, ..._inkBounds.keys}) {
+      _inkVersions[page] = _inkVersion(page) + 1;
+    }
+    _inkTried.clear();
+    cache.removeWhere(_isInkKey);
+    _ensureInk();
+    repaint.value++;
+  }
+
   /// Doxa's annotations of [page] the page draws: the shown ones, less
   /// those an input draws on its own layer for now.
   Iterable<Annotation> drawnAnnotations(int page) {
@@ -661,7 +679,7 @@ final class ReaderController {
       ..translate(-destination.left, -destination.top)
       ..transform(matrix);
     for (final ink in inks) {
-      canvas.drawPath(inkPath(ink), inkPaint(ink));
+      canvas.drawPath(inkPath(ink), inkPaint(ink, _tint));
     }
     final picture = recorder.endRecording();
     _inkPending.add(key);
