@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 import '../../src/app_version.dart';
+import '../../src/icons/dictionary_icon.dart';
 import '../../src/icons/tabler_icons.g.dart';
 import '../dictionary/dictionaries_page.dart';
 import '../dictionary/dictionary_library.dart';
@@ -385,26 +386,26 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 field,
                 _CategoryTile(
-                  icon: TablerIcons.adjustmentsHorizontal,
+                  icon: const Icon(TablerIcons.adjustmentsHorizontal),
                   title: l10n.settingsGeneral,
                   summary: l10n.settingsGeneralSummary,
                   onTap: () => _open(context, SettingsCategory.general),
                 ),
                 _CategoryTile(
-                  icon: TablerIcons.eye,
+                  icon: const Icon(TablerIcons.fileSettings),
                   title: l10n.settingsViewing,
                   summary: l10n.settingsViewingSummary,
                   onTap: () => _open(context, SettingsCategory.viewing),
                 ),
                 if (dictionaries != null)
                   _CategoryTile(
-                    icon: TablerIcons.vocabulary,
+                    icon: const DictionaryIcon(),
                     title: l10n.dictionariesTitle,
                     summary: l10n.settingsDictionariesSummary,
                     onTap: () => _openDictionaries(context, dictionaries),
                   ),
                 _CategoryTile(
-                  icon: TablerIcons.infoCircle,
+                  icon: const Icon(TablerIcons.infoCircle),
                   title: l10n.settingsAbout,
                   summary: '${l10n.settingsSupport} · ${l10n.settingsLicenses}',
                   onTap: () => _open(context, SettingsCategory.about),
@@ -435,7 +436,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ],
               if (dictionariesFound)
                 _CategoryTile(
-                  icon: TablerIcons.vocabulary,
+                  icon: const DictionaryIcon(),
                   title: l10n.dictionariesTitle,
                   summary: l10n.settingsDictionariesSummary,
                   onTap: () => _openDictionaries(context, dictionaries),
@@ -475,14 +476,14 @@ class _CategoryTile extends StatelessWidget {
     required this.onTap,
   });
 
-  final IconData icon;
+  final Widget icon;
   final String title;
   final String summary;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => ListTile(
-    leading: Icon(icon),
+    leading: icon,
     title: Text(title),
     subtitle: Text(summary),
     trailing: const Icon(TablerIcons.chevronRight),

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../src/icons/dictionary_icon.dart';
 import '../../src/icons/tabler_icons.g.dart';
 import 'dictionary_downloads.dart';
 import 'dictionary_import.dart';
@@ -261,7 +262,7 @@ class DictionaryButton extends StatelessWidget {
     final scope = DictionaryScope.maybeOf(context);
     if (scope == null) return const SizedBox.shrink();
     return IconButton(
-      icon: const Icon(TablerIcons.vocabulary),
+      icon: const DictionaryIcon(),
       tooltip: AppLocalizations.of(context).dictionaryAction,
       onPressed: () => showDictionaryLookup(
         context,
@@ -410,11 +411,7 @@ class DictionaryEmptyState extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(
-            TablerIcons.vocabulary,
-            size: 40,
-            color: theme.colorScheme.primary,
-          ),
+          DictionaryIcon(size: 40, color: theme.colorScheme.primary),
           const SizedBox(height: 12),
           Text(
             l10n.dictionaryEmptyTitle,

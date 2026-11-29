@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 import '../../src/doxa_theme.dart';
+import '../../src/icons/dictionary_icon.dart';
 import '../../src/icons/tabler_icons.g.dart';
 import '../annotate/annotation_toolbar.dart';
 import '../annotate/annotation_tools.dart';
@@ -24,6 +25,7 @@ import '../dictionary/dictionary_popup.dart';
 import '../library/document_identity.dart';
 import '../library/library_repository.dart';
 import '../settings/app_settings.dart';
+import '../settings/settings_page.dart';
 import 'annotation_session.dart';
 import 'color_mode.dart';
 import 'frame_probe.dart';
@@ -777,6 +779,17 @@ class _ReaderPageState extends State<ReaderPage> {
                       fullscreen: _fullscreen,
                       onFullscreen: _setFullscreen,
                     ),
+                    onSettings: switch (widget.settings) {
+                      final settings? => () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => SettingsPage(
+                            settings: settings,
+                            openUri: widget.openUri,
+                          ),
+                        ),
+                      ),
+                      null => null,
+                    },
                   ),
                 ],
               ],
@@ -1246,7 +1259,7 @@ class _SelectionBar extends StatelessWidget {
                       ),
                       if (scope != null)
                         IconButton(
-                          icon: const Icon(TablerIcons.vocabulary),
+                          icon: const DictionaryIcon(),
                           tooltip: l10n.dictionaryAction,
                           onPressed: () => _lookUp(context, scope),
                         ),
@@ -1258,7 +1271,7 @@ class _SelectionBar extends StatelessWidget {
                       ),
                       if (scope != null)
                         TextButton.icon(
-                          icon: const Icon(TablerIcons.vocabulary),
+                          icon: const DictionaryIcon(),
                           label: Text(l10n.dictionaryAction),
                           onPressed: () => _lookUp(context, scope),
                         ),

@@ -15,7 +15,7 @@ import 'annotation_tools.dart';
 ///   (squiggly), in [colour].
 /// - Pens: the pen or highlighter outline with a stroke under it in
 ///   [colour], wider and translucent for the highlighter.
-/// - Note: the note filled with [colour] under its outline.
+/// - Note: a speech bubble filled with [colour].
 /// - Eraser and lasso: their outline only.
 ///
 /// A [colour] with less than 3:1 contrast against [background] (WCAG
@@ -102,19 +102,12 @@ class ToolGlyphPainter extends CustomPainter {
       case AnnotationTool.highlighterPen:
         _paintPen(canvas, s, TablerIcons.highlight, highlighter: true);
       case AnnotationTool.note:
-        // The note's paper in the colour, under its outline (Tabler has no
-        // filled note).
-        canvas.drawRRect(
-          RRect.fromLTRBR(
-            s * 0.2,
-            s * 0.2,
-            s * 0.8,
-            s * 0.8,
-            Radius.circular(s * 0.08),
-          ),
-          Paint()..color = colour,
-        );
-        _icon(canvas, TablerIcons.note, s, foreground, Offset.zero);
+        // A speech bubble filled with the note's colour; its outline only
+        // when the colour is too faint to be seen.
+        _icon(canvas, TablerIconsFilled.message, s, colour, Offset.zero);
+        if (outlined) {
+          _icon(canvas, TablerIcons.message, s, foreground, Offset.zero);
+        }
       case AnnotationTool.eraser:
         _icon(canvas, TablerIcons.eraser, s, foreground, Offset.zero);
       case AnnotationTool.lasso:
