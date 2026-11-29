@@ -639,8 +639,13 @@ class CustomColorsEditor extends StatelessWidget {
             colors: customBackgrounds,
             selected: value.customBackground,
             previewText: value.customText,
+            // Choosing a custom colour shows it: the page switches to the
+            // custom mode, as the colour combinations do.
             onSelected: (color) => settings.update(
-              settings.value.copyWith(customBackground: color),
+              settings.value.copyWith(
+                colorMode: PageColorMode.custom,
+                customBackground: color,
+              ),
             ),
           ),
           _Swatches(
@@ -648,8 +653,12 @@ class CustomColorsEditor extends StatelessWidget {
             colors: customTexts,
             selected: value.customText,
             previewOn: value.customBackground,
-            onSelected: (color) =>
-                settings.update(settings.value.copyWith(customText: color)),
+            onSelected: (color) => settings.update(
+              settings.value.copyWith(
+                colorMode: PageColorMode.custom,
+                customText: color,
+              ),
+            ),
           ),
         ],
       ),
