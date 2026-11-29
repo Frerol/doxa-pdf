@@ -136,6 +136,27 @@ void main() {
     expect(h.reader.liveStroke.value, isNull);
   });
 
+  testWidgets('FR-INK-001 a dense stroke is stored thinned and rounded', (
+    tester,
+  ) async {
+    final h = await penHarness(tester, blank);
+    // 400 samples 0.25 pt apart, as a fast digitizer reports a slow line.
+    await stroke(
+      tester,
+      h,
+      path(const PdfPoint(50, 300), const PdfPoint(150, 300), steps: 400),
+    );
+    final points = inkOf(h.recorded.single).strokes.single.points;
+    final perPoint = 100 / (points.length - 1);
+    expect(perPoint, greaterThan(PenInput.sampleStep * 0.9));
+    expect(points.first.x, closeTo(50, 0.01));
+    expect(points.last.x, closeTo(150, 0.01));
+    for (final p in points) {
+      expect((p.x * 100).roundToDouble(), closeTo(p.x * 100, 1e-6));
+      expect((p.y * 100).roundToDouble(), closeTo(p.y * 100, 1e-6));
+    }
+  });
+
   testWidgets('FR-INK-011 strokes in quick succession join one ink', (
     tester,
   ) async {
