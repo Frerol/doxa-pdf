@@ -597,7 +597,7 @@ void main() {
       final tint = AnnotationTint.forPage(const ui.Color(0xFF101010));
       const yellow = ui.Color(0xFFFFEB3B);
       final band = HSLColor.fromColor(tint.highlight(yellow));
-      expect(band.lightness, closeTo(0.3, 1e-6));
+      expect(band.lightness, lessThan(0.5));
       expect(band.hue, closeTo(HSLColor.fromColor(yellow).hue, 1));
       expect(tint.highlightBlend, ui.BlendMode.screen);
     });

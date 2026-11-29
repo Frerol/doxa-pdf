@@ -131,12 +131,16 @@ final class AnnotationTint {
     return hsl.withLightness(1 - hsl.lightness).toColor();
   }
 
+  /// How light a highlight's band is on a dark page: dark enough to read
+  /// as a band of its hue behind light text (maintainer's tablet check).
+  static const darkHighlightLightness = 0.22;
+
   /// The colour of a highlight or highlighter stroke.
   ui.Color highlight(ui.Color colour) {
     if (!dark) return colour;
     final hsl = HSLColor.fromColor(colour);
     return hsl
-        .withLightness(0.3)
+        .withLightness(darkHighlightLightness)
         .withSaturation(math.max(hsl.saturation, 0.6))
         .toColor();
   }
