@@ -609,6 +609,21 @@ void main() {
       expect(view(tester).sheetColor, customBackgrounds[3]);
     });
 
+    testWidgets('picking a custom colour in another mode shows it on the '
+        'page', (tester) async {
+      await show(tester, const AppSettings(colorMode: PageColorMode.night));
+      await tester.tap(find.byTooltip('View options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('More'));
+      await tester.pumpAndSettle();
+      // A paper unlike the night page, so the change shows.
+      expect(customBackgrounds[3], isNot(sheetColor(PageColorMode.night)));
+      await tester.tap(find.bySemanticsLabel('Page colour 4'));
+      await tester.pumpAndSettle();
+      // The page switches to the custom mode to show the chosen paper.
+      expect(view(tester).sheetColor, customBackgrounds[3]);
+    });
+
     testWidgets('full screen hides the bars; a tap brings them back', (
       tester,
     ) async {
