@@ -292,6 +292,57 @@ ui.Path inkPath(InkAnnotation ink) => _inkShapes[ink] ??= () {
   return path;
 }();
 
+/// The outline of the strokes of [ink] whose bounds, mapped by
+/// [toDocument] (as [userToDocumentMatrix] makes it), overlap [area] in
+/// document units; the whole [inkPath] when all of them do.
+///
+/// A tile draws only the strokes that cross it. Strokes written one after
+/// another join one annotation, so a page of handwriting is a few large
+/// annotations, and drawing all of their strokes into every tile they
+/// touch made rasterising ink tiles slow enough to drop frames while
+/// panning (#175). The strokes stay one path, so a translucent
+/// highlighter is no darker where its strokes overlap.
+ui.Path inkPathWithin(InkAnnotation ink, Float64List toDocument, ui.Rect area) {
+  final shapes = _strokeShapes[ink] ??= [
+    for (final stroke in ink.strokes)
+      () {
+        final path = ui.Path();
+        _addStroke(path, stroke, ink.width, ink.tool, ink.lineStyle);
+        return (path, path.getBounds());
+      }(),
+  ];
+  final m = toDocument;
+  bool crosses(ui.Rect r) {
+    // The bounds of the mapped corners (the matrix is affine).
+    var left = double.infinity, top = double.infinity;
+    var right = double.negativeInfinity, bottom = double.negativeInfinity;
+    for (final c in [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
+      final x = m[0] * c.dx + m[4] * c.dy + m[12];
+      final y = m[1] * c.dx + m[5] * c.dy + m[13];
+      left = math.min(left, x);
+      right = math.max(right, x);
+      top = math.min(top, y);
+      bottom = math.max(bottom, y);
+    }
+    return ui.Rect.fromLTRB(left, top, right, bottom).overlaps(area);
+  }
+
+  final picked = [
+    for (final (path, bounds) in shapes)
+      if (crosses(bounds)) path,
+  ];
+  if (picked.length == shapes.length) return inkPath(ink);
+  final path = ui.Path();
+  for (final stroke in picked) {
+    path.addPath(stroke, ui.Offset.zero);
+  }
+  return path;
+}
+
+/// The outlines of each stroke of an ink annotation and their bounds, in
+/// PDF user space (see [inkPathWithin]).
+final _strokeShapes = Expando<List<(ui.Path, ui.Rect)>>('stroke shapes');
+
 /// Adds the outline of [stroke] to [path], one polygon per dash or dot, as
 /// the engine builds its appearance stream (`splitStroke`). Dots are round
 /// for both tools.

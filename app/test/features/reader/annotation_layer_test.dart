@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:doxa_core/doxa_core.dart';
@@ -55,9 +56,9 @@ TextMarkup _highlight(PdfRect rect, {bool byDoxa = true}) => TextMarkup(
   byDoxa: byDoxa,
 );
 
-InkAnnotation _ink(PdfRect rect) => InkAnnotation(
+InkAnnotation _ink(PdfRect rect, {int pageIndex = 0}) => InkAnnotation(
   id: DoxaMarker.newId(),
-  pageIndex: 0,
+  pageIndex: pageIndex,
   strokes: [
     InkStroke([
       PdfPoint(rect.left + 20, (rect.bottom + rect.top) / 2),
@@ -76,6 +77,7 @@ Future<ReaderController> _show(
   InkRasterizer? rasterizer,
   int cacheBudgetBytes = 160 << 20,
   PageColorMode colorMode = PageColorMode.normal,
+  List<FakePage> morePages = const [],
 }) async {
   tester.view
     ..physicalSize = _view
@@ -91,6 +93,7 @@ Future<ReaderController> _show(
           cropOrigin: page.cropOrigin,
           annotations: annotations,
         ),
+        ...morePages,
       ],
     ),
   });
@@ -162,6 +165,58 @@ bool _isPage(({int r, int g, int b}) c) =>
     (c.r - 128).abs() < 8 && (c.g - 128).abs() < 8 && (c.b - 128).abs() < 8;
 
 void main() {
+  group('ink tiles draw only the strokes crossing them (#175)', () {
+    // Twice as large on screen, moved by (10, 20): a tile's document
+    // units differ from PDF user space.
+    final toDocument = Float64List.fromList([
+      2, 0, 0, 0, //
+      0, 2, 0, 0,
+      0, 0, 1, 0,
+      10, 20, 0, 1,
+    ]);
+    InkAnnotation ink(List<InkStroke> strokes) => InkAnnotation(
+      id: DoxaMarker.newId(),
+      pageIndex: 0,
+      strokes: strokes,
+      width: 4,
+      byDoxa: true,
+    );
+    final left = InkStroke(const [PdfPoint(10, 10), PdfPoint(20, 30)]);
+    final right = InkStroke(const [PdfPoint(300, 10), PdfPoint(310, 30)]);
+    final across = InkStroke(const [PdfPoint(0, 200), PdfPoint(400, 200)]);
+
+    test('a stroke away from the tile is left out', () {
+      final annotation = ink([left, right]);
+      // Around the left stroke only, in document units.
+      const tile = ui.Rect.fromLTRB(0, 0, 100, 100);
+      final bounds = inkPathWithin(annotation, toDocument, tile).getBounds();
+      expect(bounds, inkPathWithin(ink([left]), toDocument, tile).getBounds());
+      expect(bounds.right, lessThan(100));
+    });
+
+    test('a stroke passing through the tile is kept, though its points are '
+        'outside it', () {
+      final annotation = ink([left, across]);
+      // In the middle of the line, far from both of its ends.
+      const tile = ui.Rect.fromLTRB(300, 380, 400, 460);
+      final bounds = inkPathWithin(annotation, toDocument, tile).getBounds();
+      expect(bounds.width, greaterThan(300));
+      expect(bounds.top, greaterThan(150), reason: 'left out: $left');
+    });
+
+    test('a tile every stroke crosses draws the whole ink', () {
+      final annotation = ink([left, right]);
+      const page = ui.Rect.fromLTRB(0, 0, 1000, 1000);
+      expect(
+        identical(
+          inkPathWithin(annotation, toDocument, page),
+          inkPath(annotation),
+        ),
+        isTrue,
+      );
+    });
+  });
+
   for (final rotated in [false, true]) {
     test('FR-MARK-001 rounded highlight corners (rotated: $rotated)', () {
       ui.Offset point(double x, double y) =>
@@ -312,6 +367,45 @@ void main() {
       expect(ink.r + ink.g + ink.b, lessThan(60), reason: '$ink');
     });
 
+    testWidgets('panning does not rasterise dropped ink tiles over and '
+        'over (#175)', (tester) async {
+      var rasterised = 0;
+      final page = _page(0, const PdfPoint(0, 0));
+      final controller = await _show(
+        tester,
+        page.page,
+        rasterizer: (picture, width, height) {
+          rasterised++;
+          return _syncRasterizer(picture, width, height);
+        },
+        // Room for what is on screen only.
+        cacheBudgetBytes: 1,
+      );
+      controller.zoomTo(2);
+      controller.annotations.apply(
+        AddAnnotations([
+          InkAnnotation(
+            id: DoxaMarker.newId(),
+            pageIndex: 0,
+            strokes: [
+              for (var y = 20.0; y < 600; y += 40)
+                InkStroke([PdfPoint(0, y), PdfPoint(400, y)]),
+            ],
+            width: 30,
+            byDoxa: true,
+          ),
+        ]),
+      );
+      await _settle(tester);
+      final before = rasterised;
+      // A slow drag: each step moves too little to need new tiles.
+      for (var i = 0; i < 10; i++) {
+        controller.panBy(const Offset(0, -1));
+        await _settle(tester);
+      }
+      expect(rasterised - before, lessThan(4));
+    });
+
     testWidgets('ink tiles stay within the image budget', (tester) async {
       final page = _page(0, const PdfPoint(0, 0));
       final controller = await _show(
@@ -411,6 +505,46 @@ void main() {
             .map((t) => controller.inkTile(t, InkTool.pen)),
         everyElement(isNotNull),
       );
+    });
+
+    testWidgets('a page a pinch brings on screen gets its ink preview '
+        'before the fingers lift (#175)', (tester) async {
+      final page = _page(0, const PdfPoint(0, 0));
+      final controller = await _show(
+        tester,
+        page.page,
+        morePages: [
+          FakePage(
+            width: 400,
+            height: 600,
+            annotations: [_ink(page.topLeft, pageIndex: 1)],
+          ),
+        ],
+      );
+      // Zoomed in on the top of the first page: the second is far ahead.
+      controller.zoomTo(4);
+      await _settle(tester);
+      expect(controller.inkStandIns(1, InkTool.pen), isEmpty);
+
+      controller.pinching = true;
+      controller.zoomTo(1);
+      // Where both pages show.
+      controller.panBy(const Offset(0, -400));
+      await _settle(tester);
+      expect(
+        controller
+            .visibleTiles(1)
+            .any((t) => controller.inksOn(t, InkTool.pen).isNotEmpty),
+        isTrue,
+      );
+      // The page's ink preview stands in, so its ink is not drawn as
+      // vectors on every frame of the pinch.
+      expect(controller.inkStandIns(1, InkTool.pen), isNotEmpty);
+      debugInkVectorPasses = 0;
+      controller.repaint.value++;
+      await tester.pump();
+      expect(debugInkVectorPasses, 0);
+      controller.pinching = false;
     });
 
     testWidgets('ink tiles rasterise when fingers of a pinch lift one by '

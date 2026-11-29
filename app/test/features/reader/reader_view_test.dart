@@ -88,6 +88,29 @@ void main() {
     expect(controller.offset.dy, greaterThan(150));
   });
 
+  testWidgets('a zoomed page follows the finger from where it went down '
+      '(#175)', (tester) async {
+    await showReader(tester);
+    controller.zoomTo(2.5);
+    await settle(tester);
+    final start = controller.offset;
+    // A slow drag in small steps, as a finger starts a pan: the first
+    // steps are within the pan slop.
+    final finger = await tester.startGesture(const Offset(200, 400));
+    for (var i = 0; i < 20; i++) {
+      await finger.moveBy(const Offset(0, -5));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    // Held still before lifting, so no fling moves the page further.
+    await tester.pump(const Duration(milliseconds: 300));
+    final moved = (controller.offset.dy - start.dy) * controller.zoom;
+    await finger.up();
+    await settle(tester);
+    // 100 px of finger travel moves the page 100 px on screen, none of it
+    // lost to the slop.
+    expect(moved, closeTo(100, 0.5));
+  });
+
   testWidgets('a fling keeps scrolling after the finger lifts', (tester) async {
     await showReader(tester);
     await tester.flingFrom(const Offset(200, 500), const Offset(0, -300), 3000);

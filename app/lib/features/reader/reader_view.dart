@@ -212,8 +212,15 @@ class _ReaderViewState extends State<ReaderView>
   /// pan or fling until a second finger makes it a pinch.
   bool _inputGesture = false;
 
+  /// Where the last finger went down, so a one-finger drag counts from
+  /// there (#175).
+  Offset? _touchDown;
+
   void _onInputDown(PointerDownEvent event) {
-    if (event.kind == PointerDeviceKind.touch) _touches.add(event.pointer);
+    if (event.kind == PointerDeviceKind.touch) {
+      _touches.add(event.pointer);
+      _touchDown = event.localPosition;
+    }
     final input = widget.input;
     if (_inputPointer != null) {
       // A second finger: the gesture is a pinch, not a markup.
@@ -241,6 +248,7 @@ class _ReaderViewState extends State<ReaderView>
 
   void _onInputUp(PointerEvent event, {required bool cancelled}) {
     _touches.remove(event.pointer);
+    if (_touches.isEmpty) _touchDown = null;
     // The pinch ends with the last finger. The scale recognizer reports
     // the end when the first finger lifts, with one still down, and not
     // again when that one lifts, so its end alone would leave ink tiles
@@ -283,7 +291,15 @@ class _ReaderViewState extends State<ReaderView>
     widget.probe?.start();
     _startZoom = _controller.zoom;
     _focalDocument = _controller.toDocument(details.localFocalPoint);
-    _lastFocal = details.localFocalPoint;
+    // The recognizer starts a drag only once the finger has moved past the
+    // pan slop; counted from there, the page would lag the finger by that
+    // distance (20 to 100 px measured on the tablet) for the whole drag,
+    // and panning feels heavy (#175). A one-finger drag counts from where
+    // the finger went down, so the first update catches up with it.
+    _lastFocal =
+        details.pointerCount == 1 && details.kind == PointerDeviceKind.touch
+        ? _touchDown ?? details.localFocalPoint
+        : details.localFocalPoint;
     _pointers = details.pointerCount;
   }
 
