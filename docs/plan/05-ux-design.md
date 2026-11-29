@@ -260,8 +260,12 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
 - **After a markup** the tool stays active (FR-MARK-003) and the new markup is not selected, so passages can be marked one after another.
   Tapping a markup later opens its menu (FR-MARK-005).
 
+- **Colour modes (FR-VIEW-023, #169):** Doxa's annotations adapt to the page's colour on screen, by how dark the paper is (maintainer
+  decision 2026-11-29): on a dark page (night, a dark custom scheme) black ink turns white, navy turns light blue, and a yellow highlight
+  becomes a dark amber band that lightens the text above it; on a light page (normal, sepia, a light custom scheme) nothing changes.
+  Annotations of other apps are still drawn with the page and tinted like it.
+
 ### Still open
-- Annotation colours on night and sepia pages (#169, FR-VIEW-023).
 - Settings: default tool behaviours (FR-SET-003), author name (FR-ANNO-006), area highlight (FR-MARK-009), notes on markups
   (FR-NOTE-002), and feedback on pages without text (FR-TEXT-007).
 

@@ -7,6 +7,7 @@ import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
 import 'package:doxa_ink/doxa_ink.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show HSLColor;
 
 /// Rasterises a recorded ink tile; tests pass a synchronous one.
 typedef InkRasterizer = Future<ui.Image> Function(
@@ -96,15 +97,85 @@ ui.Color annotationColor(Annotation annotation) {
   return ui.Color(0xFF000000 | rgb).withValues(alpha: annotation.opacity);
 }
 
+/// How Doxa's annotations are drawn on a tinted page (FR-VIEW-005, #169).
+/// Only the screen changes; the PDF keeps their real colours.
+///
+/// The rule follows the page's colour, not the mode's name, so a custom
+/// scheme behaves like the mode it resembles:
+/// - On a light page (normal, sepia, a light custom scheme) colours stay
+///   as they are, and highlights multiply, as on paper.
+/// - On a dark page (night, a dark custom scheme) a dark stroke turns
+///   light with its hue kept (black ink turns white, navy turns light
+///   blue), and a highlight turns into a dark band of its hue that
+///   brightens what is under it (Screen), so the light text stays legible.
+@immutable
+final class AnnotationTint {
+  /// Colours as they are.
+  const AnnotationTint.light() : dark = false;
+
+  /// The tint for a page whose paper shows as [page].
+  AnnotationTint.forPage(ui.Color page)
+    : dark = page.computeLuminance() < darkPageLuminance;
+
+  /// Below this relative luminance a page counts as dark (mid grey is
+  /// about 0.2).
+  static const darkPageLuminance = 0.2;
+
+  final bool dark;
+
+  /// The colour of a line: ink, underline, strikeout, squiggly.
+  ui.Color stroke(ui.Color colour) {
+    if (!dark) return colour;
+    final hsl = HSLColor.fromColor(colour);
+    if (hsl.lightness >= 0.5) return colour;
+    return hsl.withLightness(1 - hsl.lightness).toColor();
+  }
+
+  /// How light a highlight's band is on a dark page: dark enough to read
+  /// as a band of its hue behind light text (maintainer's tablet check).
+  static const darkHighlightLightness = 0.22;
+
+  /// The colour of a highlight or highlighter stroke.
+  ui.Color highlight(ui.Color colour) {
+    if (!dark) return colour;
+    final hsl = HSLColor.fromColor(colour);
+    return hsl
+        .withLightness(darkHighlightLightness)
+        .withSaturation(math.max(hsl.saturation, 0.6))
+        .toColor();
+  }
+
+  /// How a highlight is laid on the page: it darkens a light page and
+  /// lightens a dark one, never covering the text.
+  ui.BlendMode get highlightBlend =>
+      dark ? ui.BlendMode.screen : ui.BlendMode.multiply;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AnnotationTint && other.dark == dark;
+
+  @override
+  int get hashCode => dark.hashCode;
+}
+
 /// Paints [markup] in PDF user space (the canvas maps user space to the
-/// screen), with Multiply so the text under it stays dark (FR-MARK-001).
-void paintMarkup(ui.Canvas canvas, TextMarkup markup) {
+/// screen): a highlight with [AnnotationTint.highlightBlend] so the text
+/// under it stays legible (FR-MARK-001), lines in their stroke colour.
+void paintMarkup(
+  ui.Canvas canvas,
+  TextMarkup markup, [
+  AnnotationTint tint = const AnnotationTint.light(),
+]) {
   final path = _markupShapes[markup] ??= markupPath(markup);
+  final colour = annotationColor(markup);
+  final highlight = markup.kind == MarkupKind.highlight;
   canvas.drawPath(
     path,
     ui.Paint()
-      ..color = annotationColor(markup)
-      ..blendMode = ui.BlendMode.multiply,
+      ..color = highlight ? tint.highlight(colour) : tint.stroke(colour)
+      ..blendMode = highlight || !tint.dark
+          ? tint.highlightBlend
+          : ui.BlendMode.srcOver,
   );
 }
 
@@ -247,9 +318,18 @@ void _addStroke(
   }
 }
 
-/// The paint of [ink]: the highlighter lays its colour with Multiply when
-/// its layer is composited (FR-INK-004), so here both draw normally.
-ui.Paint inkPaint(Annotation ink) => ui.Paint()..color = annotationColor(ink);
+/// The paint of [ink] under [tint]: the highlighter's layer is composited
+/// with [AnnotationTint.highlightBlend] (FR-INK-004), so here both draw
+/// normally.
+ui.Paint inkPaint(
+  Annotation ink, [
+  AnnotationTint tint = const AnnotationTint.light(),
+]) {
+  final colour = annotationColor(ink);
+  final highlighter = ink is InkAnnotation && ink.tool == InkTool.highlighter;
+  return ui.Paint()
+    ..color = highlighter ? tint.highlight(colour) : tint.stroke(colour);
+}
 
 /// Where the eraser is under the pen while erasing: its circle in PDF user
 /// space of [page] (FR-INK-005).
@@ -328,9 +408,11 @@ final class LiveStroke {
     return path;
   }
 
-  ui.Paint paint() => ui.Paint()
-    ..color = ui.Color(0xFF000000 | color).withValues(alpha: opacity)
-    ..blendMode = tool == InkTool.highlighter
-        ? ui.BlendMode.multiply
-        : ui.BlendMode.srcOver;
+  ui.Paint paint([AnnotationTint tint = const AnnotationTint.light()]) {
+    final colour = ui.Color(0xFF000000 | color).withValues(alpha: opacity);
+    final highlighter = tool == InkTool.highlighter;
+    return ui.Paint()
+      ..color = highlighter ? tint.highlight(colour) : tint.stroke(colour)
+      ..blendMode = highlighter ? tint.highlightBlend : ui.BlendMode.srcOver;
+  }
 }
