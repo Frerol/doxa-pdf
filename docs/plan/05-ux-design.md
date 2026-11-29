@@ -38,7 +38,7 @@ Move opens Doxa's own folder picker: the library folders on the same storage, th
 | **Expanded** (large tablets, desktop) | Tabs row, annotation toolbar **fixed at the top**, a **side panel docked on the left** (bookmarks, contents, annotations) and a full-screen thumbnail grid (§7). |
 
 ### Annotation toolbar (all sizes)
-`[Smart highlighter] [Smart pen] [Underline] [Strikeout] [Squiggly] [Pen] [Highlighter pen] [Eraser] [Lasso] [Note] | [Undo] [Redo] | [Stylus-only ✎]`
+`[Smart highlighter] [Underline] [Strikeout] [Squiggly] [Pen] [Highlighter pen] [Eraser] [Lasso] [Note] | [Undo] [Redo] | [Stylus-only ✎]`
 
 The tools and their behaviour are in §7, "Annotation toolbar (maintainer decisions 2026-11-28)".
 
@@ -220,10 +220,11 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
 - **Position:** the tool row sits under the app bar by default. On medium and expanded widths a handle at its end drags it to the **top,
   bottom, left or right** edge, with drop zones shown while dragging; on a side edge it becomes a vertical rail. The edge is remembered.
   Phones keep the row at the top (§7 "Phones").
-- **Tools, in order:** smart highlighter, smart pen, underline, strikeout, squiggly, pen, highlighter pen, eraser, lasso, note; then undo
+- **Tools, in order:** smart highlighter, underline, strikeout, squiggly, pen, highlighter pen, eraser, lasso, note; then undo
   and redo; then the stylus-only switch. Every markup type is its own button, none hide in a submenu.
-  - The **smart highlighter** and **smart pen** decide from the stroke: one that runs along text becomes a text markup over the words it
-    covers (FR-MARK-013, `snapStrokeToText`), anything else stays ink (a thick highlighter stroke, or a pen stroke).
+  - The **smart highlighter** decides from the stroke: one that runs along text becomes a highlight over the words it covers
+    (FR-MARK-013, `snapStrokeToText`), anything else stays a thick highlighter stroke.
+  - The **smart pen** is out of the row until a clearer design is found (maintainer decision 2026-11-28, #188).
   - A text markup tool also highlights by dragging over text (FR-MARK-004), snapping to whole words.
 - **Undo and redo** are both always in the tool row, greyed out when unavailable.
 - **Active tool:** a tonal rounded square behind it, and its icon tinted with the current preset's colour (FR-ANNO-009).
@@ -233,7 +234,8 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
 - **Style panel:** always a **live preview** at the top.
   - Pens: colour, width (slider plus the exact value), opacity, **pressure on/off** (FR-INK-002), pen type (nib shapes that change how
     width follows pressure), line style (solid, dashed, dotted), a straight-line switch, and stroke stabilisation (the optional arc-length
-    smoothing of ADR-0006, never a One-Euro filter).
+    smoothing of ADR-0006, never a One-Euro filter). Pen types (maintainer decision 2026-11-28): **ballpoint** (a little thinner under a
+    light touch), **fountain** (hairline to full width) and **marker** (almost constant width).
   - Text markup: type, colour, opacity (FR-MARK-008).
   - Colour: a page of preset swatches, a custom colour picker, and recent colours.
 - **Eraser:** whole-stroke or partial erasing (FR-INK-005), sizes as its presets, and an "ink only" switch so it does not erase text

@@ -461,6 +461,46 @@ void main() {
     });
   });
 
+  test('FR-INK-001 dashed and dotted ink leave gaps, as the live stroke', () {
+    // Width 2: dashes of 6 pt with gaps of 4 pt; dots every 4 pt.
+    const points = [PdfPoint(0, 0), PdfPoint(40, 0)];
+    InkAnnotation ink(InkLineStyle style) => InkAnnotation(
+      id: 'i',
+      pageIndex: 0,
+      width: 2,
+      lineStyle: style,
+      strokes: [InkStroke(points)],
+      byDoxa: true,
+    );
+    const inDash = ui.Offset(3, 0), inGap = ui.Offset(8, 0);
+    const onDot = ui.Offset(4, 0), betweenDots = ui.Offset(2, 0);
+    expect(inkPath(ink(InkLineStyle.solid)).contains(inGap), isTrue);
+    final dashed = inkPath(ink(InkLineStyle.dashed));
+    expect(dashed.contains(inDash), isTrue);
+    expect(dashed.contains(inGap), isFalse);
+    final dotted = inkPath(ink(InkLineStyle.dotted));
+    expect(dotted.contains(onDot), isTrue);
+    expect(dotted.contains(betweenDots), isFalse);
+
+    // What is drawn live is what is committed.
+    for (final style in InkLineStyle.values) {
+      final live = LiveStroke(
+        pageIndex: 0,
+        points: points,
+        width: 2,
+        lineStyle: style,
+      ).path();
+      final committed = inkPath(ink(style));
+      for (final probe in [inDash, inGap, onDot, betweenDots]) {
+        expect(
+          live.contains(probe),
+          committed.contains(probe),
+          reason: '$style',
+        );
+      }
+    }
+  });
+
   test('the user-to-document matrix maps like the page transform', () {
     final transform = PageTransform(
       cropBox: const PdfRect(37.5, 62, 637.5, 462),

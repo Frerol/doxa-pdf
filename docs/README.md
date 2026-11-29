@@ -51,6 +51,7 @@ The short form of both, and the rules for coding agents, are in [AGENTS.md](../A
 | [0012](adr/0012-filled-favourite-star.md) | Filled Lucide star for favourites | Superseded by 0014 |
 | [0013](adr/0013-annotation-journal-and-autosave.md) | Annotation journal and autosave | Accepted |
 | [0014](adr/0014-tabler-icons-and-tool-glyphs.md) | Tabler Icons, and the app's own glyphs for annotation tools | Accepted |
+| [0015](adr/0015-fresh-editing-instance-before-save.md) | A fresh editing instance before saving removed annotations | Accepted |
 
 New ADRs start from [the template](adr/0000-template.md).
 

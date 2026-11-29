@@ -16,6 +16,8 @@ import '../annotate/annotation_toolbar.dart';
 import '../annotate/annotation_tools.dart';
 import '../annotate/markup_input.dart';
 import '../annotate/markup_menu.dart';
+import '../annotate/pen_input.dart';
+import '../annotate/tool_input.dart';
 import '../dictionary/dictionary_library.dart';
 import '../dictionary/dictionary_popup.dart';
 import '../library/document_identity.dart';
@@ -144,7 +146,7 @@ class _ReaderPageState extends State<ReaderPage> {
   TextSelectionController? _selection;
 
   /// What the active text markup tool does on the page (#180).
-  MarkupInput? _input;
+  ToolInput? _input;
 
   /// The markup whose menu is open (FR-MARK-005).
   ({int page, String id})? _tappedMarkup;
@@ -318,11 +320,18 @@ class _ReaderPageState extends State<ReaderPage> {
           _search = SearchSession(controller);
           _selection = TextSelectionController(controller);
           if (widget.tools case final tools?) {
-            _input = MarkupInput(
-              reader: controller,
-              tools: tools,
-              apply: () => _recorder(controller),
-            );
+            _input = ToolInput([
+              MarkupInput(
+                reader: controller,
+                tools: tools,
+                apply: () => _recorder(controller),
+              ),
+              PenInput(
+                reader: controller,
+                tools: tools,
+                apply: () => _recorder(controller),
+              ),
+            ]);
           }
         case PasswordRequired():
           _failure = _Failure.password;

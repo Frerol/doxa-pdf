@@ -178,7 +178,12 @@ final class AnnotationReader {
                 : null,
           ),
       ];
+      final styleName = byDoxa ? _string(annot, DoxaMarker.lineStyleKey) : null;
       return InkAnnotation(
+        lineStyle: InkLineStyle.values.firstWhere(
+          (style) => style.name == styleName,
+          orElse: () => InkLineStyle.solid,
+        ),
         id: id,
         pageIndex: pageIndex,
         strokes: strokes,

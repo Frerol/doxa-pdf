@@ -23,7 +23,6 @@ const compactToolbarWidth = 600.0;
 
 IconData toolIcon(AnnotationTool tool) => switch (tool) {
   AnnotationTool.smartHighlighter => LucideIcons.highlighter,
-  AnnotationTool.smartPen => LucideIcons.pencilSparkles,
   AnnotationTool.underline => LucideIcons.underline,
   AnnotationTool.strikeout => LucideIcons.strikethrough,
   AnnotationTool.squiggly => LucideIcons.waves,
@@ -36,7 +35,6 @@ IconData toolIcon(AnnotationTool tool) => switch (tool) {
 
 String toolLabel(AppLocalizations l10n, AnnotationTool tool) => switch (tool) {
   AnnotationTool.smartHighlighter => l10n.toolSmartHighlighter,
-  AnnotationTool.smartPen => l10n.toolSmartPen,
   AnnotationTool.underline => l10n.toolUnderline,
   AnnotationTool.strikeout => l10n.toolStrikeout,
   AnnotationTool.squiggly => l10n.toolSquiggly,

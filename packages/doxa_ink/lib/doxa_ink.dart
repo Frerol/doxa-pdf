@@ -9,9 +9,11 @@ export 'src/arc_smooth.dart';
 export 'src/hit_testing.dart';
 export 'src/ink_sample.dart';
 export 'src/outline.dart';
+export 'src/pen_nib.dart';
 export 'src/pressure_curve.dart';
 export 'src/resampling.dart';
 export 'src/stroke_grouping.dart';
+export 'src/stroke_shapes.dart';
 export 'src/text_snapping.dart';
 
 /// Name of this package, used by smoke tests until real APIs land.

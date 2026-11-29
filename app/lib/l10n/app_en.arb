@@ -1077,10 +1077,6 @@
   "@toolSmartHighlighter": {
     "description": "Annotation tool: a stroke along text highlights it, anything else stays a highlighter stroke."
   },
-  "toolSmartPen": "Smart pen",
-  "@toolSmartPen": {
-    "description": "Annotation tool: a stroke along text becomes a text markup, anything else stays ink."
-  },
   "toolUnderline": "Underline",
   "toolStrikeout": "Strikeout",
   "toolSquiggly": "Squiggly underline",
@@ -1135,6 +1131,29 @@
   "@toolStyleSample": {
     "description": "Sample text in the style preview of a text markup tool."
   },
+  "toolStylePressure": "Pressure",
+  "@toolStylePressure": {
+    "description": "Switch: the pen's width follows the stylus pressure."
+  },
+  "toolStylePenType": "Pen type",
+  "toolStylePenBallpoint": "Ballpoint",
+  "toolStylePenFountain": "Fountain",
+  "toolStylePenMarker": "Marker",
+  "toolStyleLineStyle": "Line style",
+  "toolStyleLineSolid": "Solid",
+  "toolStyleLineDashed": "Dashed",
+  "toolStyleLineDotted": "Dotted",
+  "toolStyleStraightLine": "Straight line",
+  "@toolStyleStraightLine": {
+    "description": "Switch: a stroke becomes a straight line from its start to its end."
+  },
+  "toolStyleStabilisation": "Stabilisation",
+  "@toolStyleStabilisation": {
+    "description": "How much a pen stroke is smoothed."
+  },
+  "toolStyleStabilisationOff": "Off",
+  "toolStyleStabilisationLow": "Low",
+  "toolStyleStabilisationHigh": "High",
   "markupHighlight": "Highlight",
   "markupDelete": "Delete"
 }

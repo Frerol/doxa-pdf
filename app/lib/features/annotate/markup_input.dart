@@ -135,7 +135,8 @@ final class MarkupInput implements PageInput {
   }
 
   @override
-  void start(Offset position, PointerDeviceKind kind) {
+  void start(PageSample sample, PointerDeviceKind kind) {
+    final position = sample.position;
     _reset();
     final layout = reader.layout;
     final tool = tools.active;
@@ -169,7 +170,8 @@ final class MarkupInput implements PageInput {
   }
 
   @override
-  void update(Offset position) {
+  void update(PageSample sample) {
+    final position = sample.position;
     if (_page == null) return;
     if ((position - _from).distance > kTouchSlop) _moved = true;
     _addPoint(position);

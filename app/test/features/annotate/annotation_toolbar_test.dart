@@ -209,7 +209,7 @@ void main() {
         await _dragToolbarTo(tester, edge);
         expect(tools.edge, edge);
         final first = tester.getRect(_tool(AnnotationTool.smartHighlighter));
-        final second = tester.getRect(_tool(AnnotationTool.smartPen));
+        final second = tester.getRect(_tool(AnnotationTool.underline));
         final area = tester.getRect(page);
         // A rail on the sides, a row on top and bottom, beside the page.
         if (edge.vertical) {

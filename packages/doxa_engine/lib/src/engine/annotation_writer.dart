@@ -348,6 +348,7 @@ final class AnnotationWriter {
       _setColor(annot, color, ink.opacity);
       _setCommon(annot, ink);
       _setString(annot, DoxaMarker.toolKey, ink.tool.name);
+      _setString(annot, DoxaMarker.lineStyleKey, ink.lineStyle.name);
       if (ink.strokes.any((s) => s.pressures != null)) {
         _setString(
           annot,
@@ -358,39 +359,46 @@ final class AnnotationWriter {
         );
       }
       for (final stroke in ink.strokes) {
-        _check(
-          _pdf.FPDFAnnot_AppendObject(
-                annot,
-                _outlinePath(stroke, ink, color),
-              ) !=
-              0,
-          'AppendObject',
+        final pieces = splitStroke(
+          stroke.points,
+          strokeWidths(stroke, ink.width, ink.tool),
+          ink.lineStyle,
+          ink.width,
         );
+        for (final piece in pieces) {
+          final path = _outlinePath(piece, ink, color);
+          final appended = _pdf.FPDFAnnot_AppendObject(annot, path) != 0;
+          if (!appended) _pdf.FPDFPageObj_Destroy(path);
+          _check(appended, 'AppendObject');
+        }
       }
     } finally {
       _pdf.FPDFPage_CloseAnnot(annot);
     }
   }
 
-  /// One stroke's variable-width outline as a filled path; Multiply for
+  /// A stroke piece's variable-width outline as a filled path; Multiply for
   /// the highlighter pen (FR-INK-004).
   Pointer<fpdf_pageobject_t__> _outlinePath(
-    InkStroke stroke,
+    StrokePiece piece,
     InkAnnotation ink,
     int color,
   ) {
     final outline = strokeOutline(
-      stroke.points,
-      strokeWidths(stroke, ink.width, ink.tool),
-      roundCaps: ink.tool == InkTool.pen,
+      piece.points,
+      piece.widths,
+      roundCaps:
+          ink.tool == InkTool.pen || ink.lineStyle == InkLineStyle.dotted,
     );
+    // Rounded to 0.01 pt (0.0035 mm): more digits only make the file heavy.
+    double round(double v) => (v * 100).roundToDouble() / 100;
     final path = _pdf.FPDFPageObj_CreateNewPath(
-      outline.first.x,
-      outline.first.y,
+      round(outline.first.x),
+      round(outline.first.y),
     );
     _check(path != nullptr, 'CreateNewPath');
     for (final p in outline.skip(1)) {
-      _pdf.FPDFPath_LineTo(path, p.x, p.y);
+      _pdf.FPDFPath_LineTo(path, round(p.x), round(p.y));
     }
     _pdf.FPDFPath_Close(path);
     _pdf.FPDFPath_SetDrawMode(path, FPDF_FILLMODE_WINDING, 0);
@@ -474,6 +482,7 @@ final class AnnotationWriter {
     (InkAnnotation a, InkAnnotation b) =>
       a.width == b.width &&
           a.tool == b.tool &&
+          a.lineStyle == b.lineStyle &&
           _listEquals(a.strokes, b.strokes),
     (OtherAnnotation(), OtherAnnotation()) => true,
     _ => false,
