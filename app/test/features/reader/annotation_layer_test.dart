@@ -312,6 +312,45 @@ void main() {
       expect(ink.r + ink.g + ink.b, lessThan(60), reason: '$ink');
     });
 
+    testWidgets('panning does not rasterise dropped ink tiles over and '
+        'over (#175)', (tester) async {
+      var rasterised = 0;
+      final page = _page(0, const PdfPoint(0, 0));
+      final controller = await _show(
+        tester,
+        page.page,
+        rasterizer: (picture, width, height) {
+          rasterised++;
+          return _syncRasterizer(picture, width, height);
+        },
+        // Room for what is on screen only.
+        cacheBudgetBytes: 1,
+      );
+      controller.zoomTo(2);
+      controller.annotations.apply(
+        AddAnnotations([
+          InkAnnotation(
+            id: DoxaMarker.newId(),
+            pageIndex: 0,
+            strokes: [
+              for (var y = 20.0; y < 600; y += 40)
+                InkStroke([PdfPoint(0, y), PdfPoint(400, y)]),
+            ],
+            width: 30,
+            byDoxa: true,
+          ),
+        ]),
+      );
+      await _settle(tester);
+      final before = rasterised;
+      // A slow drag: each step moves too little to need new tiles.
+      for (var i = 0; i < 10; i++) {
+        controller.panBy(const Offset(0, -1));
+        await _settle(tester);
+      }
+      expect(rasterised - before, lessThan(4));
+    });
+
     testWidgets('ink tiles stay within the image budget', (tester) async {
       final page = _page(0, const PdfPoint(0, 0));
       final controller = await _show(

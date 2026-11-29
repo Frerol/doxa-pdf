@@ -1281,24 +1281,59 @@ final class ReaderController {
       }
     }
     final nearPages = layout.pagesIn(near).toList();
+    final nearTiles = [for (final page in nearPages) ..._tiles(page, near)];
+    // What was loaded ahead and then dropped for the budget is not asked
+    // for again while it stays ahead: on every step of a pan it would be
+    // made and dropped again, which kept the engine and the raster thread
+    // busy and slowed panning when zoomed in (#175). Once it leaves the
+    // area ahead, or comes on screen, it is asked for again.
+    final visibleTiles = {
+      for (final page in visiblePages)
+        for (final tile in _tiles(page, visible)) tile.key,
+    };
+    final ahead = {
+      for (final page in nearPages) previewFor(layout, page).key,
+      for (final tile in nearTiles) tile.key,
+    }..removeAll(visibleTiles);
+    for (final page in visiblePages) {
+      ahead.remove(previewFor(layout, page).key);
+    }
+    _loadedAhead.retainAll(ahead);
     for (final page in nearPages) {
       _request(previewFor(layout, page), RenderPriority.nearPreview);
     }
-    for (final page in nearPages) {
-      for (final tile in _tiles(page, near)) {
-        _request(tile, RenderPriority.nearTile);
-      }
+    for (final tile in nearTiles) {
+      _request(tile, RenderPriority.nearTile);
     }
-    _inkTried.clear();
     _inkWanted = [
       for (final page in visiblePages) ..._tiles(page, visible),
-      for (final page in nearPages) ..._tiles(page, near),
+      ...nearTiles,
     ];
+    // The same for ink: what was rasterised stays tried while it is still
+    // wanted off screen; on screen, a dropped ink tile is made again once
+    // (the budget keeps what the screen shows).
+    final inkAhead = {
+      for (final tile in nearTiles)
+        if (!visibleTiles.contains(tile.key))
+          for (final tool in InkTool.values) _inkKey(tile.key, tool),
+      for (final page in nearPages)
+        if (!visiblePages.contains(page))
+          for (final tool in InkTool.values) _inkPreviewKey(page, tool),
+    };
+    _inkTried.retainWhere(
+      (key) => inkAhead.contains(key) || cache.contains(key),
+    );
     _ensureInk();
   }
 
+  /// Keys loaded into the cache while they were ahead of the screen
+  /// (see [_ensure]).
+  final _loadedAhead = <String>{};
+
   void _request(TileSpec spec, RenderPriority priority) {
     if (_renderingSuspended || cache.use(spec.key) != null) return;
+    // Loaded ahead and dropped for the budget since (see [_ensure]).
+    if (_loadedAhead.contains(spec.key)) return;
     // A request from an older generation will be dropped as stale, so ask
     // again for anything that is still needed now.
     final pending = _pending[spec.key];
@@ -1334,6 +1369,10 @@ final class ReaderController {
         return;
       }
       cache.put(key, image);
+      if (request.priority
+          case RenderPriority.nearPreview || RenderPriority.nearTile) {
+        _loadedAhead.add(key);
+      }
       cache.evict(keep: visibleKeys());
       repaint.value++;
     } on Object catch (error) {

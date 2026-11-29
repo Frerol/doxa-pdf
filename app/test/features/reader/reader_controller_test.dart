@@ -61,6 +61,31 @@ void testReader(String description, WidgetTesterCallback body) =>
     });
 
 void main() {
+  group('panning a zoomed page (#175)', () {
+    testReader('tiles the budget cannot hold are not rendered over and over', (
+      tester,
+    ) async {
+      // Room for the screen's tiles and some of the next screen, not all
+      // (the fake decoder's images are 4 × 4 pixels).
+      const tile = 4 * 4 * 4;
+      final (controller, engine, _) = await openReader(
+        tester,
+        cacheBudgetBytes: 12 * tile,
+      );
+      controller.resize(viewSize, 2);
+      controller.zoomTo(4);
+      controller.panBy(const Offset(0, -1000));
+      await settle(tester);
+      final before = engine.renderLog.length;
+      // A slow drag: each step moves too little to need new tiles.
+      for (var i = 0; i < 10; i++) {
+        controller.panBy(const Offset(0, -1));
+        await settle(tester);
+      }
+      expect(engine.renderLog.length - before, lessThan(4));
+    });
+  });
+
   group('reading position (FR-VIEW-006)', () {
     for (final mode in [ReaderMode.continuous, ReaderMode.singlePage]) {
       testReader('a saved position reopens at the same page and zoom '
