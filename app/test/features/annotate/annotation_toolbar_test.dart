@@ -5,6 +5,7 @@ import 'package:doxa_engine/testing.dart';
 import 'package:doxa_pdf/features/annotate/annotation_toolbar.dart';
 import 'package:doxa_pdf/features/annotate/annotation_tools.dart';
 import 'package:doxa_pdf/features/annotate/preset_style_panel.dart';
+import 'package:doxa_pdf/features/annotate/tool_glyph.dart';
 import 'package:doxa_pdf/features/reader/reader_page.dart';
 import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -78,9 +79,12 @@ Future<AnnotationTools> _dock(
 
 Finder _tool(AnnotationTool tool) => find.byKey(ValueKey('tool-${tool.name}'));
 
+/// The colour [tool]'s glyph shows (ADR-0014).
 Color? _tint(WidgetTester tester, AnnotationTool tool) => tester
-    .widget<Icon>(find.descendant(of: _tool(tool), matching: find.byType(Icon)))
-    .color;
+    .widget<ToolGlyph>(
+      find.descendant(of: _tool(tool), matching: find.byType(ToolGlyph)),
+    )
+    .colour;
 
 Future<void> _dragToolbarTo(WidgetTester tester, ToolbarEdge edge) async {
   final handle = find.byTooltip('Move the toolbar');
@@ -104,14 +108,14 @@ void main() {
     await tester.tap(_tool(AnnotationTool.pen));
     await tester.pumpAndSettle();
     expect(tools.active, AnnotationTool.pen);
-    // The active tool wears its preset's colour.
+    // Every tool shows the colour it will use (ADR-0014).
     expect(
       _tint(tester, AnnotationTool.pen),
       tools.preset(AnnotationTool.pen)!.color,
     );
     expect(
       _tint(tester, AnnotationTool.underline),
-      isNot(tools.preset(AnnotationTool.underline)!.color),
+      tools.preset(AnnotationTool.underline)!.color,
     );
 
     await tester.tap(_tool(AnnotationTool.underline));

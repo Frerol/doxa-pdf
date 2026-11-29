@@ -3,10 +3,10 @@
 import 'dart:async';
 
 import 'package:doxa_platform/doxa_platform.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../src/icons/tabler_icons.g.dart';
 import 'favorite_button.dart';
 import 'folder_page.dart';
 import 'library_repository.dart';
@@ -362,7 +362,7 @@ class _MoveTargetPageState extends State<MoveTargetPage> {
           // Leaves the picker from any level.
           actions: [
             IconButton(
-              icon: const Icon(LucideIcons.x),
+              icon: const Icon(TablerIcons.x),
               tooltip: l10n.cancel,
               onPressed: () => Navigator.of(context).pop(),
             ),
@@ -375,7 +375,7 @@ class _MoveTargetPageState extends State<MoveTargetPage> {
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: FilledButton.icon(
-                    icon: const Icon(LucideIcons.folderSymlink),
+                    icon: const Icon(TablerIcons.folderSymlink),
                     label: Text(l10n.moveHere),
                     onPressed: () => Navigator.of(context).pop(level.target),
                   ),
@@ -389,7 +389,7 @@ class _MoveTargetPageState extends State<MoveTargetPage> {
     children: [
       for (final root in widget.roots)
         ListTile(
-          leading: const Icon(LucideIcons.folder),
+          leading: const Icon(TablerIcons.folder),
           title: Text(root.displayName),
           onTap: () => _enter((
             treeUri: root.treeUri,
@@ -417,7 +417,7 @@ class _MoveTargetPageState extends State<MoveTargetPage> {
             children: [
               for (final folder in entries)
                 ListTile(
-                  leading: const Icon(LucideIcons.folder),
+                  leading: const Icon(TablerIcons.folder),
                   title: Text(folder.name),
                   onTap: () => _enter((
                     treeUri: level.target.treeUri,

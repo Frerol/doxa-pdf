@@ -2,8 +2,9 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'icons/tabler_icons.g.dart';
 
 /// The one font family of the interface (docs/plan/05-ux-design.md §5):
 /// Manrope, bundled as a variable font under the SIL OFL 1.1. PDF pages
@@ -104,10 +105,10 @@ ThemeData doxaTheme({required Color seed, required Brightness brightness}) {
   );
   return base.copyWith(
     actionIconTheme: ActionIconThemeData(
-      backButtonIconBuilder: (_) => const Icon(LucideIcons.arrowLeft),
-      closeButtonIconBuilder: (_) => const Icon(LucideIcons.x),
-      drawerButtonIconBuilder: (_) => const Icon(LucideIcons.menu),
-      endDrawerButtonIconBuilder: (_) => const Icon(LucideIcons.menu),
+      backButtonIconBuilder: (_) => const Icon(TablerIcons.arrowLeft),
+      closeButtonIconBuilder: (_) => const Icon(TablerIcons.x),
+      drawerButtonIconBuilder: (_) => const Icon(TablerIcons.menu2),
+      endDrawerButtonIconBuilder: (_) => const Icon(TablerIcons.menu2),
     ),
     // Headings are heavy and slightly tight, as in the chosen design.
     textTheme: text.copyWith(
@@ -145,7 +146,7 @@ ThemeData doxaTheme({required Color seed, required Brightness brightness}) {
       ),
     ),
     segmentedButtonTheme: const SegmentedButtonThemeData(
-      selectedIcon: Icon(LucideIcons.check),
+      selectedIcon: Icon(TablerIcons.check),
     ),
     listTileTheme: const ListTileThemeData(shape: medium),
     filledButtonTheme: const FilledButtonThemeData(
@@ -194,12 +195,13 @@ ButtonStyle iconToggleStyle(BuildContext context) {
   );
 }
 
-/// Shows the bundled Manrope and Lucide font notices on the licences page.
+/// Shows the bundled Manrope and Tabler Icons font notices on the licences
+/// page (ADR-0014).
 void registerFontLicenses() {
   LicenseRegistry.addLicense(() async* {
     final text = await rootBundle.loadString('assets/fonts/Manrope-OFL.txt');
     yield LicenseEntryWithLineBreaks(const ['Manrope'], text);
-    final lucide = await rootBundle.loadString('assets/licenses/lucide.txt');
-    yield LicenseEntryWithLineBreaks(const ['Lucide'], lucide);
+    final tabler = await rootBundle.loadString('assets/licenses/tabler.txt');
+    yield LicenseEntryWithLineBreaks(const ['Tabler Icons'], tabler);
   });
 }

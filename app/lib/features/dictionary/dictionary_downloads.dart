@@ -4,10 +4,10 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:doxa_platform/doxa_platform.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../src/icons/tabler_icons.g.dart';
 import '../library/folder_page.dart' show formatFileSize;
 import 'dictionary_catalog.dart';
 import 'dictionary_import.dart';
@@ -380,7 +380,7 @@ class _PackTile extends StatelessWidget {
               child: CircularProgressIndicator(strokeWidth: 3),
             )
           : IconButton(
-              icon: const Icon(LucideIcons.x),
+              icon: const Icon(TablerIcons.x),
               tooltip: l10n.dictionaryCancelDownload(pack.name),
               onPressed: downloads.cancel,
             );
@@ -389,7 +389,7 @@ class _PackTile extends StatelessWidget {
         PackStatus.installed => Tooltip(
           message: l10n.dictionaryInstalled,
           child: Icon(
-            LucideIcons.circleCheck,
+            TablerIcons.circleCheck,
             semanticLabel: l10n.dictionaryInstalled,
             color: Theme.of(context).colorScheme.primary,
           ),
@@ -399,7 +399,7 @@ class _PackTile extends StatelessWidget {
           child: Text(l10n.dictionaryUpdate),
         ),
         PackStatus.available => IconButton(
-          icon: const Icon(LucideIcons.download),
+          icon: const Icon(TablerIcons.download),
           tooltip: l10n.dictionaryDownloadTooltip(pack.name),
           onPressed: busy ? null : onGet,
         ),
@@ -458,7 +458,7 @@ class _Unavailable extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              offline ? LucideIcons.cloudOff : LucideIcons.circleAlert,
+              offline ? TablerIcons.cloudOff : TablerIcons.alertCircle,
               size: 40,
               color: theme.colorScheme.primary,
             ),
@@ -469,7 +469,7 @@ class _Unavailable extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             FilledButton.icon(
-              icon: const Icon(LucideIcons.refreshCw),
+              icon: const Icon(TablerIcons.refresh),
               label: Text(l10n.retry),
               onPressed: onRetry,
             ),
@@ -481,12 +481,12 @@ class _Unavailable extends StatelessWidget {
                 runSpacing: 8,
                 children: [
                   OutlinedButton.icon(
-                    icon: const Icon(LucideIcons.fileInput),
+                    icon: const Icon(TablerIcons.fileImport),
                     label: Text(l10n.dictionaryImport),
                     onPressed: () => unawaited(importer.pickFiles(context)),
                   ),
                   OutlinedButton.icon(
-                    icon: const Icon(LucideIcons.folderInput),
+                    icon: const Icon(TablerIcons.folderDown),
                     label: Text(l10n.dictionaryImportFolder),
                     onPressed: () => unawaited(importer.pickFolder(context)),
                   ),

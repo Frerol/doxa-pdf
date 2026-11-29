@@ -7,22 +7,25 @@ import 'package:doxa_engine/doxa_engine.dart';
 import 'package:doxa_platform/doxa_platform.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 import '../../src/doxa_theme.dart';
+import '../../src/icons/dictionary_icon.dart';
+import '../../src/icons/tabler_icons.g.dart';
 import '../annotate/annotation_toolbar.dart';
 import '../annotate/annotation_tools.dart';
 import '../annotate/markup_input.dart';
 import '../annotate/markup_menu.dart';
 import '../annotate/pen_input.dart';
+import '../annotate/tool_glyph.dart';
 import '../annotate/tool_input.dart';
 import '../dictionary/dictionary_library.dart';
 import '../dictionary/dictionary_popup.dart';
 import '../library/document_identity.dart';
 import '../library/library_repository.dart';
 import '../settings/app_settings.dart';
+import '../settings/settings_page.dart';
 import 'annotation_session.dart';
 import 'color_mode.dart';
 import 'frame_probe.dart';
@@ -734,7 +737,7 @@ class _ReaderPageState extends State<ReaderPage> {
                   if (canPop) const BackButton(),
                   if (hasPanel)
                     IconButton(
-                      icon: const Icon(LucideIcons.panelLeft),
+                      icon: const Icon(TablerIcons.layoutSidebar),
                       style: iconToggleStyle(context),
                       tooltip: l10n.sidePanel,
                       isSelected: dockPanel,
@@ -742,7 +745,7 @@ class _ReaderPageState extends State<ReaderPage> {
                     ),
                   if (hasPanel)
                     IconButton(
-                      icon: const Icon(LucideIcons.layoutGrid),
+                      icon: const Icon(TablerIcons.layoutGrid),
                       tooltip: l10n.thumbnails,
                       onPressed: () => _openThumbnails(controller),
                     ),
@@ -755,7 +758,7 @@ class _ReaderPageState extends State<ReaderPage> {
                 ?widget.tabsButton,
                 if (controller != null && controller.info.pageCount > 0) ...[
                   IconButton(
-                    icon: const Icon(LucideIcons.search),
+                    icon: const Icon(TablerIcons.search),
                     tooltip: l10n.searchTooltip,
                     onPressed: () => setState(() => _searchOpen = true),
                   ),
@@ -776,6 +779,17 @@ class _ReaderPageState extends State<ReaderPage> {
                       fullscreen: _fullscreen,
                       onFullscreen: _setFullscreen,
                     ),
+                    onSettings: switch (widget.settings) {
+                      final settings? => () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => SettingsPage(
+                            settings: settings,
+                            openUri: widget.openUri,
+                          ),
+                        ),
+                      ),
+                      null => null,
+                    },
                   ),
                 ],
               ],
@@ -1040,7 +1054,7 @@ class _SearchBarState extends State<_SearchBar> {
     return AppBar(
       automaticallyImplyLeading: false,
       leading: IconButton(
-        icon: const Icon(LucideIcons.x),
+        icon: const Icon(TablerIcons.x),
         tooltip: l10n.searchClose,
         onPressed: widget.onClose,
       ),
@@ -1074,12 +1088,12 @@ class _SearchBarState extends State<_SearchBar> {
                   child: Text(_statusText(l10n, status)),
                 ),
               IconButton(
-                icon: const Icon(LucideIcons.chevronUp),
+                icon: const Icon(TablerIcons.chevronUp),
                 tooltip: l10n.searchPrevious,
                 onPressed: status.count == 0 ? null : session.previous,
               ),
               IconButton(
-                icon: const Icon(LucideIcons.chevronDown),
+                icon: const Icon(TablerIcons.chevronDown),
                 tooltip: l10n.searchNext,
                 onPressed: status.count == 0 ? null : session.next,
               ),
@@ -1087,7 +1101,7 @@ class _SearchBarState extends State<_SearchBar> {
           ),
         ),
         PopupMenuButton<int>(
-          icon: const Icon(LucideIcons.slidersHorizontal),
+          icon: const Icon(TablerIcons.adjustmentsHorizontal),
           tooltip: l10n.searchOptions,
           onSelected: (option) {
             setState(() {
@@ -1218,12 +1232,15 @@ class _SelectionBar extends StatelessWidget {
                     if (canMark) ...[
                       for (final kind in MarkupKind.values)
                         IconButton(
-                          icon: Icon(
-                            markupIcon(kind),
-                            color: tools!
+                          icon: ToolGlyph(
+                            tool: markupToolOf(kind),
+                            colour: tools!
                                 .preset(markupToolOf(kind))!
                                 .color
                                 .withValues(alpha: 1),
+                            background: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHigh,
                           ),
                           tooltip: markupLabel(l10n, kind),
                           onPressed: () => _mark(kind),
@@ -1236,31 +1253,31 @@ class _SelectionBar extends StatelessWidget {
                     // With markup on a phone, actions keep only their icons.
                     if (compact && canMark) ...[
                       IconButton(
-                        icon: const Icon(LucideIcons.copy),
+                        icon: const Icon(TablerIcons.copy),
                         tooltip: l10n.selectionCopy,
                         onPressed: () => _copy(context),
                       ),
                       if (scope != null)
                         IconButton(
-                          icon: const Icon(LucideIcons.bookA),
+                          icon: const DictionaryIcon(),
                           tooltip: l10n.dictionaryAction,
                           onPressed: () => _lookUp(context, scope),
                         ),
                     ] else ...[
                       TextButton.icon(
-                        icon: const Icon(LucideIcons.copy),
+                        icon: const Icon(TablerIcons.copy),
                         label: Text(l10n.selectionCopy),
                         onPressed: () => _copy(context),
                       ),
                       if (scope != null)
                         TextButton.icon(
-                          icon: const Icon(LucideIcons.bookA),
+                          icon: const DictionaryIcon(),
                           label: Text(l10n.dictionaryAction),
                           onPressed: () => _lookUp(context, scope),
                         ),
                     ],
                     IconButton(
-                      icon: const Icon(LucideIcons.x),
+                      icon: const Icon(TablerIcons.x),
                       tooltip: l10n.selectionClose,
                       onPressed: selection.clear,
                     ),

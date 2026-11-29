@@ -4,11 +4,11 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:doxa_engine/doxa_engine.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 import '../../src/doxa_theme.dart';
+import '../../src/icons/tabler_icons.g.dart';
 import '../annotate/annotation_tools.dart';
 import '../library/library_repository.dart';
 import '../settings/app_settings.dart';
@@ -519,7 +519,7 @@ class ReaderTabRow extends StatelessWidget implements PreferredSizeWidget {
                             ),
                           ),
                           IconButton(
-                            icon: const Icon(LucideIcons.x, size: 18),
+                            icon: const Icon(TablerIcons.x, size: 18),
                             tooltip: l10n.closeTab(all[i].title),
                             visualDensity: VisualDensity.compact,
                             onPressed: () =>
@@ -558,7 +558,7 @@ class _TabsButton extends StatelessWidget {
       icon: Stack(
         alignment: Alignment.center,
         children: [
-          const Icon(LucideIcons.square),
+          const Icon(TablerIcons.squareRounded),
           Text(
             count > 99 ? '99+' : '$count',
             style: Theme.of(context).textTheme.labelSmall
@@ -632,7 +632,7 @@ class _TabCard extends StatelessWidget {
     final placeholder = ColoredBox(
       color: scheme.surfaceContainerHighest,
       child: Center(
-        child: Icon(LucideIcons.fileText, size: 40, color: scheme.outline),
+        child: Icon(TablerIcons.fileText, size: 40, color: scheme.outline),
       ),
     );
     final thumbnail = tab.thumbnail;
@@ -671,7 +671,7 @@ class _TabCard extends StatelessWidget {
                     Align(
                       alignment: AlignmentDirectional.topEnd,
                       child: IconButton.filledTonal(
-                        icon: const Icon(LucideIcons.x),
+                        icon: const Icon(TablerIcons.x),
                         tooltip: l10n.closeTab(tab.title),
                         onPressed: onClose,
                       ),

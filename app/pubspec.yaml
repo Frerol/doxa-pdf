@@ -22,7 +22,6 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   intl: any
-  lucide_icons_flutter: ^4.0.5
   material_ui: ^1.1.0
 
 dev_dependencies:
@@ -38,7 +37,7 @@ flutter:
   assets:
     - assets/brand/doxa-glyph.png
     - assets/fonts/Manrope-OFL.txt
-    - assets/licenses/lucide.txt
+    - assets/licenses/tabler.txt
     # Links to the license directory populated by tools/fetch_pdfium.sh.
     - assets/pdfium-licenses/
   # The interface font (docs/plan/05-ux-design.md §5); source and licence in
@@ -47,3 +46,10 @@ flutter:
     - family: Manrope
       fonts:
         - asset: assets/fonts/Manrope-Variable.ttf
+    # Tabler Icons (MIT), bundled by tools/update_tabler_icons.py (ADR-0014).
+    - family: TablerIcons
+      fonts:
+        - asset: assets/fonts/tabler-icons.ttf
+    - family: TablerIconsFilled
+      fonts:
+        - asset: assets/fonts/tabler-icons-filled.ttf

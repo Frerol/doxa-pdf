@@ -4,14 +4,17 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:doxa_core/doxa_core.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../src/icons/tabler_icons.g.dart';
+import '../reader/annotation_layer.dart';
 import '../reader/reader_controller.dart';
 import '../settings/colour_picker.dart';
 import 'annotation_toolbar.dart';
+import 'markup_input.dart';
 import 'preset_style_panel.dart';
+import 'tool_glyph.dart';
 
 /// Places a floating bar centred above [anchor], or below it when there is
 /// no room above, kept inside the view and clear of [padding].
@@ -48,13 +51,6 @@ class FloatingBarLayout extends SingleChildLayoutDelegate {
   bool shouldRelayout(FloatingBarLayout old) =>
       old.anchor != anchor || old.padding != padding || old.below != below;
 }
-
-IconData markupIcon(MarkupKind kind) => switch (kind) {
-  MarkupKind.highlight => LucideIcons.highlighter,
-  MarkupKind.underline => LucideIcons.underline,
-  MarkupKind.strikeOut => LucideIcons.strikethrough,
-  MarkupKind.squiggly => LucideIcons.waves,
-};
 
 String markupLabel(AppLocalizations l10n, MarkupKind kind) => switch (kind) {
   MarkupKind.highlight => l10n.markupHighlight,
@@ -116,7 +112,13 @@ class MarkupMenu extends StatelessWidget {
                 children: [
                   for (final kind in MarkupKind.values)
                     IconButton(
-                      icon: Icon(markupIcon(kind)),
+                      icon: ToolGlyph(
+                        tool: markupToolOf(kind),
+                        colour: annotationColor(markup).withValues(alpha: 1),
+                        background: markup.kind == kind
+                            ? colours.secondaryContainer
+                            : colours.surfaceContainerHigh,
+                      ),
                       tooltip: markupLabel(l10n, kind),
                       isSelected: markup.kind == kind,
                       style: IconButton.styleFrom(
@@ -137,7 +139,7 @@ class MarkupMenu extends StatelessWidget {
                     ),
                   const SizedBox(height: 28, child: VerticalDivider(width: 9)),
                   IconButton(
-                    icon: const Icon(LucideIcons.palette),
+                    icon: const Icon(TablerIcons.palette),
                     tooltip: l10n.toolStyle,
                     onPressed: () => unawaited(
                       showMarkupStylePanel(
@@ -148,7 +150,7 @@ class MarkupMenu extends StatelessWidget {
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(LucideIcons.trash2),
+                    icon: const Icon(TablerIcons.trash),
                     tooltip: l10n.markupDelete,
                     onPressed: () {
                       onClose();
@@ -156,7 +158,7 @@ class MarkupMenu extends StatelessWidget {
                     },
                   ),
                   IconButton(
-                    icon: const Icon(LucideIcons.x),
+                    icon: const Icon(TablerIcons.x),
                     tooltip: l10n.selectionClose,
                     onPressed: onClose,
                   ),
@@ -250,7 +252,10 @@ class _MarkupStylePanelState extends State<_MarkupStylePanel> {
               for (final kind in MarkupKind.values)
                 ButtonSegment(
                   value: kind,
-                  icon: Icon(markupIcon(kind)),
+                  icon: ToolGlyph(
+                    tool: markupToolOf(kind),
+                    colour: Color(colour),
+                  ),
                   tooltip: markupLabel(l10n, kind),
                 ),
             ],
@@ -296,7 +301,7 @@ class _MarkupStylePanelState extends State<_MarkupStylePanel> {
                   ),
                 ),
               IconButton.filledTonal(
-                icon: const Icon(LucideIcons.pipette),
+                icon: const Icon(TablerIcons.colorPicker),
                 tooltip: l10n.toolStyleCustomColour,
                 onPressed: () async {
                   final picked = await showColourPicker(

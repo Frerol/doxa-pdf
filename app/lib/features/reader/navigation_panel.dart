@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'package:doxa_engine/doxa_engine.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../src/icons/tabler_icons.g.dart';
 import 'reader_controller.dart';
 
 /// Contents navigation in the docked panel or on a full-screen phone route
@@ -69,7 +69,7 @@ class _ReaderSidePanelState extends State<ReaderSidePanel> {
                 overflow: TextOverflow.ellipsis,
               ),
               trailing: IconButton(
-                icon: const Icon(LucideIcons.x),
+                icon: const Icon(TablerIcons.x),
                 tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
                 onPressed: close,
               ),
@@ -112,8 +112,8 @@ class _ReaderSidePanelState extends State<ReaderSidePanel> {
                         IconButton(
                           icon: Icon(
                             _searching
-                                ? LucideIcons.searchX
-                                : LucideIcons.search,
+                                ? TablerIcons.searchOff
+                                : TablerIcons.search,
                           ),
                           tooltip: _searching
                               ? MaterialLocalizations.of(context)
@@ -129,8 +129,8 @@ class _ReaderSidePanelState extends State<ReaderSidePanel> {
                           IconButton(
                             icon: Icon(
                               allExpanded
-                                  ? LucideIcons.chevronsDownUp
-                                  : LucideIcons.chevronsUpDown,
+                                  ? TablerIcons.fold
+                                  : TablerIcons.selector,
                             ),
                             tooltip: allExpanded
                                 ? l10n.outlineCollapseAll
@@ -207,7 +207,7 @@ class _ReaderSidePanelState extends State<ReaderSidePanel> {
             if (node.children.isNotEmpty && _query.isEmpty)
               IconButton(
                 icon: Icon(
-                  expanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                  expanded ? TablerIcons.chevronUp : TablerIcons.chevronDown,
                 ),
                 tooltip: expanded
                     ? l10n.outlineCollapseEntry

@@ -2,12 +2,13 @@
 
 import 'dart:async';
 
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../src/icons/tabler_icons.g.dart';
 import 'annotation_tools.dart';
 import 'preset_style_panel.dart';
+import 'tool_glyph.dart';
 
 /// Undo and redo for the tool row; the reader's annotation session.
 abstract interface class ToolHistory {
@@ -20,18 +21,6 @@ abstract interface class ToolHistory {
 
 /// Widths below this keep the row at the top (§7 "Phones").
 const compactToolbarWidth = 600.0;
-
-IconData toolIcon(AnnotationTool tool) => switch (tool) {
-  AnnotationTool.smartHighlighter => LucideIcons.highlighter,
-  AnnotationTool.underline => LucideIcons.underline,
-  AnnotationTool.strikeout => LucideIcons.strikethrough,
-  AnnotationTool.squiggly => LucideIcons.waves,
-  AnnotationTool.pen => LucideIcons.pen,
-  AnnotationTool.highlighterPen => LucideIcons.brush,
-  AnnotationTool.eraser => LucideIcons.eraser,
-  AnnotationTool.lasso => LucideIcons.lassoSelect,
-  AnnotationTool.note => LucideIcons.stickyNote,
-};
 
 String toolLabel(AppLocalizations l10n, AnnotationTool tool) => switch (tool) {
   AnnotationTool.smartHighlighter => l10n.toolSmartHighlighter,
@@ -189,10 +178,10 @@ class _AnnotationDockState extends State<AnnotationDock> {
   Widget _collapseButton(ToolbarEdge edge) => IconButton(
     key: const ValueKey('collapse-tools'),
     icon: Icon(switch (edge) {
-      ToolbarEdge.top => LucideIcons.chevronsUp,
-      ToolbarEdge.bottom => LucideIcons.chevronsDown,
-      ToolbarEdge.left => LucideIcons.chevronsLeft,
-      ToolbarEdge.right => LucideIcons.chevronsRight,
+      ToolbarEdge.top => TablerIcons.chevronsUp,
+      ToolbarEdge.bottom => TablerIcons.chevronsDown,
+      ToolbarEdge.left => TablerIcons.chevronsLeft,
+      ToolbarEdge.right => TablerIcons.chevronsRight,
     }),
     tooltip: AppLocalizations.of(context).toolHideTools,
     onPressed: () => widget.tools.collapsed = true,
@@ -204,10 +193,10 @@ class _AnnotationDockState extends State<AnnotationDock> {
     final padding = MediaQuery.paddingOf(context);
     final colours = Theme.of(context).colorScheme;
     final inward = switch (edge) {
-      ToolbarEdge.top => LucideIcons.chevronsDown,
-      ToolbarEdge.bottom => LucideIcons.chevronsUp,
-      ToolbarEdge.left => LucideIcons.chevronsRight,
-      ToolbarEdge.right => LucideIcons.chevronsLeft,
+      ToolbarEdge.top => TablerIcons.chevronsDown,
+      ToolbarEdge.bottom => TablerIcons.chevronsUp,
+      ToolbarEdge.left => TablerIcons.chevronsRight,
+      ToolbarEdge.right => TablerIcons.chevronsLeft,
     };
     const far = Radius.circular(16);
     final tab = Material(
@@ -253,7 +242,7 @@ class _AnnotationDockState extends State<AnnotationDock> {
   Widget _handle(ToolbarEdge edge) {
     final l10n = AppLocalizations.of(context);
     final icon = Icon(
-      edge.vertical ? LucideIcons.gripHorizontal : LucideIcons.gripVertical,
+      edge.vertical ? TablerIcons.gripHorizontal : TablerIcons.gripVertical,
     );
     return Draggable<ToolbarEdge>(
       data: edge,
@@ -377,14 +366,14 @@ class AnnotationToolRow extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton(
-                            icon: const Icon(LucideIcons.undo2),
+                            icon: const Icon(TablerIcons.arrowBackUp),
                             tooltip: l10n.toolUndo,
                             onPressed: history != null && history.canUndo
                                 ? () => unawaited(history.undo())
                                 : null,
                           ),
                           IconButton(
-                            icon: const Icon(LucideIcons.redo2),
+                            icon: const Icon(TablerIcons.arrowForwardUp),
                             tooltip: l10n.toolRedo,
                             onPressed: history != null && history.canRedo
                                 ? () => unawaited(history.redo())
@@ -422,11 +411,10 @@ class _ToolButton extends StatelessWidget {
     final label = toolLabel(AppLocalizations.of(context), tool);
     final active = tools.active == tool;
     final preset = tools.preset(tool);
-    // The active tool wears its preset's colour (FR-ANNO-009).
-    final tint = active
-        ? (tool.hasColour && preset != null
-              ? preset.color
-              : colours.onSecondaryContainer)
+    // Every tool shows the colour it will use (FR-ANNO-009, ADR-0014); the
+    // tonal square marks the active one.
+    final foreground = active
+        ? colours.onSecondaryContainer
         : colours.onSurfaceVariant;
     return Tooltip(
       message: label,
@@ -453,7 +441,16 @@ class _ToolButton extends StatelessWidget {
                   color: active ? colours.secondaryContainer : null,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(toolIcon(tool), size: 22, color: tint),
+                child: IconTheme(
+                  data: IconThemeData(size: 22, color: foreground),
+                  child: ToolGlyph(
+                    tool: tool,
+                    colour: tool.hasColour ? preset?.color : null,
+                    background: active
+                        ? colours.secondaryContainer
+                        : colours.surfaceContainer,
+                  ),
+                ),
               ),
             ),
           ),

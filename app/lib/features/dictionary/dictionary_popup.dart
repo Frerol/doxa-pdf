@@ -4,10 +4,11 @@ import 'dart:async';
 
 import 'package:doxa_dict/doxa_dict.dart';
 import 'package:flutter/services.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../src/icons/dictionary_icon.dart';
+import '../../src/icons/tabler_icons.g.dart';
 import 'dictionary_downloads.dart';
 import 'dictionary_import.dart';
 import 'dictionary_library.dart';
@@ -235,14 +236,14 @@ class _DictionaryLookupViewState extends State<DictionaryLookupView> {
             style: Theme.of(context).textTheme.titleLarge,
             decoration: InputDecoration(
               hintText: l10n.dictionaryLookUpHint,
-              prefixIcon: const Icon(LucideIcons.search),
+              prefixIcon: const Icon(TablerIcons.search),
             ),
             onSubmitted: _lookUp,
           ),
         ),
         if (found.isNotEmpty)
           IconButton(
-            icon: const Icon(LucideIcons.copy),
+            icon: const Icon(TablerIcons.copy),
             tooltip: l10n.selectionCopy,
             onPressed: () => _copy(found),
           ),
@@ -261,7 +262,7 @@ class DictionaryButton extends StatelessWidget {
     final scope = DictionaryScope.maybeOf(context);
     if (scope == null) return const SizedBox.shrink();
     return IconButton(
-      icon: const Icon(LucideIcons.bookA),
+      icon: const DictionaryIcon(),
       tooltip: AppLocalizations.of(context).dictionaryAction,
       onPressed: () => showDictionaryLookup(
         context,
@@ -410,7 +411,7 @@ class DictionaryEmptyState extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(LucideIcons.bookA, size: 40, color: theme.colorScheme.primary),
+          DictionaryIcon(size: 40, color: theme.colorScheme.primary),
           const SizedBox(height: 12),
           Text(
             l10n.dictionaryEmptyTitle,
@@ -427,7 +428,7 @@ class DictionaryEmptyState extends StatelessWidget {
           ] else if (importer case final importer?) ...[
             const SizedBox(height: 8),
             OutlinedButton.icon(
-              icon: const Icon(LucideIcons.fileInput),
+              icon: const Icon(TablerIcons.fileImport),
               label: Text(l10n.dictionaryImport),
               onPressed: () => unawaited(importer.pickFiles(context)),
             ),
@@ -457,13 +458,13 @@ class GetDictionariesButton extends StatelessWidget {
     final downloads = scope?.downloads;
     if (downloads == null) {
       return FilledButton.icon(
-        icon: const Icon(LucideIcons.externalLink),
+        icon: const Icon(TablerIcons.externalLink),
         label: Text(l10n.dictionaryGet),
         onPressed: () => unawaited(openUri(dictionariesPage)),
       );
     }
     return FilledButton.icon(
-      icon: const Icon(LucideIcons.download),
+      icon: const Icon(TablerIcons.download),
       label: Text(l10n.dictionaryGet),
       onPressed: () => unawaited(
         Navigator.of(context).push(

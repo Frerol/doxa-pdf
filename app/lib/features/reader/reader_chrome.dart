@@ -3,10 +3,10 @@
 import 'dart:async';
 
 import 'package:flutter/scheduler.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../src/icons/tabler_icons.g.dart';
 import '../library/favorite_button.dart';
 import '../library/library_repository.dart';
 import 'reader_controller.dart';
@@ -307,12 +307,12 @@ class _ReaderHistoryControlState extends State<ReaderHistoryControl> {
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton(
-              icon: const Icon(LucideIcons.arrowLeft),
+              icon: const Icon(TablerIcons.arrowLeft),
               tooltip: l10n.historyBack,
               onPressed: controller.canGoBack ? controller.goBack : null,
             ),
             IconButton(
-              icon: const Icon(LucideIcons.arrowRight),
+              icon: const Icon(TablerIcons.arrowRight),
               tooltip: l10n.historyForward,
               onPressed: controller.canGoForward ? controller.goForward : null,
             ),
@@ -386,6 +386,7 @@ class ReaderDocumentActions extends StatefulWidget {
     required this.libraryId,
     required this.compact,
     required this.onViewOptions,
+    this.onSettings,
   });
 
   final LibraryRepository? library;
@@ -393,11 +394,14 @@ class ReaderDocumentActions extends StatefulWidget {
   final bool compact;
   final VoidCallback onViewOptions;
 
+  /// Opens the app's settings from the reader; no button without it.
+  final VoidCallback? onSettings;
+
   @override
   State<ReaderDocumentActions> createState() => _ReaderDocumentActionsState();
 }
 
-enum _ReaderAction { favorite, viewOptions }
+enum _ReaderAction { favorite, viewOptions, settings }
 
 class _ReaderDocumentActionsState extends State<ReaderDocumentActions> {
   late Stream<bool?>? _favorite = _watchFavorite();
@@ -420,12 +424,25 @@ class _ReaderDocumentActionsState extends State<ReaderDocumentActions> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final viewOptions = IconButton(
-      icon: const Icon(LucideIcons.eye),
+      icon: const Icon(TablerIcons.fileSettings),
       tooltip: l10n.viewOptions,
       onPressed: widget.onViewOptions,
     );
+    final onSettings = widget.onSettings;
+    final settings = onSettings == null
+        ? null
+        : IconButton(
+            icon: const Icon(TablerIcons.settings),
+            tooltip: l10n.settingsTitle,
+            onPressed: onSettings,
+          );
     final stream = _favorite;
-    if (stream == null) return viewOptions;
+    if (stream == null) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [viewOptions, ?settings],
+      );
+    }
     final library = widget.library!;
     final id = widget.libraryId!;
     return StreamBuilder<bool?>(
@@ -433,7 +450,12 @@ class _ReaderDocumentActionsState extends State<ReaderDocumentActions> {
       stream: stream,
       builder: (context, snapshot) {
         final favorite = snapshot.data;
-        if (favorite == null) return viewOptions;
+        if (favorite == null) {
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [viewOptions, ?settings],
+          );
+        }
         void toggleFavorite() => unawaited(library.setFavorite(id, !favorite));
         if (!widget.compact) {
           return Row(
@@ -441,6 +463,7 @@ class _ReaderDocumentActionsState extends State<ReaderDocumentActions> {
             children: [
               FavoriteButton(favorite: favorite, onPressed: toggleFavorite),
               viewOptions,
+              ?settings,
             ],
           );
         }
@@ -449,6 +472,7 @@ class _ReaderDocumentActionsState extends State<ReaderDocumentActions> {
           onSelected: (action) => switch (action) {
             _ReaderAction.favorite => toggleFavorite(),
             _ReaderAction.viewOptions => widget.onViewOptions(),
+            _ReaderAction.settings => onSettings?.call(),
           },
           itemBuilder: (_) => [
             PopupMenuItem(
@@ -468,12 +492,23 @@ class _ReaderDocumentActionsState extends State<ReaderDocumentActions> {
               value: _ReaderAction.viewOptions,
               child: Row(
                 children: [
-                  const Icon(LucideIcons.eye),
+                  const Icon(TablerIcons.fileSettings),
                   const SizedBox(width: 12),
                   Flexible(child: Text(l10n.viewOptions)),
                 ],
               ),
             ),
+            if (onSettings != null)
+              PopupMenuItem(
+                value: _ReaderAction.settings,
+                child: Row(
+                  children: [
+                    const Icon(TablerIcons.settings),
+                    const SizedBox(width: 12),
+                    Flexible(child: Text(l10n.settingsTitle)),
+                  ],
+                ),
+              ),
           ],
         );
       },

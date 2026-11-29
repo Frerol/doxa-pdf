@@ -3,10 +3,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../src/icons/tabler_icons.g.dart';
 import '../settings/app_settings.dart';
 import '../settings/settings_page.dart';
 import 'color_mode.dart';
@@ -611,11 +611,11 @@ class _LayoutGrid extends StatelessWidget {
     final tiles = [
       (
         ViewLayout.singlePage,
-        LucideIcons.rectangleVertical,
+        TablerIcons.rectangleVertical,
         l10n.layoutSinglePage,
       ),
-      (ViewLayout.twoPages, LucideIcons.columns2, l10n.layoutTwoPages),
-      (ViewLayout.coverTwoPages, LucideIcons.bookOpen, l10n.layoutCover),
+      (ViewLayout.twoPages, TablerIcons.columns2, l10n.layoutTwoPages),
+      (ViewLayout.coverTwoPages, TablerIcons.book, l10n.layoutCover),
     ];
     return _UniformTiles(
       children: [
@@ -677,7 +677,7 @@ class _PageColours extends StatelessWidget {
             label: l10n.colorMore,
             selected: mode == PageColorMode.custom,
             onTap: onMore,
-            child: const Icon(LucideIcons.palette, size: 32),
+            child: const Icon(TablerIcons.palette, size: 32),
           ),
       ],
     );

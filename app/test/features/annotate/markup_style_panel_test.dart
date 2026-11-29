@@ -53,7 +53,7 @@ void main() {
     expect(swatch(line), findsOneWidget);
     expect(swatch(yellow), findsNothing);
 
-    await tester.tap(find.byIcon(markupIcon(MarkupKind.highlight)));
+    await tester.tap(find.byTooltip('Highlight'));
     await tester.pumpAndSettle();
     expect(markup.kind, MarkupKind.highlight);
     expect(swatch(yellow), findsOneWidget);

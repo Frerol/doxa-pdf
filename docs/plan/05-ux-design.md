@@ -233,7 +233,7 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
 - **Hiding:** the row stays when a tap hides the bars, and in full screen, drawn over the page. Its last button folds it into a small
   tab in the middle of its edge; the tab brings it back, and the active tool stays active (maintainer decision 2026-11-28).
 - **Colours:** highlights offer light highlighter colours; underline, strikeout, squiggly and the pens offer darker line colours.
-- **Active tool:** a tonal rounded square behind it, and its icon tinted with the current preset's colour (FR-ANNO-009).
+- **Active tool:** a tonal rounded square behind it. Every tool's glyph shows the colour of its current preset (FR-ANNO-009, ADR-0014).
 - **Presets:** each tool has **four presets**. Selecting a tool shows them next to the tool row (in the row in landscape and on large
   screens, in the preset bar at the bottom on phones in portrait). Tapping the active preset again opens its **style panel**; editing it
   changes that preset in place (FR-INK-009).
