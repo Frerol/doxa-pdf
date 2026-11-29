@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'package:doxa_pdf/features/reader/color_mode.dart';
 import 'package:doxa_pdf/features/settings/app_settings.dart';
 import 'package:doxa_pdf/features/settings/colour_picker.dart';
 import 'package:doxa_pdf/features/settings/settings_page.dart';
@@ -160,7 +161,8 @@ void main() {
 
       expect(settings.value.customBackground, const Color(0xFF7289AB));
       expect(settings.value.customText, initial.customText);
-      expect(settings.value.colorMode, initial.colorMode);
+      // As #128 specifies: a chosen colour shows, in the custom mode.
+      expect(settings.value.colorMode, PageColorMode.custom);
       expect(
         tester
             .getSemantics(background)
