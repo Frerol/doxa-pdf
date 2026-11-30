@@ -29,6 +29,10 @@ final class TextSelectionController {
 
   final ReaderController reader;
   final selection = ValueNotifier<SelectedText?>(null);
+
+  /// Where the finger is while it drags the selection, for the magnifier
+  /// (#223); null when no drag is going on.
+  final dragPoint = ValueNotifier<Offset?>(null);
   PageText? _text;
 
   /// The word the long press selected; a drag grows the selection from it
@@ -73,6 +77,7 @@ final class TextSelectionController {
     final current = selection.value;
     final word = _word;
     if (_pending || current == null || word == null) return;
+    dragPoint.value = screenPoint;
     final char = _nearestChar(current.page, screenPoint);
     if (char == null) return;
     final (first, last) = word;
@@ -100,6 +105,7 @@ final class TextSelectionController {
   void moveHandle({required bool start, required Offset screenPoint}) {
     final current = selection.value;
     if (current == null) return;
+    dragPoint.value = screenPoint;
     final char = _nearestChar(current.page, screenPoint);
     if (char == null) return;
     final fixed = _fixed ?? (start ? current.last : current.first);
@@ -172,6 +178,9 @@ final class TextSelectionController {
     return union;
   }
 
+  /// The finger lifted: the magnifier goes.
+  void endDrag() => dragPoint.value = null;
+
   void clear() {
     _word = null;
     _fixed = null;
@@ -184,6 +193,7 @@ final class TextSelectionController {
   void dispose() {
     _disposed = true;
     selection.dispose();
+    dragPoint.dispose();
   }
 
   void _set(SelectedText value) {
