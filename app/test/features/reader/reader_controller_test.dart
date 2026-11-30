@@ -61,6 +61,41 @@ void testReader(String description, WidgetTesterCallback body) =>
     });
 
 void main() {
+  group('pinching (#201)', () {
+    testReader('a pinch asks for no tiles until the fingers lift; the level '
+        'it started at stands in, then the new level comes', (tester) async {
+      final (controller, engine, _) = await openReader(tester);
+      controller.resize(viewSize, 2);
+      controller.zoomTo(2);
+      await settle(tester);
+      final page = controller.currentPage;
+      final startTiles = controller.visibleTiles(page).toList();
+      expect(startTiles.every((t) => controller.cache.contains(t.key)), isTrue);
+
+      final before = engine.renderLog.length;
+      controller.pinching = true;
+      for (final zoom in [2.4, 3.1, 4.2, 5.5]) {
+        controller.zoomTo(zoom);
+        await tester.pump();
+      }
+      await settle(tester);
+      // Previews only, while the zoom keeps changing.
+      expect(
+        engine.renderLog
+            .skip(before)
+            .where((r) => r.priority != RenderPriority.visiblePreview),
+        isEmpty,
+      );
+      final wanted = controller.visibleTiles(page).toList();
+      expect(wanted.any((t) => controller.cache.contains(t.key)), isFalse);
+      expect(controller.tileStandIns(page), isNotEmpty);
+
+      controller.pinching = false;
+      await settle(tester);
+      expect(wanted.every((t) => controller.cache.contains(t.key)), isTrue);
+    });
+  });
+
   group('panning a zoomed page (#175)', () {
     testReader('tiles the budget cannot hold are not rendered over and over', (
       tester,
