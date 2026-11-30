@@ -54,6 +54,7 @@ The short form of both, and the rules for coding agents, are in [AGENTS.md](../A
 | [0015](adr/0015-fresh-editing-instance-before-save.md) | A fresh editing instance before saving removed annotations | Accepted |
 | [0016](adr/0016-area-highlight-appearance.md) | Area highlights carry their own appearance | Accepted |
 | [0017](adr/0017-area-highlight-rounded-corners.md) | Area highlights have slightly rounded corners | Accepted |
+| [0019](adr/0019-note-pages.md) | Note pages are real pages, inserted through page commands | Proposed |
 
 New ADRs start from [the template](adr/0000-template.md).
 
