@@ -114,6 +114,15 @@ class _PigeonPdfSaves implements PdfSaves {
   @override
   Future<void> share(String uri) => _saveAction(() => _hostApi.sharePdf(uri));
 
+  @override
+  Future<({int size, int lastModified})?> documentState(String uri) =>
+      _saveAction(() async {
+        final state = await _hostApi.documentState(uri);
+        return state == null
+            ? null
+            : (size: state.size, lastModified: state.lastModified);
+      });
+
   Future<T> _saveAction<T>(Future<T> Function() action) async {
     try {
       return await action();

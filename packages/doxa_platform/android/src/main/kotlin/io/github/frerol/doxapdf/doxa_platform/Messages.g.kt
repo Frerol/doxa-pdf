@@ -368,6 +368,54 @@ data class PlatformFolderEntry (
 }
 
 /**
+ * A document's size and last change, as its provider reports them
+ * (FR-FILE-008).
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class PlatformDocumentState (
+  /** Bytes; -1 when the provider does not say. */
+  val size: Long,
+  /** Milliseconds since the epoch; -1 when the provider does not say. */
+  val lastModified: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): PlatformDocumentState {
+      val size = pigeonVar_list[0] as Long
+      val lastModified = pigeonVar_list[1] as Long
+      return PlatformDocumentState(size, lastModified)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      size,
+      lastModified,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as PlatformDocumentState
+    return MessagesPigeonUtils.deepEquals(this.size, other.size) && MessagesPigeonUtils.deepEquals(this.lastModified, other.lastModified)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.size)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.lastModified)
+    return result
+  }
+  override fun toString(): String {
+    return "PlatformDocumentState(size=$size, lastModified=$lastModified)"
+  }
+}
+
+/**
  * Where a document is after a rename or a move (FR-FILE-011).
  *
  * Generated class from Pigeon that represents data sent in messages.
@@ -444,6 +492,11 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
       }
       132.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
+          PlatformDocumentState.fromList(it)
+        }
+      }
+      133.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
           PlatformMovedDocument.fromList(it)
         }
       }
@@ -464,8 +517,12 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
         stream.write(131)
         writeValue(stream, value.toList())
       }
-      is PlatformMovedDocument -> {
+      is PlatformDocumentState -> {
         stream.write(132)
+        writeValue(stream, value.toList())
+      }
+      is PlatformMovedDocument -> {
+        stream.write(133)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -528,6 +585,12 @@ interface DoxaPlatformPluginApi {
    * the document with "rw" (no write) when the write flag is missing.
    */
   fun canWrite(uri: String, callback: (Result<Boolean>) -> Unit)
+  /**
+   * The size and last change of the document [uri], or null when it is
+   * gone (FR-FILE-008). Fails with `permissionLost` when the app lost its
+   * grant.
+   */
+  fun documentState(uri: String, callback: (Result<PlatformDocumentState?>) -> Unit)
   /**
    * Writes and verifies the PDF. A failure after writing starts carries the
    * path of the cache backup of the previous contents in its error details.
@@ -861,6 +924,26 @@ interface DoxaPlatformPluginApi {
             val args = message as List<Any?>
             val uriArg = args[0] as String
             api.canWrite(uriArg) { result: Result<Boolean> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(MessagesPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.doxa_platform.DoxaPlatformPluginApi.documentState$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val uriArg = args[0] as String
+            api.documentState(uriArg) { result: Result<PlatformDocumentState?> ->
               val error = result.exceptionOrNull()
               if (error != null) {
                 reply.reply(MessagesPigeonUtils.wrapError(error))
