@@ -254,7 +254,8 @@ void main() {
     });
   }
 
-  test('FR-MARK-009 an area highlight keeps square corners', () {
+  test('FR-MARK-009 an area highlight has small fixed corners, not a '
+      'pill (ADR-0017)', () {
     final path = markupPath(
       TextMarkup(
         id: 'area',
@@ -264,10 +265,26 @@ void main() {
         area: true,
       ),
     );
-    for (final (x, y) in [(10.5, 10.5), (209.5, 10.5), (10.5, 309.5)]) {
-      expect(path.contains(ui.Offset(x, y)), isTrue);
+    // The very corners are cut, by TextMarkup.areaCornerRadius only.
+    for (final (x, y) in [
+      (10.3, 10.3),
+      (209.7, 10.3),
+      (10.3, 309.7),
+      (209.7, 309.7),
+    ]) {
+      expect(path.contains(ui.Offset(x, y)), isFalse, reason: '($x, $y)');
     }
-    expect(path.contains(const ui.Offset(209.5, 309.5)), isTrue);
+    // Next to them, and along the sides of a tall one, it is filled: a
+    // radius by height (a fifth of 300) would cut these away.
+    for (final (x, y) in [
+      (13.0, 13.0),
+      (207.0, 307.0),
+      (10.5, 40.0),
+      (209.5, 280.0),
+      (110.0, 160.0),
+    ]) {
+      expect(path.contains(ui.Offset(x, y)), isTrue, reason: '($x, $y)');
+    }
     expect(path.contains(const ui.Offset(211, 160)), isFalse);
   });
 

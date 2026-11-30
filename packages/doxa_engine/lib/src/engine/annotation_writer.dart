@@ -2,6 +2,7 @@
 
 import 'dart:convert';
 import 'dart:ffi';
+import 'dart:math' as math;
 
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_ink/doxa_ink.dart';
@@ -403,11 +404,7 @@ final class AnnotationWriter {
       '/GS gs ${channel(16)} ${channel(8)} ${channel(0)} rg',
     );
     for (final q in markup.quads) {
-      // p1–p2 run along the top edge and p3–p4 along the bottom one.
-      stream.write(
-        ' ${point(q.p1)} m ${point(q.p2)} l ${point(q.p4)} l '
-        '${point(q.p3)} l h',
-      );
+      _roundedQuad(stream, q, TextMarkup.areaCornerRadius, point);
     }
     stream.write(' f');
     final value = stream.toString().toNativeUtf16().cast<UnsignedShort>();
@@ -420,6 +417,50 @@ final class AnnotationWriter {
     } finally {
       calloc.free(value);
     }
+  }
+
+  /// Writes [q] as a closed path with corners of [radius] (at most half its
+  /// shorter side), each a cubic close to a quarter circle (ADR-0017).
+  static void _roundedQuad(
+    StringBuffer stream,
+    PdfQuad q,
+    double radius,
+    String Function(PdfPoint) point,
+  ) {
+    // p1–p2 run along the top edge and p3–p4 along the bottom one.
+    final corners = [q.p1, q.p2, q.p4, q.p3];
+    double length(PdfPoint a, PdfPoint b) =>
+        math.sqrt(math.pow(b.x - a.x, 2) + math.pow(b.y - a.y, 2));
+    final lengths = [
+      for (var i = 0; i < 4; i++) length(corners[i], corners[(i + 1) % 4]),
+    ];
+    final r = math.min(radius, lengths.reduce(math.min) / 2);
+    // Moves from [from] toward [to] by [d].
+    PdfPoint toward(PdfPoint from, PdfPoint to, double d) {
+      final l = length(from, to);
+      return l == 0
+          ? from
+          : PdfPoint(
+              from.x + (to.x - from.x) * d / l,
+              from.y + (to.y - from.y) * d / l,
+            );
+    }
+
+    // The control points of a cubic quarter circle sit this far along.
+    const k = 0.5523;
+    for (var i = 0; i < 4; i++) {
+      final corner = corners[i];
+      final start = toward(corner, corners[(i + 3) % 4], r);
+      final end = toward(corner, corners[(i + 1) % 4], r);
+      stream.write(i == 0 ? ' ${point(start)} m' : ' ${point(start)} l');
+      if (r > 0) {
+        stream.write(
+          ' ${point(toward(start, corner, r * k))}'
+          ' ${point(toward(end, corner, r * k))} ${point(end)} c',
+        );
+      }
+    }
+    stream.write(' h');
   }
 
   void _createInk(_Page page, InkAnnotation ink) {

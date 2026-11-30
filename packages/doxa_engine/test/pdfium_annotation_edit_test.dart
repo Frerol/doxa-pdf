@@ -198,13 +198,17 @@ void main() {
         expect(read.quads, area.quads);
         expect(read.color, 0x2196F3);
         // Its own appearance, in the new colour and translucent through the
-        // opacity PDFium puts in /GS, draws the square corners.
+        // opacity PDFium puts in /GS, draws corners of the fixed radius
+        // (ADR-0017), the same at any height.
         final streams = _streams(File(path).readAsBytesSync());
         expect(
           streams,
           contains(
             '/GS gs 0.129 0.588 0.953 rg '
-            '100 420 m 300 420 l 300 200 l 100 200 l h f',
+            '100 417.5 m 100 418.88 101.12 420 102.5 420 c '
+            '297.5 420 l 298.88 420 300 418.88 300 417.5 c '
+            '300 202.5 l 300 201.12 298.88 200 297.5 200 c '
+            '102.5 200 l 101.12 200 100 201.12 100 202.5 c h f',
           ),
         );
         expect(streams.where((s) => s.contains('0.596 0.000 rg')), isEmpty);
