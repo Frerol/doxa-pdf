@@ -13,6 +13,7 @@ import '../features/dictionary/dictionary_library.dart';
 import '../features/library/document_identity.dart';
 import '../features/library/library_home.dart';
 import '../features/library/library_repository.dart';
+import '../features/library/original_backups.dart';
 import '../features/settings/app_settings.dart';
 import '../l10n/gen/app_localizations.dart';
 import 'doxa_theme.dart';
@@ -45,6 +46,7 @@ class DoxaApp extends StatefulWidget {
     this.pdfDocuments,
     this.library,
     this.thumbnails,
+    this.backups,
     this.identify,
     this.libraryFolders,
     this.documentFiles,
@@ -62,6 +64,9 @@ class DoxaApp extends StatefulWidget {
   /// The library database; documents are not recorded when null (tests).
   final LibraryRepository? library;
   final ThumbnailStore? thumbnails;
+
+  /// Kept originals of edited documents (FR-SAVE-006); none when null.
+  final OriginalBackups? backups;
 
   /// Library folder access; the platform's on Android by default.
   final LibraryFolders? libraryFolders;
@@ -180,6 +185,26 @@ class _DoxaAppState extends State<DoxaApp> with WidgetsBindingObserver {
     );
   }
 
+  Widget _withDictionaries(BuildContext context, Widget? child) {
+    final dictionaries = widget.dictionaries;
+    final lookup = widget.dictionaryLookup;
+    if (dictionaries == null || lookup == null || child == null) {
+      return child ?? const SizedBox.shrink();
+    }
+    final importer = _importer;
+    final openUri = widget.openUri ?? DoxaPlatform().openUri;
+    return DictionaryScope(
+      library: dictionaries,
+      lookup: lookup,
+      openUri: openUri,
+      importer: importer,
+      downloads: _downloads,
+      child: importer == null
+          ? child
+          : IncomingDictionaries(importer: importer, child: child),
+    );
+  }
+
   Widget _app(AppSettings value) {
     final seed = value.dynamicColor
         ? (_accent ?? doxaSeedColor)
@@ -201,22 +226,15 @@ class _DoxaAppState extends State<DoxaApp> with WidgetsBindingObserver {
       ],
       supportedLocales: AppLocalizations.supportedLocales,
       builder: (context, child) {
-        final dictionaries = widget.dictionaries;
-        final lookup = widget.dictionaryLookup;
-        if (dictionaries == null || lookup == null || child == null) {
-          return child ?? const SizedBox.shrink();
-        }
-        final importer = _importer;
-        return DictionaryScope(
-          library: dictionaries,
-          lookup: lookup,
-          openUri: openUri,
-          importer: importer,
-          downloads: _downloads,
-          child: importer == null
-              ? child
-              : IncomingDictionaries(importer: importer, child: child),
-        );
+        final backups = widget.backups;
+        final scoped = _withDictionaries(context, child);
+        return backups == null
+            ? scoped
+            : OriginalBackupsScope(
+                backups: backups,
+                library: widget.library,
+                child: scoped,
+              );
       },
       home: LibraryHome(
         openUri: openUri,

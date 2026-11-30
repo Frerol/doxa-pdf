@@ -80,6 +80,7 @@ void main() {
         tapZones: false,
         keepZoomOnTurn: true,
         toolbarEdge: ToolbarEdge.left,
+        backupOriginals: true,
         recentColours: [0xFF7048E8, 0xFFE03131],
         lassoRotationSnap: false,
         authorName: 'Placeholder Author',
