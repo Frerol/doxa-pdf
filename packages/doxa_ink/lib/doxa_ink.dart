@@ -13,6 +13,7 @@ export 'src/outline.dart';
 export 'src/pen_nib.dart';
 export 'src/pressure_curve.dart';
 export 'src/resampling.dart';
+export 'src/shape_recognition.dart';
 export 'src/stroke_grouping.dart';
 export 'src/stroke_shapes.dart';
 export 'src/text_snapping.dart';
