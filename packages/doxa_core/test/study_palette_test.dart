@@ -7,7 +7,7 @@ import 'package:test/test.dart';
 void main() {
   test('T-05 FR-MARK-002 default colors and order', () {
     expect(StudyPalette.defaults().colors.map((c) => c.argb), [
-      0xFFFFEB3B,
+      0xFFFFF19B,
       0xFFA5D6A7,
       0xFF90CAF9,
       0xFFF48FB1,
@@ -21,11 +21,10 @@ void main() {
   });
   test('T-05 FR-MARK-011 relabel and clear label', () {
     final palette = StudyPalette.defaults();
+    final colour = palette.colors.first.argb;
     palette.relabel(0, 'Key concepts');
-    expect(
-      palette.colors.first,
-      const StudyColor(0xFFFFEB3B, label: 'Key concepts'),
-    );
+    // The label changes; the colour stays.
+    expect(palette.colors.first, StudyColor(colour, label: 'Key concepts'));
     palette.relabel(0, null);
     expect(palette.colors.first.label, isNull);
     expect(StudyPalette.defaults().colors.first.label, isNull);

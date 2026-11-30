@@ -164,4 +164,19 @@ void main() {
       0xFF000100 + AnnotationTools.maxRecentColours + 2,
     );
   });
+
+  test('FR-MARK-002 the highlighters start with the study palette colours', () {
+    // One yellow for the tools and the swatches (#227).
+    final palette = [
+      for (final colour in StudyPalette.defaults().colors) colour.argb,
+    ];
+    for (final tool in [
+      AnnotationTool.smartHighlighter,
+      AnnotationTool.highlighterPen,
+    ]) {
+      expect([
+        for (final preset in defaultPresets(tool)) preset.colour,
+      ], palette.take(presetsPerTool));
+    }
+  });
 }
