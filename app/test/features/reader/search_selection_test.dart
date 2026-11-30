@@ -134,8 +134,9 @@ void main() {
       addTearDown(selection.dispose);
       expect(await selection.selectWordAt(charCentre(1)), isTrue);
       expect(selection.text, 'hello');
+      // #224: the drag takes whole words.
       await selection.extendTo(charCentre(8));
-      expect(selection.text, 'hello wor');
+      expect(selection.text, 'hello world');
       // Dragging back inside the word keeps the whole word.
       await selection.extendTo(charCentre(0));
       expect(selection.text, 'hello');
@@ -147,12 +148,12 @@ void main() {
         ..beginHandleDrag(start: true)
         ..moveHandle(start: true, screenPoint: charCentre(6));
       expect(selection.text, 'world, ação');
-      // Dragging the start handle past the end keeps the end fixed.
-      selection
-        ..beginHandleDrag(start: true)
-        ..moveHandle(start: true, screenPoint: charCentre(16))
-        ..moveHandle(start: true, screenPoint: charCentre(15));
-      expect(selection.text, 'ão');
+      // #224: back inside the word, the handle follows the char...
+      selection.moveHandle(start: true, screenPoint: charCentre(7));
+      expect(selection.text, 'orld, ação');
+      // ...and out across words, it takes whole words again.
+      selection.moveHandle(start: true, screenPoint: charCentre(3));
+      expect(selection.text, 'hello world, ação');
       selection.moveHandle(start: true, screenPoint: charCentre(6));
       expect(selection.text, 'world, ação');
       final (start, end) = selection.handles()!;
@@ -160,6 +161,33 @@ void main() {
       expect(end.dx, closeTo(82 + 160, 1e-9));
       selection.clear();
       expect(reader.highlights(HighlightLayer.selection, 0), isEmpty);
+      await settle(tester);
+    });
+
+    testWidgets('#224 a drag grows by words, and by chars back inside a word', (
+      tester,
+    ) async {
+      final reader = await controllerFor(tester);
+      final selection = TextSelectionController(reader);
+      addTearDown(selection.dispose);
+      await selection.selectWordAt(charCentre(8));
+      expect(selection.text, 'world');
+      await selection.extendTo(charCentre(14));
+      expect(selection.text, 'world, ação');
+      await selection.extendTo(charCentre(13));
+      expect(selection.text, 'world, a');
+      // Backward from the long-pressed word, whole words again.
+      await selection.extendTo(charCentre(1));
+      expect(selection.text, 'hello world');
+      // The end handle shrinks by chars inside a word, then grows by words.
+      selection
+        ..beginHandleDrag(start: false)
+        ..moveHandle(start: false, screenPoint: charCentre(9));
+      expect(selection.text, 'hello world');
+      selection.moveHandle(start: false, screenPoint: charCentre(8));
+      expect(selection.text, 'hello wor');
+      selection.moveHandle(start: false, screenPoint: charCentre(15));
+      expect(selection.text, 'hello world, ação');
       await settle(tester);
     });
 
