@@ -66,6 +66,18 @@ class PlatformFolderEntry {
   int? lastModified;
 }
 
+/// A document's size and last change, as its provider reports them
+/// (FR-FILE-008).
+class PlatformDocumentState {
+  PlatformDocumentState(this.size, this.lastModified);
+
+  /// Bytes; -1 when the provider does not say.
+  int size;
+
+  /// Milliseconds since the epoch; -1 when the provider does not say.
+  int lastModified;
+}
+
 /// Where a document is after a rename or a move (FR-FILE-011).
 class PlatformMovedDocument {
   PlatformMovedDocument(this.uri, this.displayName, this.persisted);
@@ -160,6 +172,12 @@ abstract class DoxaPlatformPluginApi {
   /// the document with "rw" (no write) when the write flag is missing.
   @asyncCallback
   bool canWrite(String uri);
+
+  /// The size and last change of the document [uri], or null when it is
+  /// gone (FR-FILE-008). Fails with `permissionLost` when the app lost its
+  /// grant.
+  @asyncCallback
+  PlatformDocumentState? documentState(String uri);
 
   /// Writes and verifies the PDF. A failure after writing starts carries the
   /// path of the cache backup of the previous contents in its error details.

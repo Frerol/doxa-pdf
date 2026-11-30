@@ -1231,5 +1231,25 @@
         "type": "String"
       }
     }
-  }
+  },
+  "fileChangedOutside": "The file changed outside Doxa",
+  "fileChangedOutsideHint": "Another app changed {name} after Doxa opened it. Your annotations are kept and were not saved over it. Save them as a copy, or overwrite the file?",
+  "@fileChangedOutsideHint": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fileRemovedOutside": "The file is gone",
+  "fileRemovedOutsideHint": "{name} was moved or deleted outside Doxa. The document stays open, read-only, and your annotations are kept. Save them as a copy?",
+  "@fileRemovedOutsideHint": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fileChangedLater": "Later",
+  "fileOverwrite": "Overwrite"
 }

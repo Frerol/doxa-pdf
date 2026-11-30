@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
@@ -273,6 +274,8 @@ class _ReaderPageState extends State<ReaderPage> {
         _controller?.annotationSession?.backgroundSave();
       },
       onPause: () => _controller?.annotationSession?.backgroundSave(),
+      // Another app may have changed the file meanwhile (FR-FILE-008).
+      onResume: () => unawaited(_checkFile()),
     );
     _opening = _open();
     widget.settings?.addListener(_onSettings);
@@ -414,6 +417,89 @@ class _ReaderPageState extends State<ReaderPage> {
     }
   }
 
+  /// The size and last change of the document at [location].
+  static Future<DocumentFileState?> _fileState(
+    String location,
+    DoxaPlatform? platform,
+  ) async {
+    final uri = Uri.parse(location);
+    if (uri.scheme == 'content') {
+      return platform?.pdfSaves.documentState(location);
+    }
+    final file = File(uri.toFilePath());
+    if (!await file.exists()) return null;
+    final stat = await file.stat();
+    return (
+      size: stat.size,
+      lastModified: stat.modified.millisecondsSinceEpoch,
+    );
+  }
+
+  /// The change last shown, so one change is told once.
+  ExternalChange? _toldChange;
+
+  Future<void> _checkFile() async {
+    final session = _controller?.annotationSession;
+    if (session == null || !widget.active) return;
+    final change = await session.checkFile();
+    if (change == null) {
+      _toldChange = null;
+    } else {
+      _onExternalChange(change);
+    }
+  }
+
+  /// Tells that another app changed or removed the file, and offers what
+  /// keeps the user's changes (FR-FILE-008).
+  void _onExternalChange(ExternalChange change) {
+    if (!mounted || change == _toldChange) return;
+    _toldChange = change;
+    final session = _controller?.annotationSession;
+    if (session == null) return;
+    final l10n = AppLocalizations.of(context);
+    final canCopy = session.saf != null;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(
+            change == ExternalChange.removed
+                ? l10n.fileRemovedOutside
+                : l10n.fileChangedOutside,
+          ),
+          content: Text(
+            change == ExternalChange.removed
+                ? l10n.fileRemovedOutsideHint(widget.title)
+                : l10n.fileChangedOutsideHint(widget.title),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(l10n.fileChangedLater),
+            ),
+            if (canCopy)
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  unawaited(session.saveCopy());
+                },
+                child: Text(l10n.originalSaveCopy),
+              ),
+            if (change == ExternalChange.changed)
+              FilledButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  _toldChange = null;
+                  unawaited(session.overwrite());
+                },
+                child: Text(l10n.fileOverwrite),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _openAnnotationSession(ReaderController controller) async {
     final library = widget.library;
     final id = widget.libraryId;
@@ -450,6 +536,8 @@ class _ReaderPageState extends State<ReaderPage> {
             controller.eraserCursor.value != null,
         autosave: widget.settings?.value.annotationAutosave ?? true,
         backups: OriginalBackupsScope.maybeOf(context),
+        fileState: () => _fileState(location, android ? platform : null),
+        onExternalChange: _onExternalChange,
         backupOriginals: () => widget.settings?.value.backupOriginals ?? false,
         saf: android ? platform.pdfSaves : null,
         cacheDirectory: android
@@ -523,6 +611,7 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   void _attachSession(ReaderController controller, AnnotationSession session) {
+    unawaited(session.watchFile());
     // Rebuilds so the tool row's undo and redo follow the session.
     setState(() => controller.annotationSession = session);
     controller.liveStroke.addListener(session.onStrokeChanged);
