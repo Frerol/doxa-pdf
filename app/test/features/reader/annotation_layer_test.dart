@@ -524,6 +524,64 @@ void main() {
       );
     });
 
+    testWidgets('after a pinch, ink tiles start one frame at a time, not in '
+        'a burst (#201)', (tester) async {
+      var rasterised = 0;
+      final page = _page(0, const PdfPoint(0, 0));
+      final controller = await _show(
+        tester,
+        page.page,
+        annotations: [
+          InkAnnotation(
+            id: DoxaMarker.newId(),
+            pageIndex: 0,
+            strokes: [
+              for (var y = 20.0; y < 600; y += 40)
+                InkStroke([PdfPoint(0, y), PdfPoint(400, y)]),
+            ],
+            width: 30,
+            byDoxa: true,
+          ),
+        ],
+        // Done at once, so only the budget holds the next one back.
+        rasterizer: (p, w, h) async {
+          rasterised++;
+          return p.toImageSync(w, h);
+        },
+      );
+      controller.pinching = true;
+      controller.zoomTo(2.5);
+      await _settle(tester);
+      final wanted = controller
+          .visibleTiles(0)
+          .where((t) => controller.inksOn(t, InkTool.pen).isNotEmpty)
+          .toList();
+      expect(wanted.length, greaterThan(2));
+
+      final before = rasterised;
+      controller.pinching = false;
+      // Completions within this frame start nothing more.
+      await tester.idle();
+      expect(rasterised - before, ReaderController.maxInkStartsPerFrame);
+      for (var frame = 1; frame <= 3; frame++) {
+        await tester.pump(const Duration(milliseconds: 11));
+        expect(
+          rasterised - before,
+          lessThanOrEqualTo(
+            (frame + 1) * ReaderController.maxInkStartsPerFrame,
+          ),
+        );
+      }
+      for (var i = 0; i < wanted.length * 2; i++) {
+        await tester.pump(const Duration(milliseconds: 11));
+      }
+      // The screen's tiles still all come.
+      expect(
+        wanted.map((t) => controller.inkTile(t, InkTool.pen)),
+        everyElement(isNotNull),
+      );
+    });
+
     testWidgets('a page a pinch brings on screen gets its ink preview '
         'before the fingers lift (#175)', (tester) async {
       final page = _page(0, const PdfPoint(0, 0));

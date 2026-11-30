@@ -606,6 +606,36 @@ final class ReaderController {
   /// spreads its work over frames.
   static const maxInkRasterizing = 4;
 
+  /// At most this many ink rasterisations start in one frame. Recording
+  /// one takes the UI thread and rasterising it the raster thread, so the
+  /// tiles a pinch leaves behind come one frame at a time instead of in a
+  /// burst that drops frames (#201).
+  static const maxInkStartsPerFrame = 1;
+  int _inkStartsThisFrame = 0;
+  bool _inkFrameScheduled = false;
+
+  /// Takes one start from this frame's budget; false when it is spent.
+  /// Either way, the budget renews after the frame and [_ensureInk] goes
+  /// on from there.
+  bool _takeInkStart() {
+    _renewInkBudgetAfterFrame();
+    if (_inkStartsThisFrame >= maxInkStartsPerFrame) return false;
+    _inkStartsThisFrame++;
+    return true;
+  }
+
+  void _renewInkBudgetAfterFrame() {
+    if (_inkFrameScheduled) return;
+    _inkFrameScheduled = true;
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        _inkFrameScheduled = false;
+        _inkStartsThisFrame = 0;
+        _ensureInk();
+      })
+      ..ensureVisualUpdate();
+  }
+
   /// The width in pixels of a page's ink preview: one bitmap of all its
   /// ink, which stands in while tiles of a new zoom level rasterise, so a
   /// pinch never replays vectors (about 4 MB per page and tool).
@@ -662,7 +692,8 @@ final class ReaderController {
   /// Starts rasterising [inks] of [page] that cover [destination] into a
   /// [width] × [height] image cached as [key], unless it is cached, was
   /// tried since the last change, or there is nothing to draw. Returns
-  /// false when enough are already rasterising.
+  /// false when enough are already rasterising or this frame's starts are
+  /// spent; the next frame goes on.
   bool _rasterize(
     String key,
     int page,
@@ -677,6 +708,7 @@ final class ReaderController {
     }
     final matrix = userToDocument(page);
     if (matrix == null) return true;
+    if (!_takeInkStart()) return false;
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder)
       ..scale(width / destination.width)
