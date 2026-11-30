@@ -1290,7 +1290,12 @@ class _SelectionBar extends StatelessWidget {
       author: tools.author,
     );
     selection.clear();
-    if (markup != null) unawaited(record(AddAnnotations([markup])));
+    if (markup == null) return;
+    unawaited(
+      record(
+        addMarkup(markup, text, reader.annotations.page(text.pageIndex).values),
+      ),
+    );
   }
 
   @override
