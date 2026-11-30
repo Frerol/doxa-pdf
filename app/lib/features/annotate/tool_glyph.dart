@@ -77,6 +77,10 @@ double contrastRatio(Color a, Color b) {
 /// WCAG 2.1 SC 1.4.11: non-text elements need 3:1 against what is behind.
 const minimumGlyphContrast = 3.0;
 
+/// WCAG 2.1 SC 1.4.3: text needs 4.5:1; the letter on the highlighter's
+/// band is held to it.
+const minimumLetterContrast = 4.5;
+
 class ToolGlyphPainter extends CustomPainter {
   ToolGlyphPainter({
     required this.tool,
@@ -91,6 +95,23 @@ class ToolGlyphPainter extends CustomPainter {
   final Color colour;
   final Color background;
   final TextStyle textStyle;
+
+  /// The colour of the letter A on the smart highlighter's band: the
+  /// foreground when it reads well on the band, else dark or white,
+  /// whichever reads better (#225).
+  Color get letterOnBand {
+    final band = colour.withValues(alpha: 1);
+    if (contrastRatio(foreground.withValues(alpha: 1), band) >=
+        minimumLetterContrast) {
+      return foreground;
+    }
+    return contrastRatio(_darkLetter, band) >= contrastRatio(_lightLetter, band)
+        ? _darkLetter
+        : _lightLetter;
+  }
+
+  static const _darkLetter = Color(0xFF161A23);
+  static const _lightLetter = Color(0xFFFFFFFF);
 
   /// Whether the coloured part needs an outline to be seen.
   bool get outlined =>
@@ -144,7 +165,9 @@ class ToolGlyphPainter extends CustomPainter {
           fontSize: s * 0.66,
           fontWeight: FontWeight.w700,
           height: 1,
-          color: foreground,
+          color: tool == AnnotationTool.smartHighlighter
+              ? letterOnBand
+              : foreground,
         ),
       ),
       textDirection: TextDirection.ltr,
