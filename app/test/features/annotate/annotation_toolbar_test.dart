@@ -424,6 +424,42 @@ void main() {
     final handle = tester.getRect(find.byTooltip('Move the toolbar'));
     expect(handle.bottom, lessThanOrEqualTo(800 - taskbar));
   });
+
+  testWidgets('#222 drawn over the page, the row adds its size to the '
+      'page\'s padding at its edge', (tester) async {
+    _screen(tester, const Size(1280, 800));
+    final tools = AnnotationTools();
+    addTearDown(tools.dispose);
+    late EdgeInsets padding;
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: AnnotationDock(
+            tools: tools,
+            history: null,
+            overlay: true,
+            child: Builder(
+              builder: (context) {
+                padding = MediaQuery.paddingOf(context);
+                return const SizedBox.expand();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final row = tester.getRect(find.byType(AnnotationToolRow));
+    expect(padding.top, row.bottom);
+    expect(padding.left, 0);
+
+    tools.dock(ToolbarEdge.left);
+    await tester.pump();
+    await tester.pump();
+    final rail = tester.getRect(find.byType(AnnotationToolRow));
+    expect(padding.left, rail.right);
+    expect(padding.top, 0);
+  });
 }
 
 class _Counted extends StatefulWidget {

@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
@@ -69,6 +70,9 @@ class AnnotationDock extends StatefulWidget {
 class _AnnotationDockState extends State<AnnotationDock> {
   bool _dragging = false;
 
+  /// How far the row reaches into the page when drawn over it.
+  double _rowExtent = 0;
+
   // The page moves between layouts (edges, overlay, hidden row) without
   // being rebuilt from scratch: the reader keeps its state.
   final _pageKey = GlobalKey();
@@ -124,9 +128,32 @@ class _AnnotationDockState extends State<AnnotationDock> {
     final Widget docked;
     if (widget.overlay) {
       final padding = MediaQuery.paddingOf(context);
+      // The page learns how much the row covers, so what it places at that
+      // edge (the page indicator, the selection bar) stays clear of it.
+      final covered = _rowExtent;
       docked = Stack(
         children: [
-          Positioned.fill(child: page),
+          Positioned.fill(
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                padding: padding.copyWith(
+                  top: edge == ToolbarEdge.top
+                      ? padding.top + covered
+                      : padding.top,
+                  bottom: edge == ToolbarEdge.bottom
+                      ? padding.bottom + covered
+                      : padding.bottom,
+                  left: edge == ToolbarEdge.left
+                      ? padding.left + covered
+                      : padding.left,
+                  right: edge == ToolbarEdge.right
+                      ? padding.right + covered
+                      : padding.right,
+                ),
+              ),
+              child: page,
+            ),
+          ),
           Positioned(
             top: edge == ToolbarEdge.bottom ? null : padding.top,
             bottom: edge == ToolbarEdge.top ? null : padding.bottom,
@@ -139,7 +166,15 @@ class _AnnotationDockState extends State<AnnotationDock> {
               removeBottom: true,
               removeLeft: true,
               removeRight: true,
-              child: row,
+              child: _Measured(
+                onSize: (size) {
+                  final extent = edge.vertical ? size.width : size.height;
+                  if (extent != _rowExtent) {
+                    setState(() => _rowExtent = extent);
+                  }
+                },
+                child: row,
+              ),
             ),
           ),
           if (presetBar != null)
@@ -598,5 +633,38 @@ class _PresetButton extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Reports its child's size after each layout that changes it.
+class _Measured extends SingleChildRenderObjectWidget {
+  const _Measured({required this.onSize, required super.child});
+
+  final ValueChanged<Size> onSize;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMeasured(onSize);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMeasured renderObject) {
+    renderObject.onSize = onSize;
+  }
+}
+
+class _RenderMeasured extends RenderProxyBox {
+  _RenderMeasured(this.onSize);
+
+  ValueChanged<Size> onSize;
+  Size? _reported;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    if (size == _reported) return;
+    _reported = size;
+    final reported = size;
+    // After this frame's layout, so the page rebuilds with the new padding.
+    WidgetsBinding.instance.addPostFrameCallback((_) => onSize(reported));
   }
 }
