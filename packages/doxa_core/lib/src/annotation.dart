@@ -199,9 +199,14 @@ final class TextMarkup extends Annotation {
   final String? text;
 
   /// Whether this is an area highlight: one rectangle dragged over a
-  /// figure or a scanned page, not over words (FR-MARK-009). It keeps
-  /// square corners and carries its own appearance (ADR-0016).
+  /// figure or a scanned page, not over words (FR-MARK-009). It carries its
+  /// own appearance (ADR-0016), with corners of [areaCornerRadius].
   final bool area;
+
+  /// The corner radius of an area highlight in PDF points, at most half
+  /// its shorter side: about what a text highlight has on an ordinary
+  /// line, and the same at any height (ADR-0017).
+  static const areaCornerRadius = 2.5;
 
   @override
   String get subtype => kind.subtype;

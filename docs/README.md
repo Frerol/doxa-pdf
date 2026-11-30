@@ -53,6 +53,7 @@ The short form of both, and the rules for coding agents, are in [AGENTS.md](../A
 | [0014](adr/0014-tabler-icons-and-tool-glyphs.md) | Tabler Icons, and the app's own glyphs for annotation tools | Accepted |
 | [0015](adr/0015-fresh-editing-instance-before-save.md) | A fresh editing instance before saving removed annotations | Accepted |
 | [0016](adr/0016-area-highlight-appearance.md) | Area highlights carry their own appearance | Accepted |
+| [0017](adr/0017-area-highlight-rounded-corners.md) | Area highlights have slightly rounded corners | Accepted |
 
 New ADRs start from [the template](adr/0000-template.md).
 

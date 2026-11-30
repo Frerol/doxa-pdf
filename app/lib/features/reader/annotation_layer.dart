@@ -201,10 +201,10 @@ ui.Path markupPath(TextMarkup markup) {
     ], true);
     const line = 0.08;
     switch (markup.kind) {
-      // An area highlight keeps the square corners its appearance has in
-      // other readers (FR-MARK-009).
+      // An area highlight has the fixed corners its appearance has in
+      // other readers (FR-MARK-009, ADR-0017).
       case MarkupKind.highlight when markup.area:
-        band(0, 1);
+        _roundedHighlight(path, q, radius: TextMarkup.areaCornerRadius);
       case MarkupKind.highlight:
         _roundedHighlight(path, q);
       case MarkupKind.underline:
@@ -219,7 +219,10 @@ ui.Path markupPath(TextMarkup markup) {
 }
 
 /// Rounds the corners along the quad's own edges in PDF user space.
-void _roundedHighlight(ui.Path path, PdfQuad q) {
+///
+/// The radius is a fifth of the quad's height, as a text highlight, or
+/// [radius]; never more than half the shorter side.
+void _roundedHighlight(ui.Path path, PdfQuad q, {double? radius}) {
   final corners = [
     for (final p in [q.p1, q.p3, q.p4, q.p2]) ui.Offset(p.x, p.y),
   ];
@@ -228,10 +231,13 @@ void _roundedHighlight(ui.Path path, PdfQuad q) {
     (i) => corners[(i + 1) % corners.length] - corners[i],
   );
   final lengths = edges.map((edge) => edge.distance).toList();
-  final radius = math.min(lengths.first * 0.2, lengths.reduce(math.min) / 2);
-  if (!(radius > 0)) return;
+  final r = math.min(
+    radius ?? lengths.first * 0.2,
+    lengths.reduce(math.min) / 2,
+  );
+  if (!(r > 0)) return;
   final insets = [
-    for (final (i, edge) in edges.indexed) edge * (radius / lengths[i]),
+    for (final (i, edge) in edges.indexed) edge * (r / lengths[i]),
   ];
   for (final (i, corner) in corners.indexed) {
     final start = corner - insets[(i + corners.length - 1) % corners.length];
