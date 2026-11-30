@@ -896,6 +896,11 @@ class _ReaderPageState extends State<ReaderPage> {
                     ),
                   ),
                 ),
+                if (c.info.pageCount > 0)
+                  readerPageIndicator(
+                    controller: c,
+                    onGoToPage: () => _goToPage(c),
+                  ),
                 if (showBars && c.info.pageCount > 0)
                   ...readerChrome(
                     controller: c,

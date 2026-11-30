@@ -128,8 +128,8 @@ Generic requirements for the reader, written from observations of the reference 
 Each point below is the target for alpha 1 unless it names a feature that is not built yet; a feature that is not built is never shown.
 
 **Bars and taps**
-- A **single tap in the middle** of the page hides the app bar, the tab row, the page indicator, the scrubber, the history control and the
-  system bars together; the next tap shows them again. This works in every mode, not only in full screen (#95). At fit zoom the page re-fits to the taller area.
+- A **single tap in the middle** of the page hides the app bar, the tab row, the scrubber, the history control and the
+  system bars together (the page indicator stays, below); the next tap shows them again. This works in every mode, not only in full screen (#95). At fit zoom the page re-fits to the taller area.
 - Bars **never hide on scroll**.
 - With the edge-tap option on, a tap within about the outer **10–15% of the screen width** turns to the previous or next page (or spread)
   and does not toggle the bars.
@@ -138,6 +138,8 @@ Each point below is the target for alpha 1 unless it names a feature that is not
 - The **page indicator** sits at the top left of the page area, under the tab row: the page label, then the position and total, for
   example "iv (6 / 120)". In a spread it names the last visible page. At fit zoom in paged layouts it is a plain strip; when zoomed in or
   scrolling continuously it becomes a small floating pill over the page. The page number leaves the app bar.
+  It **stays visible when the bars hide and in full screen**, at the same place, below the tool row when the row is drawn over the page
+  there (maintainer decision 2026-11-30, #222).
 - A **scrubber grip** sits on the bottom edge of the page area. Its position across the width maps to the page. Dragging it turns pages live
   and updates the indicator, with a thin track shown only while dragging and no preview bubble. In vertical scrolling it moves to the right
   edge and works as a fast-scroll handle. Its range follows the page area, so it shrinks when the side panel is open.
