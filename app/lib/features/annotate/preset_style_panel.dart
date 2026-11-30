@@ -210,6 +210,17 @@ class PresetStylePanel extends StatelessWidget {
                       update(preset.copyWith(opacity: opacity)),
                 ),
               ],
+              if (tool == AnnotationTool.smartHighlighter) ...[
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  key: const ValueKey('area'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l10n.toolStyleArea),
+                  subtitle: Text(l10n.toolStyleAreaHint),
+                  value: preset.area,
+                  onChanged: (value) => update(preset.copyWith(area: value)),
+                ),
+              ],
               if (tool.kind == ToolKind.pen)
                 ..._penSettings(context, preset, update),
               if (tool == AnnotationTool.eraser)

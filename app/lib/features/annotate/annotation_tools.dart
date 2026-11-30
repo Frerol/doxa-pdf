@@ -91,6 +91,7 @@ final class ToolPreset {
     this.stabilisation = Stabilisation.off,
     this.eraserMode = EraserMode.partial,
     this.inkOnly = true,
+    this.area = false,
     this.extra = const {},
   });
 
@@ -120,6 +121,10 @@ final class ToolPreset {
 
   /// Whether the eraser leaves text markup in place.
   final bool inkOnly;
+
+  /// Whether the text highlighter draws a rectangle instead of marking
+  /// words: an area highlight, for figures and scanned pages (FR-MARK-009).
+  final bool area;
   final Map<String, Object?> extra;
 
   static const _known = {
@@ -133,6 +138,7 @@ final class ToolPreset {
     'stabilisation',
     'eraserMode',
     'inkOnly',
+    'area',
   };
 
   Color get color => Color(colour);
@@ -148,6 +154,7 @@ final class ToolPreset {
     Stabilisation? stabilisation,
     EraserMode? eraserMode,
     bool? inkOnly,
+    bool? area,
   }) => ToolPreset(
     colour: colour ?? this.colour,
     width: width ?? this.width,
@@ -159,6 +166,7 @@ final class ToolPreset {
     stabilisation: stabilisation ?? this.stabilisation,
     eraserMode: eraserMode ?? this.eraserMode,
     inkOnly: inkOnly ?? this.inkOnly,
+    area: area ?? this.area,
     extra: extra,
   );
 
@@ -174,6 +182,7 @@ final class ToolPreset {
     'stabilisation': stabilisation.name,
     'eraserMode': eraserMode.name,
     'inkOnly': inkOnly,
+    'area': area,
   };
 
   /// Broken values fall back to [fallback]'s, so a damaged row never hides
@@ -188,6 +197,7 @@ final class ToolPreset {
     final pressure = json['pressure'];
     final straightLine = json['straightLine'];
     final inkOnly = json['inkOnly'];
+    final area = json['area'];
     return ToolPreset(
       colour: colour is int && colour >= 0 && colour <= 0xffffffff
           ? colour | 0xff000000
@@ -209,6 +219,7 @@ final class ToolPreset {
       eraserMode:
           _named(EraserMode.values, json['eraserMode']) ?? fallback.eraserMode,
       inkOnly: inkOnly is bool ? inkOnly : fallback.inkOnly,
+      area: area is bool ? area : fallback.area,
       extra: {
         for (final entry in json.entries)
           if (!_known.contains(entry.key)) entry.key: entry.value,
@@ -232,6 +243,7 @@ final class ToolPreset {
       stabilisation == other.stabilisation &&
       eraserMode == other.eraserMode &&
       inkOnly == other.inkOnly &&
+      area == other.area &&
       _sameExtra(extra, other.extra);
 
   static bool _sameExtra(Map<String, Object?> a, Map<String, Object?> b) =>
@@ -249,6 +261,7 @@ final class ToolPreset {
     stabilisation,
     eraserMode,
     inkOnly,
+    area,
   );
 }
 

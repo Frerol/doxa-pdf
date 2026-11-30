@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
@@ -90,6 +91,10 @@ bool quadContains(PdfQuad quad, PdfPoint point) {
 /// that does not start on text marks nothing; free highlighter strokes are
 /// the highlighter pen's (maintainer decision 2026-11-28).
 ///
+/// In its Rectangle mode, the text highlighter draws an area highlight
+/// instead: the rectangle from where the drag started to where it is, on
+/// any page, with or without text (FR-MARK-009).
+///
 /// The tool stays active afterwards and the new markup is not selected, so
 /// passages can be marked one after another.
 final class MarkupInput implements PageInput {
@@ -116,6 +121,7 @@ final class MarkupInput implements PageInput {
   Offset _from = Offset.zero;
   bool _moved = false;
   bool _previewed = false;
+  bool _area = false;
   final _points = <PdfPoint>[];
 
   /// A markup tool with a session to record in, for a stylus or a mouse
@@ -146,9 +152,15 @@ final class MarkupInput implements PageInput {
     final page = layout.pageAt(point);
     if (!layout.pageRect(page).contains(point)) return;
     _tool = tool;
-    _preset = tools.preset(tool);
+    final preset = _preset = tools.preset(tool);
     _page = page;
     _from = position;
+    _area = tool == AnnotationTool.smartHighlighter && (preset?.area ?? false);
+    if (_area) {
+      // A rectangle needs no text.
+      _addPoint(position);
+      return;
+    }
     final loading = _loading = _load(page);
     unawaited(
       loading.then((text) {
@@ -176,7 +188,11 @@ final class MarkupInput implements PageInput {
     if (_page == null) return;
     if ((position - _from).distance > kTouchSlop) _moved = true;
     _addPoint(position);
-    _updateRange();
+    if (_area) {
+      _previewArea();
+    } else {
+      _updateRange();
+    }
   }
 
   @override
@@ -185,9 +201,18 @@ final class MarkupInput implements PageInput {
     final loading = _loading;
     final points = List.of(_points);
     final moved = _moved;
+    final area = _area;
     _clearPreview();
     _reset();
     if (page == null || tool == null || preset == null || !moved) return;
+    if (area) {
+      final markup = _areaMarkup(preset, page, points);
+      final record = apply();
+      if (markup != null && record != null) {
+        unawaited(record(AddAnnotations([markup])));
+      }
+      return;
+    }
     unawaited(() async {
       final text = await loading;
       final command = _commit(tool, preset, page, text, points);
@@ -223,6 +248,51 @@ final class MarkupInput implements PageInput {
       modified: _clock(),
     );
     return markup == null ? null : AddAnnotations([markup]);
+  }
+
+  /// An area highlight over the rectangle of [points]' first and last,
+  /// or null when it has no area.
+  TextMarkup? _areaMarkup(ToolPreset preset, int page, List<PdfPoint> points) {
+    final rect = _areaRect(points);
+    if (rect == null) return null;
+    return TextMarkup(
+      id: DoxaMarker.newId(),
+      pageIndex: page,
+      kind: MarkupKind.highlight,
+      quads: [PdfQuad.fromRect(rect)],
+      area: true,
+      color: preset.colour & 0xFFFFFF,
+      opacity: preset.opacity,
+      author: tools.author,
+      modified: _clock(),
+      byDoxa: true,
+    );
+  }
+
+  /// The rectangle between [points]' first and last, in user space; null
+  /// when it is thinner than a point.
+  static PdfRect? _areaRect(List<PdfPoint> points) {
+    if (points.length < 2) return null;
+    final a = points.first, b = points.last;
+    final rect = PdfRect(
+      math.min(a.x, b.x),
+      math.min(a.y, b.y),
+      math.max(a.x, b.x),
+      math.max(a.y, b.y),
+    );
+    if (rect.right - rect.left < 1 || rect.top - rect.bottom < 1) return null;
+    return rect;
+  }
+
+  /// Previews the rectangle the highlighter will mark.
+  void _previewArea() {
+    final page = _page;
+    final rect = _areaRect(_points);
+    if (page == null || !_moved || rect == null) return;
+    _previewed = true;
+    reader.setHighlights(HighlightLayer.draft, {
+      page: [rect],
+    });
   }
 
   void _addPoint(Offset position) {
@@ -272,6 +342,7 @@ final class MarkupInput implements PageInput {
     _loading = null;
     _moved = false;
     _previewed = false;
+    _area = false;
     _points.clear();
     _from = Offset.zero;
   }

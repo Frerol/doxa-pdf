@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
@@ -34,6 +36,25 @@ TextMarkup _markup(int page, {String? id, int color = 0x00FF00}) => TextMarkup(
   modified: _when,
   byDoxa: true,
 );
+
+/// The decoded content of every Flate stream in a PDF file.
+List<String> _streams(Uint8List bytes) {
+  final text = latin1.decode(bytes);
+  return [
+    for (final match in RegExp(
+      r'stream\r?\n',
+    ).allMatches(text).where((m) => m.start == 0 || text[m.start - 1] != 'd'))
+      ?_inflate(bytes, match.end),
+  ];
+}
+
+String? _inflate(Uint8List bytes, int start) {
+  try {
+    return latin1.decode(ZLibDecoder().convert(bytes.sublist(start)));
+  } on FormatException {
+    return null;
+  }
+}
 
 void main() {
   late PdfiumEngine engine;
@@ -141,6 +162,58 @@ void main() {
       expect(readPen.author, 'Ana');
       expect(readMarker.author, isNull);
     });
+
+    test(
+      'FR-MARK-009 an area highlight keeps its colour, opacity and '
+      'rectangle through a change and a save, and has an appearance',
+      () async {
+        final doc = await openCopy('annotations.pdf');
+        final area = TextMarkup(
+          id: DoxaMarker.newId(),
+          pageIndex: 1,
+          kind: MarkupKind.highlight,
+          quads: [PdfQuad.fromRect(const PdfRect(100, 200, 300, 420))],
+          area: true,
+          color: 0xFF9800,
+          opacity: 0.4,
+          byDoxa: true,
+        );
+        await engine.addAnnotations(doc, [area]);
+        final added = await find<TextMarkup>(doc, 1, area.id);
+        expect(added.area, isTrue);
+        expect(added.quads, area.quads);
+        expect(added.color, 0xFF9800);
+        expect(added.opacity, closeTo(0.4, 1 / 255));
+
+        await engine.updateAnnotation(doc, added.copyWith(color: 0x2196F3));
+        final dir = Directory.systemTemp.createTempSync('doxa-area-');
+        addTearDown(() => dir.deleteSync(recursive: true));
+        final path = '${dir.path}/area.pdf';
+        expect(await engine.save(doc, path), isA<Saved>());
+        final reopened =
+            ((await engine.open(FileSource(path))) as DocumentOpened).handle;
+        addTearDown(() => engine.close(reopened));
+        final read = await find<TextMarkup>(reopened, 1, area.id);
+        expect(read.area, isTrue);
+        expect(read.quads, area.quads);
+        expect(read.color, 0x2196F3);
+        // Its own appearance, in the new colour and translucent through the
+        // opacity PDFium puts in /GS, draws the square corners.
+        final streams = _streams(File(path).readAsBytesSync());
+        expect(
+          streams,
+          contains(
+            '/GS gs 0.129 0.588 0.953 rg '
+            '100 420 m 300 420 l 300 200 l 100 200 l h f',
+          ),
+        );
+        expect(streams.where((s) => s.contains('0.596 0.000 rg')), isEmpty);
+
+        // A text highlight is not an area and has no appearance of its own.
+        final text = await find<TextMarkup>(reopened, 0, _doxaHighlight);
+        expect(text.area, isFalse);
+      },
+    );
 
     test('only Doxa ids, only once, and only markup or ink', () async {
       final doc = await openCopy('annotations.pdf');

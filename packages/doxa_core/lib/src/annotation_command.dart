@@ -437,6 +437,7 @@ Annotation translateAnnotation(Annotation annotation, double dx, double dy) {
         for (final q in a.quads) PdfQuad(p(q.p1), p(q.p2), p(q.p3), p(q.p4)),
       ],
       text: a.text,
+      area: a.area,
       color: a.color,
       opacity: a.opacity,
       author: a.author,

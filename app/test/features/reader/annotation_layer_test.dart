@@ -254,6 +254,23 @@ void main() {
     });
   }
 
+  test('FR-MARK-009 an area highlight keeps square corners', () {
+    final path = markupPath(
+      TextMarkup(
+        id: 'area',
+        pageIndex: 0,
+        kind: MarkupKind.highlight,
+        quads: [PdfQuad.fromRect(const PdfRect(10, 10, 210, 310))],
+        area: true,
+      ),
+    );
+    for (final (x, y) in [(10.5, 10.5), (209.5, 10.5), (10.5, 309.5)]) {
+      expect(path.contains(ui.Offset(x, y)), isTrue);
+    }
+    expect(path.contains(const ui.Offset(209.5, 309.5)), isTrue);
+    expect(path.contains(const ui.Offset(211, 160)), isFalse);
+  });
+
   group('Doxa annotations over the page (ADR-0005 §4)', () {
     for (final rotation in [0, 90]) {
       for (final origin in [const PdfPoint(0, 0), const PdfPoint(37.5, 62)]) {

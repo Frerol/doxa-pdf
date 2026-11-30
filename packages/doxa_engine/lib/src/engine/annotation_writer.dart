@@ -369,8 +369,56 @@ final class AnnotationWriter {
       if (markup.text case final text?) {
         _setString(annot, DoxaMarker.textKey, text);
       }
+      if (markup.area) {
+        _setString(annot, DoxaMarker.areaKey, '1');
+        // Last: SetColor fails once an appearance exists (ADR-0008).
+        _setAreaAppearance(annot, markup);
+      }
     } finally {
       _pdf.FPDFPage_CloseAnnot(annot);
+    }
+  }
+
+  /// The appearance of an area highlight: its quads filled in its colour,
+  /// with square corners in every reader (ADR-0016). Readers that draw a
+  /// Highlight without `/AP` round its ends by the quad's height, which
+  /// turns a tall rectangle into a pill. Since the annotation has `/CA`,
+  /// PDFium gives the stream an ExtGState `/GS` with that opacity and the
+  /// Normal blend mode; readers do not apply `/CA` to an appearance
+  /// themselves, so the stream sets `/GS`. It cannot Multiply.
+  void _setAreaAppearance(_Annot annot, TextMarkup markup) {
+    final colour = markup.color ?? 0xFFFF00;
+    String channel(int shift) =>
+        ((colour >> shift & 0xFF) / 255).toStringAsFixed(3);
+    // Rounded to 0.01 pt, like ink outlines.
+    String number(double v) {
+      final rounded = (v * 100).round() / 100;
+      return rounded == rounded.truncateToDouble()
+          ? rounded.toInt().toString()
+          : rounded.toString();
+    }
+
+    String point(PdfPoint p) => '${number(p.x)} ${number(p.y)}';
+    final stream = StringBuffer(
+      '/GS gs ${channel(16)} ${channel(8)} ${channel(0)} rg',
+    );
+    for (final q in markup.quads) {
+      // p1–p2 run along the top edge and p3–p4 along the bottom one.
+      stream.write(
+        ' ${point(q.p1)} m ${point(q.p2)} l ${point(q.p4)} l '
+        '${point(q.p3)} l h',
+      );
+    }
+    stream.write(' f');
+    final value = stream.toString().toNativeUtf16().cast<UnsignedShort>();
+    try {
+      _check(
+        _pdf.FPDFAnnot_SetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, value) !=
+            0,
+        'SetAP',
+      );
+    } finally {
+      calloc.free(value);
     }
   }
 

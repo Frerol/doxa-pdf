@@ -1176,6 +1176,11 @@
   },
   "toolStyleInkOnly": "Ink only",
   "toolStyleInkOnlyHint": "Leaves highlights and other text markup alone",
+  "toolStyleArea": "Rectangle",
+  "@toolStyleArea": {
+    "description": "Switch in the text highlighter's style panel: dragging draws a highlight rectangle instead of marking words (FR-MARK-009)."
+  },
+  "toolStyleAreaHint": "Drag to highlight an area, for figures and scanned pages",
   "toolStyleStabilisationOff": "Off",
   "toolStyleStabilisationLow": "Low",
   "toolStyleStabilisationHigh": "High",

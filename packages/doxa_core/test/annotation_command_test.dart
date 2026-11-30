@@ -33,6 +33,7 @@ final class _Gen {
               PdfQuad(_point(), _point(), _point(), _point()),
           ],
           text: random.nextBool() ? 'naïve “text” $id' : null,
+          area: random.nextInt(4) == 0,
           color: color,
           opacity: random.nextDouble(),
           contents: random.nextBool() ? 'note' : null,
