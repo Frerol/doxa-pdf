@@ -1197,5 +1197,39 @@
   "markupUseRectangle": "Rectangle mode",
   "@markupUseRectangle": {
     "description": "Snackbar action that switches to the smart highlighter with Rectangle mode on (FR-TEXT-007)."
+  },
+  "settingsBackupOriginals": "Keep the original",
+  "settingsBackupOriginalsHint": "Before the first saved change, keep a copy of each document as it was",
+  "originalsTitle": "Kept originals",
+  "originalsEmpty": "No originals kept yet. With \"Keep the original\" on, Doxa keeps a document's original the first time it saves changes to it.",
+  "originalRestore": "Restore",
+  "originalRestorePrompt": "Put the original of {name} back? Annotations made since then are lost.",
+  "@originalRestorePrompt": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "originalRestored": "The original of {name} is back.",
+  "@originalRestored": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "originalRestoreOpen": "Close the document first: it is open in a tab.",
+  "originalRestoreMissing": "The document's file cannot be reached.",
+  "originalRestoreFailed": "Could not restore the original.",
+  "originalSaveCopy": "Save a copy",
+  "originalDelete": "Delete",
+  "originalDeletePrompt": "Delete the kept original of {name}?",
+  "@originalDeletePrompt": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   }
 }

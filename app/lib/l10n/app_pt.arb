@@ -300,5 +300,18 @@
   "markupHighlight": "Realçar",
   "markupDelete": "Excluir",
   "markupNoText": "Esta página não tem texto para marcar. Use o modo Retângulo do marca-texto inteligente ou a caneta marca-texto.",
-  "markupUseRectangle": "Modo Retângulo"
+  "markupUseRectangle": "Modo Retângulo",
+  "settingsBackupOriginals": "Guardar o original",
+  "settingsBackupOriginalsHint": "Antes da primeira alteração salva, guardar uma cópia de cada documento como ele era",
+  "originalsTitle": "Originais guardados",
+  "originalsEmpty": "Nenhum original guardado ainda. Com \"Guardar o original\" ligado, o Doxa guarda o original de um documento na primeira vez que salva alterações nele.",
+  "originalRestore": "Restaurar",
+  "originalRestorePrompt": "Restaurar o original de {name}? As anotações feitas desde então serão perdidas.",
+  "originalRestored": "O original de {name} foi restaurado.",
+  "originalRestoreOpen": "Feche o documento antes: ele está aberto numa aba.",
+  "originalRestoreMissing": "Não foi possível acessar o arquivo do documento.",
+  "originalRestoreFailed": "Não foi possível restaurar o original.",
+  "originalSaveCopy": "Salvar uma cópia",
+  "originalDelete": "Excluir",
+  "originalDeletePrompt": "Excluir o original guardado de {name}?"
 }

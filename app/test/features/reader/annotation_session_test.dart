@@ -9,11 +9,14 @@ import 'package:doxa_engine/testing.dart';
 import 'package:doxa_pdf/features/library/document_identity.dart';
 import 'package:doxa_pdf/features/library/library_database.dart';
 import 'package:doxa_pdf/features/library/library_repository.dart';
+import 'package:doxa_pdf/features/library/original_backups.dart';
 import 'package:doxa_pdf/features/reader/annotation_layer.dart';
 import 'package:doxa_pdf/features/reader/annotation_session.dart';
 import 'package:doxa_pdf/features/reader/reader_page.dart';
+import 'package:doxa_pdf/features/settings/originals_page.dart';
 import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
-import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
+import 'package:drift/drift.dart'
+    show DatabaseConnection, Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -91,6 +94,8 @@ Future<AnnotationSession> _session(
   bool autosave = false,
   String? identity,
   Timer Function(Duration, void Function()) startTimer = Timer.new,
+  OriginalBackups? backups,
+  bool backupOriginals = false,
 }) async {
   final opened = await engine.fake.open(_source) as DocumentOpened;
   final session = AnnotationSession(
@@ -108,6 +113,8 @@ Future<AnnotationSession> _session(
     onError: (_) {},
     autosave: autosave,
     startTimer: startTimer,
+    backups: backups,
+    backupOriginals: () => backupOriginals,
   );
   await session.preparePage(0);
   addTearDown(session.dispose);
@@ -280,6 +287,92 @@ void main() {
     await after.undo();
     expect(await after.engine.annotations(after.document, 0), [duplicate]);
   });
+
+  test('FR-SAVE-006 the original is kept once, before the first save, '
+      'only when the setting is on', () async {
+    final path = '${directory.path}/book.pdf';
+    await File(path).writeAsString('original bytes');
+    final row = await _record(library, path);
+    final engine = _ObservedEngine(_fake());
+    var saves = 0;
+    engine.saveFile = (path) async {
+      await File(path).writeAsString('saved bytes ${++saves}');
+      return const Saved(13);
+    };
+    final backups = OriginalBackups(() async => '${directory.path}/originals');
+    final session = await _session(
+      library,
+      row,
+      engine,
+      path: path,
+      backups: backups,
+      backupOriginals: true,
+    );
+    await session.apply(AddAnnotations([_highlight(DoxaMarker.newId())]));
+    expect(await session.save(), isTrue);
+    await session.apply(AddAnnotations([_highlight(DoxaMarker.newId())]));
+    expect(await session.save(), isTrue);
+    expect(await File(path).readAsString(), 'saved bytes 2');
+    final kept = (await backups.backupOf(row.id))!;
+    expect(await File(kept.path).readAsString(), 'original bytes');
+
+    // With the setting off, nothing is kept.
+    final other = '${directory.path}/other.pdf';
+    await File(other).writeAsString('other original');
+    final otherRow = await library.recordOpen(
+      identity: 'other',
+      uri: File(other).absolute.uri.toString(),
+      displayName: 'Other.pdf',
+    );
+    final off = await _session(
+      library,
+      otherRow,
+      engine,
+      path: other,
+      backups: backups,
+    );
+    await off.apply(AddAnnotations([_highlight(DoxaMarker.newId())]));
+    expect(await off.save(), isTrue);
+    expect(await backups.backupOf(otherRow.id), isNull);
+  });
+
+  test(
+    'FR-SAVE-006 restoring puts the original back, unless it is open',
+    () async {
+      final path = '${directory.path}/book.pdf';
+      await File(path).writeAsString('edited bytes');
+      final row = await _record(library, path);
+      final backups = OriginalBackups(
+        () async => '${directory.path}/originals',
+      );
+      final source = '${directory.path}/source.pdf';
+      await File(source).writeAsString('original bytes');
+      await backups.keep(row.id, source);
+      final kept = (await backups.backupOf(row.id))!;
+
+      await library.saveOpenTabs([row.id], active: 0);
+      expect(await restoreOriginal(kept, library), RestoreRefusal.open);
+      expect(await File(path).readAsString(), 'edited bytes');
+
+      await library.saveOpenTabs([], active: 0);
+      await library.appendJournal(
+        JournalSessionsCompanion.insert(
+          documentId: Value(row.id),
+          baseIdentity: 'edited',
+          location: journalLocationOf(row.uri!),
+          displayName: row.displayName,
+          startedAt: DateTime(2026, 11, 30),
+        ),
+        AddAnnotations([_highlight(DoxaMarker.newId())]),
+      );
+      expect(await restoreOriginal(kept, library), isNull);
+      expect(await File(path).readAsString(), 'original bytes');
+      final restored = (await library.documentById(row.id))!;
+      expect(restored.identity, documentIdentitySync(source));
+      // Changes logged for the replaced version no longer apply.
+      expect(await library.journalFor(row.id), isNull);
+    },
+  );
 
   test(
     'FR-SAVE-003 verified save publishes identity and journal removal together',
