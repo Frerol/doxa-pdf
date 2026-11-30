@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:doxa_core/doxa_core.dart';
@@ -348,6 +349,7 @@ class _ReaderViewState extends State<ReaderView>
     }
     if (_draggingStartHandle != null) {
       _draggingStartHandle = null;
+      widget.selection?.endDrag();
       return;
     }
     // The recognizer also ends the gesture when a finger is added or lifted;
@@ -586,6 +588,9 @@ class _ReaderViewState extends State<ReaderView>
                 ? null
                 : (details) =>
                       unawaited(selecting.extendTo(details.localPosition)),
+            onLongPressEnd: selecting == null
+                ? null
+                : (_) => selecting.endDrag(),
             child: Stack(
               children: [
                 RepaintBoundary(
@@ -625,6 +630,8 @@ class _ReaderViewState extends State<ReaderView>
                     ),
                   ),
                 ),
+                if (widget.selection case final selection?)
+                  SelectionMagnifier(selection: selection, viewSize: size),
               ],
             ),
           ),
@@ -991,4 +998,87 @@ class LiveStrokePainter extends CustomPainter {
   @override
   bool shouldRepaint(LiveStrokePainter oldDelegate) =>
       oldDelegate.controller != controller;
+}
+
+/// A magnifier over the text while a finger drags the selection, so the
+/// finger does not hide where the selection ends (#223), as on Android.
+/// It sits above the finger, and beside it near the top edge.
+class SelectionMagnifier extends StatelessWidget {
+  const SelectionMagnifier({
+    super.key,
+    required this.selection,
+    required this.viewSize,
+  });
+
+  final TextSelectionController selection;
+  final Size viewSize;
+
+  static const size = Size(136, 56);
+  static const scale = 1.5;
+
+  /// Room between the finger and the magnifier.
+  static const gap = 32.0;
+
+  /// The magnifier's centre for a finger at [point] in a view of [view].
+  static Offset centreFor(Offset point, Size view) {
+    final halfWidth = size.width / 2, halfHeight = size.height / 2;
+    final above = point.dy - gap - halfHeight;
+    if (above - halfHeight >= 0) {
+      return Offset(
+        point.dx.clamp(halfWidth, math.max(halfWidth, view.width - halfWidth)),
+        above,
+      );
+    }
+    // Near the top: beside the finger, on the side with room.
+    final right = point.dx + gap + halfWidth;
+    final x = right + halfWidth <= view.width
+        ? right
+        : point.dx - gap - halfWidth;
+    return Offset(
+      x,
+      point.dy.clamp(
+        halfHeight,
+        math.max(halfHeight, view.height - halfHeight),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: selection.dragPoint,
+      builder: (context, point, _) {
+        if (point == null) return const SizedBox.shrink();
+        final centre = centreFor(point, viewSize);
+        final colours = Theme.of(context).colorScheme;
+        return Positioned(
+          left: centre.dx - size.width / 2,
+          top: centre.dy - size.height / 2,
+          child: IgnorePointer(
+            child: RawMagnifier(
+              key: const ValueKey('selection-magnifier'),
+              size: size,
+              magnificationScale: scale,
+              // What is under the finger, seen from the magnifier's centre.
+              focalPointOffset: point - centre,
+              clipBehavior: Clip.hardEdge,
+              decoration: MagnifierDecoration(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(color: colours.outlineVariant),
+                ),
+                shadows: const [
+                  BoxShadow(
+                    blurRadius: 6,
+                    color: Color(0x33000000),
+                    offset: Offset(0, 2),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
