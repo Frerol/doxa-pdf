@@ -437,12 +437,14 @@ class _ToolButton extends StatelessWidget {
                 duration: const Duration(milliseconds: 150),
                 width: 40,
                 height: 40,
+                // The glyph keeps its own size, not the square's (#210).
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: active ? colours.secondaryContainer : null,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: IconTheme(
-                  data: IconThemeData(size: 22, color: foreground),
+                  data: IconThemeData(size: 24, color: foreground),
                   child: ToolGlyph(
                     tool: tool,
                     colour: tool.hasColour ? preset?.color : null,

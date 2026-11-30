@@ -198,6 +198,21 @@ void main() {
     expect(history.redos, 1);
   });
 
+  testWidgets('tool glyphs keep their own size, so their lines weigh as '
+      'much as the other icons (#210)', (tester) async {
+    await _dock(tester);
+    final undo = tester.getSize(
+      find.descendant(of: find.byTooltip('Undo'), matching: find.byType(Icon)),
+    );
+    for (final tool in AnnotationTool.values.where((t) => t.offered)) {
+      final glyph = tester.getSize(
+        find.descendant(of: _tool(tool), matching: find.byType(ToolGlyph)),
+      );
+      // The box around an icon of the same size as undo's (ToolGlyph).
+      expect(glyph.width, undo.width * ToolGlyph.boxScale, reason: tool.name);
+    }
+  });
+
   for (final size in const [Size(1280, 800), Size(400, 800)]) {
     testWidgets('the row offers every tool but the note, which waits for '
         'notes in alpha 3 (#209), at ${size.width.round()} wide', (

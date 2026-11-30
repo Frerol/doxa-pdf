@@ -20,8 +20,13 @@ import 'annotation_tools.dart';
 ///
 /// A [colour] with less than 3:1 contrast against [background] (WCAG
 /// non-text contrast) is outlined in the foreground colour, so black stays
-/// visible in the dark theme and pale yellow in the light one. Size and
-/// foreground come from the [IconTheme], as for an [Icon].
+/// visible in the dark theme and pale yellow in the light one. Foreground
+/// comes from the [IconTheme], as for an [Icon].
+///
+/// Every line has the weight of the app's other icons (#210): a glyph is
+/// drawn in a box a third larger than the [IconTheme] size ([boxScale]),
+/// with the Tabler outlines at the icon size, so their 2/24 stroke matches
+/// an [Icon] beside it, and the lines it draws itself as thick.
 class ToolGlyph extends StatelessWidget {
   const ToolGlyph({
     super.key,
@@ -41,10 +46,14 @@ class ToolGlyph extends StatelessWidget {
   final Color? background;
   final double? size;
 
+  /// How much larger than the icon size the glyph's box is: room for the
+  /// mark under a pen, with the pen itself at the icon size.
+  static const boxScale = 4 / 3;
+
   @override
   Widget build(BuildContext context) {
     final icon = IconTheme.of(context);
-    final side = size ?? icon.size ?? 24;
+    final side = size ?? (icon.size ?? 24) * boxScale;
     final foreground = icon.color ?? Theme.of(context).colorScheme.onSurface;
     return CustomPaint(
       size: Size.square(side),
@@ -104,19 +113,27 @@ class ToolGlyphPainter extends CustomPainter {
       case AnnotationTool.note:
         // A speech bubble filled with the note's colour; its outline only
         // when the colour is too faint to be seen.
-        _icon(canvas, TablerIconsFilled.message, s, colour, Offset.zero);
-        if (outlined) {
-          _icon(canvas, TablerIcons.message, s, foreground, Offset.zero);
-        }
+        _centred(canvas, TablerIconsFilled.message, s, colour);
+        if (outlined) _centred(canvas, TablerIcons.message, s, foreground);
       case AnnotationTool.eraser:
-        _icon(canvas, TablerIcons.eraser, s, foreground, Offset.zero);
+        _centred(canvas, TablerIcons.eraser, s, foreground);
       case AnnotationTool.lasso:
-        _icon(canvas, TablerIcons.lasso, s, foreground, Offset.zero);
+        _centred(canvas, TablerIcons.lasso, s, foreground);
     }
   }
 
-  /// The line thickness, as the 2 px stroke of a 24 px icon.
-  static double _line(double s) => s / 12;
+  /// The icon size inside a box of side [s] (see [ToolGlyph.boxScale]).
+  static double _iconSize(double s) => s / ToolGlyph.boxScale;
+
+  /// The line thickness: the 2/24 stroke of a Tabler icon at the icon size.
+  static double _line(double s) => _iconSize(s) / 12;
+
+  /// A Tabler [icon] at the icon size, in the middle of the box.
+  void _centred(Canvas canvas, IconData icon, double s, Color color) {
+    final side = _iconSize(s);
+    final inset = (s - side) / 2;
+    _icon(canvas, icon, side, color, Offset(inset, inset));
+  }
 
   void _paintMarkup(Canvas canvas, double s) {
     final t = _line(s);
@@ -191,10 +208,10 @@ class ToolGlyphPainter extends CustomPainter {
     IconData glyph, {
     required bool highlighter,
   }) {
-    // The pen in the upper part, and under it the stroke it leaves: an
-    // S-shaped curve, as handwriting.
-    const scale = 0.72;
-    _icon(canvas, glyph, s * scale, foreground, Offset(s * 0.14, 0));
+    // The pen in the upper part, at the icon size, and under it the stroke
+    // it leaves: an S-shaped curve, as handwriting.
+    final pen = _iconSize(s);
+    _icon(canvas, glyph, pen, foreground, Offset(s - pen - s * 0.1, 0));
     final t = _line(s) * (highlighter ? 2.2 : 1.3);
     // One smooth S lying on its side, from lower left to upper right.
     final curve = Path()
