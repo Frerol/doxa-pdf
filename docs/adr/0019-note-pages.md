@@ -36,7 +36,7 @@ had 7 pages; Poppler and pypdf (strict) read it and Poppler rendered the ruling.
    rule; the library's saved position is updated with the next reading-state save. Thumbnails of later pages are re-rendered.
 5. **Page labels.** When a document has `/PageLabels`, an insertion would make PDFium's index-based ranges relabel every later page. Doxa
    rewrites `/PageLabels` so the old pages keep their labels and the note page takes a label of its own ("4a" after "4"), with the same
-   post-save step as [ADR-0018](0018-writing-the-outline.md). Until that step exists, inserting into a labelled document is refused with
+   post-save step as ADR-0018 (proposed in #262). Until that step exists, inserting into a labelled document is refused with
    a message.
 6. **Saving.** Unchanged: a full save of the editing instance (ADR-0008); an insertion counts as an update for ADR-0015 (fresh instance
    before saving).
