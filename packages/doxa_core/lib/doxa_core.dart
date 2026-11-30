@@ -8,6 +8,7 @@
 library;
 
 export 'src/annotation.dart';
+export 'src/annotation_export.dart';
 export 'src/annotation_command.dart';
 export 'src/annotation_history.dart';
 export 'src/annotation_id.dart';
