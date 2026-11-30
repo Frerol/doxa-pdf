@@ -347,4 +347,20 @@ void main() {
     expect(h.recorded, isEmpty);
     expect(h.reader.annotations.page(0).values.single, original);
   });
+
+  testWidgets('FR-ANNO-008 the eraser leaves a locked annotation alone', (
+    tester,
+  ) async {
+    final ink = _ink('ink');
+    final locked = ink.copyWith(flags: ink.flags | Annotation.lockedFlag);
+    final h = await _harness(tester, [locked]);
+    h.tools.select(AnnotationTool.eraser);
+    _eraser(h)
+      ..start(_at(h, 150, 270), PointerDeviceKind.stylus)
+      ..update(_at(h, 150, 340))
+      ..end();
+    await tester.pump();
+    expect(h.recorded, isEmpty);
+    expect(h.reader.annotations.page(0)['ink'], locked);
+  });
 }

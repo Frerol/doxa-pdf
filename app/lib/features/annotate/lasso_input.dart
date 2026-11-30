@@ -214,7 +214,7 @@ final class LassoInput implements PageInput {
   void _select(int page, List<PdfPoint> path) {
     final chosen = [
       for (final a in reader.annotations.page(page).values)
-        if (a is InkAnnotation && a.byDoxa && !a.isHidden)
+        if (a is InkAnnotation && a.byDoxa && !a.isHidden && !a.isLocked)
           if (lassoSelects(path, [for (final s in a.strokes) ...s.points])) a,
     ];
     select(page, chosen);

@@ -234,7 +234,8 @@ final class EraserInput implements PageInput {
     if (radius == 0) return changes;
     final centres = _circleCentres(points, radius).toList();
     for (final stored in reader.annotations.page(page).values) {
-      if (!stored.byDoxa) continue;
+      // Locked annotations stay (FR-ANNO-008).
+      if (!stored.byDoxa || stored.isLocked) continue;
       final annotation = working.containsKey(stored.id)
           ? working[stored.id]
           : stored;

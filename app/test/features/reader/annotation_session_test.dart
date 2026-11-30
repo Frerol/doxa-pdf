@@ -303,6 +303,29 @@ void main() {
     expect(await after.engine.annotations(after.document, 0), [duplicate]);
   });
 
+  test('FR-ANNO-008 the session refuses edits of a locked annotation, but '
+      'unlocks it', () async {
+    final row = await _record(library, _source.path);
+    final session = await _session(
+      library,
+      row,
+      _ObservedEngine(_fake()),
+      path: _source.path,
+    );
+    final markup = _highlight(DoxaMarker.newId());
+    final locked = markup.copyWith(flags: markup.flags | Annotation.lockedFlag);
+    await session.apply(AddAnnotations([markup]));
+    await session.apply(UpdateAnnotation(before: markup, after: locked));
+    await expectLater(
+      session.apply(DeleteAnnotations([locked])),
+      throwsStateError,
+    );
+    expect(session.annotations.page(0)[markup.id], locked);
+    await session.apply(UpdateAnnotation(before: locked, after: markup));
+    await session.apply(DeleteAnnotations([markup]));
+    expect(session.annotations.page(0), isEmpty);
+  });
+
   test('FR-FILE-008 a file changed outside Doxa is not saved over without '
       'asking; Doxa\'s own saves are not changes', () async {
     final path = '${directory.path}/book.pdf';
