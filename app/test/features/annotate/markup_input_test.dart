@@ -175,6 +175,57 @@ void main() {
     expect(onlyMarkup(h.recorded).author, isNull);
   });
 
+  testWidgets('FR-MARK-009 the Rectangle mode draws an area highlight on a '
+      'page without text, with a preview', (tester) async {
+    final h = await harness(
+      tester,
+      const FakePage(width: 400, height: 600),
+      author: () => 'Placeholder Author',
+    );
+    h.tools
+      ..select(AnnotationTool.smartHighlighter)
+      ..updatePreset(
+        AnnotationTool.smartHighlighter,
+        0,
+        h.tools.preset(AnnotationTool.smartHighlighter)!.copyWith(area: true),
+      );
+    final points = path(const PdfPoint(250, 300), const PdfPoint(100, 420));
+    h.input.start(
+      sampleAt(screenOf(h.reader, points.first)),
+      PointerDeviceKind.stylus,
+    );
+    for (final point in points.skip(1)) {
+      h.input.update(sampleAt(screenOf(h.reader, point)));
+    }
+    final [preview] = h.reader.highlights(HighlightLayer.draft, 0);
+    h.input.end();
+    await tester.pump();
+    expect(h.reader.highlights(HighlightLayer.draft, 0), isEmpty);
+
+    final markup = onlyMarkup(h.recorded);
+    expect(markup.area, isTrue);
+    expect(markup.kind, MarkupKind.highlight);
+    final rect = markup.quads.single.boundingRect;
+    expect(rect, preview);
+    for (final (value, wanted) in [
+      (rect.left, 100.0),
+      (rect.bottom, 300.0),
+      (rect.right, 250.0),
+      (rect.top, 420.0),
+    ]) {
+      expect(value, closeTo(wanted, 0.5));
+    }
+    final preset = h.tools.preset(AnnotationTool.smartHighlighter)!;
+    expect(markup.color, preset.colour & 0xFFFFFF);
+    expect(markup.opacity, preset.opacity);
+    expect(markup.author, 'Placeholder Author');
+
+    // A tap draws nothing.
+    h.recorded.clear();
+    await drag(tester, h, [const PdfPoint(200, 200)]);
+    expect(h.recorded, isEmpty);
+  });
+
   testWidgets('FR-MARK-004 a backward drag marks the same words', (
     tester,
   ) async {

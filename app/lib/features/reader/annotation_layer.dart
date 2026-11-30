@@ -201,6 +201,10 @@ ui.Path markupPath(TextMarkup markup) {
     ], true);
     const line = 0.08;
     switch (markup.kind) {
+      // An area highlight keeps the square corners its appearance has in
+      // other readers (FR-MARK-009).
+      case MarkupKind.highlight when markup.area:
+        band(0, 1);
       case MarkupKind.highlight:
         _roundedHighlight(path, q);
       case MarkupKind.underline:

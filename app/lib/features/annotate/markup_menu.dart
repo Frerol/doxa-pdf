@@ -110,33 +110,35 @@ class MarkupMenu extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  // An area highlight covers no words to underline.
                   for (final kind in MarkupKind.values)
-                    IconButton(
-                      icon: ToolGlyph(
-                        tool: markupToolOf(kind),
-                        colour: annotationColor(markup).withValues(alpha: 1),
-                        background: markup.kind == kind
-                            ? colours.secondaryContainer
-                            : colours.surfaceContainerHigh,
-                      ),
-                      tooltip: markupLabel(l10n, kind),
-                      isSelected: markup.kind == kind,
-                      style: IconButton.styleFrom(
-                        backgroundColor: markup.kind == kind
-                            ? colours.secondaryContainer
-                            : null,
-                      ),
-                      onPressed: markup.kind == kind
-                          ? null
-                          : () => unawaited(
-                              apply(
-                                UpdateAnnotation(
-                                  before: markup,
-                                  after: markup.copyWith(kind: kind),
+                    if (!markup.area || kind == markup.kind)
+                      IconButton(
+                        icon: ToolGlyph(
+                          tool: markupToolOf(kind),
+                          colour: annotationColor(markup).withValues(alpha: 1),
+                          background: markup.kind == kind
+                              ? colours.secondaryContainer
+                              : colours.surfaceContainerHigh,
+                        ),
+                        tooltip: markupLabel(l10n, kind),
+                        isSelected: markup.kind == kind,
+                        style: IconButton.styleFrom(
+                          backgroundColor: markup.kind == kind
+                              ? colours.secondaryContainer
+                              : null,
+                        ),
+                        onPressed: markup.kind == kind
+                            ? null
+                            : () => unawaited(
+                                apply(
+                                  UpdateAnnotation(
+                                    before: markup,
+                                    after: markup.copyWith(kind: kind),
+                                  ),
                                 ),
                               ),
-                            ),
-                    ),
+                      ),
                   const SizedBox(height: 28, child: VerticalDivider(width: 9)),
                   IconButton(
                     icon: const Icon(TablerIcons.palette),

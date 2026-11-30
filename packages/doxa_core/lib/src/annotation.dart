@@ -36,6 +36,10 @@ abstract final class DoxaMarker {
   /// the user's note on the markup (FR-NOTE-002).
   static const textKey = 'DoxaText';
 
+  /// The private key that marks an area highlight ([TextMarkup.area]),
+  /// a rectangle drawn over a region rather than over text (FR-MARK-009).
+  static const areaKey = 'DoxaArea';
+
   /// A new `/NM` for an annotation Doxa creates.
   static String newId() => '$idPrefix${AnnotationId.generate()}';
 
@@ -173,6 +177,7 @@ final class TextMarkup extends Annotation {
     required this.kind,
     required this.quads,
     this.text,
+    this.area = false,
     super.color,
     super.opacity,
     super.author,
@@ -192,6 +197,11 @@ final class TextMarkup extends Annotation {
   /// The text the markup covers, for review and export (FR-MARK-010),
   /// kept in [DoxaMarker.textKey]. A note on the markup is [contents].
   final String? text;
+
+  /// Whether this is an area highlight: one rectangle dragged over a
+  /// figure or a scanned page, not over words (FR-MARK-009). It keeps
+  /// square corners and carries its own appearance (ADR-0016).
+  final bool area;
 
   @override
   String get subtype => kind.subtype;
@@ -218,6 +228,7 @@ final class TextMarkup extends Annotation {
     // New quads mean a new /Rect; otherwise the current one is kept.
     rect: quads == null ? rect : null,
     text: text ?? this.text,
+    area: area,
     color: color ?? this.color,
     opacity: opacity ?? this.opacity,
     author: author ?? this.author,
@@ -233,10 +244,12 @@ final class TextMarkup extends Annotation {
       _sameBase(other) &&
       kind == other.kind &&
       text == other.text &&
+      area == other.area &&
       _listEquals(quads, other.quads);
 
   @override
-  int get hashCode => Object.hash(_baseHash, kind, text, Object.hashAll(quads));
+  int get hashCode =>
+      Object.hash(_baseHash, kind, text, area, Object.hashAll(quads));
 }
 
 /// One stroke of an Ink annotation: its centreline and, when the stylus

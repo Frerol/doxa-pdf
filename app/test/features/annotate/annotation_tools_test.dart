@@ -43,6 +43,11 @@ void main() {
       0,
       before.preset(AnnotationTool.eraser)!.copyWith(inkOnly: false),
     );
+    before.updatePreset(
+      AnnotationTool.smartHighlighter,
+      1,
+      before.presets(AnnotationTool.smartHighlighter)[1].copyWith(area: true),
+    );
     await before.flush();
 
     final after = AnnotationTools(store: library);
@@ -52,6 +57,8 @@ void main() {
     final restoredEraser = after.preset(AnnotationTool.eraser)!;
     expect(restoredEraser.eraserMode, EraserMode.stroke);
     expect(restoredEraser.inkOnly, isFalse);
+    expect(after.presets(AnnotationTool.smartHighlighter)[1].area, isTrue);
+    expect(after.presets(AnnotationTool.smartHighlighter)[0].area, isFalse);
     // Only the edited slot changed.
     expect(
       after.presets(AnnotationTool.pen)[1],

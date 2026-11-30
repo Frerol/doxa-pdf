@@ -202,6 +202,48 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('FR-MARK-009 an area highlight\'s menu offers no other '
+      'markup kind', (tester) async {
+    final (:session, :tools, engine: _) = await open(tester);
+    await tester.tap(find.byKey(const ValueKey('tool-smartHighlighter')));
+    await tester.pumpAndSettle();
+    tools.updatePreset(
+      AnnotationTool.smartHighlighter,
+      tools.chosenIndex(AnnotationTool.smartHighlighter),
+      tools.preset(AnnotationTool.smartHighlighter)!.copyWith(area: true),
+    );
+    final gesture = await tester.startGesture(
+      charOnScreen(tester, 0) + const Offset(0, 60),
+      kind: PointerDeviceKind.stylus,
+    );
+    for (var i = 1; i <= 12; i++) {
+      await gesture.moveTo(charOnScreen(tester, i * 2) + const Offset(0, 160));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+    final [area] = markups(session);
+    expect(area.area, isTrue);
+
+    // Back to reading, then a tap inside the rectangle opens its menu.
+    tools.select(null);
+    await tester.pumpAndSettle();
+    await tester.tapAt(charOnScreen(tester, 8) + const Offset(0, 110));
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    final menu = find.byKey(const ValueKey('markup-menu'));
+    expect(menu, findsOneWidget);
+    expect(
+      find.descendant(of: menu, matching: find.byTooltip('Squiggly underline')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: menu, matching: find.byTooltip('Delete')),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('FR-INK-008 a finger tap clears the lasso selection, not the '
       'bars', (tester) async {
     final (:session, :tools, engine: _) = await open(tester);

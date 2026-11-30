@@ -288,6 +288,8 @@
   "toolStyleEraserStroke": "Traço inteiro",
   "toolStyleInkOnly": "Só tinta",
   "toolStyleInkOnlyHint": "Não apaga realces e outras marcações de texto",
+  "toolStyleArea": "Retângulo",
+  "toolStyleAreaHint": "Arraste para realçar uma área, para figuras e páginas escaneadas",
   "toolStyleStabilisationOff": "Desligada",
   "toolStyleStabilisationLow": "Baixa",
   "toolStyleStabilisationHigh": "Alta",

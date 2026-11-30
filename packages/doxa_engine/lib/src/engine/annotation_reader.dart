@@ -153,6 +153,7 @@ final class AnnotationReader {
         quads: quads,
         rect: rect,
         text: byDoxa ? _string(annot, DoxaMarker.textKey) : null,
+        area: byDoxa && _has(annot, DoxaMarker.areaKey),
         color: color,
         opacity: opacity,
         author: author,

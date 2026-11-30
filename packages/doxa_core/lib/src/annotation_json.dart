@@ -24,9 +24,10 @@ abstract final class AnnotationJson {
     'flags': annotation.flags,
     'byDoxa': annotation.byDoxa,
     ...switch (annotation) {
-      TextMarkup(:final quads, :final text) => {
+      TextMarkup(:final quads, :final text, :final area) => {
         'quads': [for (final q in quads) ...q.toList()],
         'text': ?text,
+        if (area) 'area': true,
       },
       InkAnnotation(
         :final strokes,
@@ -129,6 +130,7 @@ abstract final class AnnotationJson {
             ),
         ],
         text: _optional<String>(map, 'text'),
+        area: _optional<bool>(map, 'area') ?? false,
         color: color,
         opacity: opacity,
         author: author,
