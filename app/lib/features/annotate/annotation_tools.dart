@@ -267,9 +267,13 @@ final class ToolPreset {
 
 const presetsPerTool = 4;
 
-// The study palette (doxa_core StudyPalette.defaults) for highlights, and
-// darker colours that read as lines and handwriting.
-const _highlights = [0xFFFFEB3B, 0xFFA5D6A7, 0xFF90CAF9, 0xFFF48FB1];
+// The first study palette colours (FR-MARK-002) for highlights, so the
+// tools and the swatches share one yellow (#227), and darker colours that
+// read as lines and handwriting.
+final _highlights = [
+  for (final colour in StudyPalette.defaults().colors.take(presetsPerTool))
+    colour.argb,
+];
 const _lines = [0xFFE03131, 0xFF1971C2, 0xFF2F9E44, 0xFF212529];
 const _inks = [0xFF212529, 0xFF1971C2, 0xFFE03131, 0xFF2F9E44];
 
