@@ -1189,5 +1189,13 @@
   "lassoBringForward": "Bring forward",
   "lassoSendBack": "Send back",
   "markupHighlight": "Highlight",
-  "markupDelete": "Delete"
+  "markupDelete": "Delete",
+  "markupNoText": "This page has no text to mark. Use the smart highlighter's Rectangle mode or the highlighter pen.",
+  "@markupNoText": {
+    "description": "Shown when a text markup tool is dragged on a page without a text layer (FR-TEXT-007)."
+  },
+  "markupUseRectangle": "Rectangle mode",
+  "@markupUseRectangle": {
+    "description": "Snackbar action that switches to the smart highlighter with Rectangle mode on (FR-TEXT-007)."
+  }
 }

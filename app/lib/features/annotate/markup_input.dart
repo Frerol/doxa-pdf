@@ -102,8 +102,11 @@ final class MarkupInput implements PageInput {
     required this.reader,
     required this.tools,
     required this.apply,
+    this.onNoText,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+  }) : _clock = clock ?? DateTime.now {
+    reader.page.addListener(_onPageChanged);
+  }
 
   final ReaderController reader;
   final AnnotationTools tools;
@@ -111,7 +114,12 @@ final class MarkupInput implements PageInput {
   /// Records a command in the annotation session, or null when the
   /// document cannot be annotated (read-only, not ready).
   final Future<void> Function(AnnotationCommand)? Function() apply;
+
+  /// Called at most once per visit to a page when a text markup drag
+  /// finds no text layer on it (FR-TEXT-007).
+  final void Function(int page)? onNoText;
   final DateTime Function() _clock;
+  final _warnedNoText = <int>{};
 
   AnnotationTool? _tool;
   ToolPreset? _preset;
@@ -215,6 +223,10 @@ final class MarkupInput implements PageInput {
     }
     unawaited(() async {
       final text = await loading;
+      if (text == null || !_hasText(text)) {
+        _reportNoText(page);
+        return;
+      }
       final command = _commit(tool, preset, page, text, points);
       final record = apply();
       if (command != null && record != null) await record(command);
@@ -227,15 +239,36 @@ final class MarkupInput implements PageInput {
     _reset();
   }
 
+  void _onPageChanged() {
+    final current = reader.page.value;
+    final layout = reader.layout;
+    final shown = layout == null || current < 0 || current >= layout.pageCount
+        ? {current}
+        : layout.pagesOf(layout.spreadOf(current)).toSet();
+    _warnedNoText.retainAll(shown);
+  }
+
+  void _reportNoText(int page) {
+    if (!_warnedNoText.add(page)) return;
+    onNoText?.call(page);
+  }
+
+  /// Whether [text] has at least one glyph with a bounding box.
+  static bool _hasText(PageText text) {
+    for (var i = 0; i < text.charCount; i++) {
+      if (text.charBox(i) != null) return true;
+    }
+    return false;
+  }
+
   AnnotationCommand? _commit(
     AnnotationTool tool,
     ToolPreset preset,
     int page,
-    PageText? text,
+    PageText text,
     List<PdfPoint> points,
   ) {
     final kind = markupKindOf(tool)!;
-    if (text == null) return null;
     final range = _rangeIn(text, points);
     if (range == null) return null;
     final markup = markupOver(

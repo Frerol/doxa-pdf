@@ -53,20 +53,26 @@ typedef Harness = ({
   AnnotationTools tools,
   MarkupInput input,
   List<AnnotationCommand> recorded,
+  List<int> noText,
 });
 
 Future<Harness> harness(
   WidgetTester tester,
   FakePage page, {
+  List<FakePage>? pages,
   String? Function()? author,
+  PdfEngine? engine,
 }) async {
-  final engine = FakePdfEngine({
-    'a.pdf': FakeDocument(pages: [page]),
-  });
-  final opened = await engine.open(const FileSource('a.pdf')) as DocumentOpened;
+  final pdfEngine =
+      engine ??
+      FakePdfEngine({
+        'a.pdf': FakeDocument(pages: pages ?? [page]),
+      });
+  final opened =
+      await pdfEngine.open(const FileSource('a.pdf')) as DocumentOpened;
   final decoder = await FakeDecoder.create(tester);
   final reader = ReaderController(
-    engine: engine,
+    engine: pdfEngine,
     document: opened.handle,
     info: opened.info,
     decoder: decoder.call,
@@ -80,19 +86,27 @@ Future<Harness> harness(
   final tools = AnnotationTools(author: author);
   addTearDown(tools.dispose);
   final recorded = <AnnotationCommand>[];
+  final noText = <int>[];
   final input = MarkupInput(
     reader: reader,
     tools: tools,
     apply: () =>
         (command) async => recorded.add(command),
+    onNoText: noText.add,
   );
-  return (reader: reader, tools: tools, input: input, recorded: recorded);
+  return (
+    reader: reader,
+    tools: tools,
+    input: input,
+    recorded: recorded,
+    noText: noText,
+  );
 }
 
-/// [point] of page 0 on the screen.
-Offset screenOf(ReaderController reader, PdfPoint point) {
+/// [point] of [page] on the screen.
+Offset screenOf(ReaderController reader, PdfPoint point, {int page = 0}) {
   final rect = reader.documentRect(
-    0,
+    page,
     PdfRect(point.x, point.y, point.x, point.y),
   )!;
   return (rect.topLeft - reader.offset) * reader.zoom;
@@ -105,13 +119,14 @@ Future<void> drag(
   WidgetTester tester,
   Harness h,
   List<PdfPoint> points, {
+  int page = 0,
   PointerDeviceKind kind = PointerDeviceKind.stylus,
 }) async {
-  h.input.start(sampleAt(screenOf(h.reader, points.first)), kind);
+  h.input.start(sampleAt(screenOf(h.reader, points.first, page: page)), kind);
   await tester.pump();
   for (final point in points.skip(1)) {
     // Many small steps, as a real pointer moves.
-    h.input.update(sampleAt(screenOf(h.reader, point)));
+    h.input.update(sampleAt(screenOf(h.reader, point, page: page)));
   }
   h.input.end();
   for (var i = 0; i < 5; i++) {
@@ -345,6 +360,97 @@ void main() {
     expect(h.input.accepts(PointerDeviceKind.stylus), isFalse);
   });
 
+  testWidgets('FR-TEXT-007 a drag on a page without text notifies once per '
+      'visit', (tester) async {
+    final h = await harness(
+      tester,
+      const FakePage(width: 400, height: 600),
+      pages: [
+        const FakePage(width: 400, height: 600),
+        linesPage([(line, 72, 500)]),
+      ],
+    );
+    h.tools.select(AnnotationTool.underline);
+    final stroke = path(const PdfPoint(100, 300), const PdfPoint(220, 300));
+    await drag(tester, h, stroke);
+    expect(h.noText, [0]);
+    expect(h.recorded, isEmpty);
+
+    // More strokes on the same page stay silent, even with another markup
+    // tool or input device.
+    await drag(tester, h, stroke);
+    h.tools.select(AnnotationTool.smartHighlighter);
+    await drag(tester, h, stroke, kind: PointerDeviceKind.mouse);
+    expect(h.noText, [0]);
+
+    // Visiting a page with text never notifies, and returning resets page 0.
+    await h.reader.pageDetails(1);
+    h.reader.goToPage(1);
+    await tester.pump();
+    await drag(tester, h, stroke, page: 1);
+    expect(h.noText, [0]);
+
+    h.reader.goToPage(0);
+    await tester.pump();
+    await drag(tester, h, stroke, kind: PointerDeviceKind.mouse);
+    expect(h.noText, [0, 0]);
+
+    // A tap never triggers the hint.
+    h.reader.goToPage(1);
+    await tester.pump();
+    h.reader.goToPage(0);
+    await tester.pump();
+    await drag(tester, h, [const PdfPoint(100, 300)]);
+    expect(h.noText, [0, 0]);
+  });
+
+  testWidgets('FR-TEXT-007 unboxed chars and pageText errors notify, '
+      'Rectangle mode does not', (tester) async {
+    final unboxed = await harness(
+      tester,
+      const FakePage(
+        width: 400,
+        height: 600,
+        text: ' \n',
+        charBoxes: [null, null],
+      ),
+    );
+    unboxed.tools.select(AnnotationTool.underline);
+    final stroke = path(const PdfPoint(100, 300), const PdfPoint(220, 300));
+    await drag(tester, unboxed, stroke);
+    expect(unboxed.noText, [0]);
+
+    final base = FakePdfEngine({
+      'a.pdf': const FakeDocument(pages: [FakePage(width: 400, height: 600)]),
+    });
+    final failing = await harness(
+      tester,
+      const FakePage(width: 400, height: 600),
+      engine: _ThrowingTextEngine(base),
+    );
+    failing.tools.select(AnnotationTool.strikeout);
+    await drag(tester, failing, stroke);
+    expect(failing.noText, [0]);
+
+    final area = await harness(tester, const FakePage(width: 400, height: 600));
+    area.tools
+      ..select(AnnotationTool.smartHighlighter)
+      ..updatePreset(
+        AnnotationTool.smartHighlighter,
+        0,
+        area.tools
+            .preset(AnnotationTool.smartHighlighter)!
+            .copyWith(area: true),
+      );
+    await drag(
+      tester,
+      area,
+      path(const PdfPoint(100, 300), const PdfPoint(220, 380)),
+    );
+    expect(area.noText, isEmpty);
+    expect(area.recorded, hasLength(1));
+  });
+
   test('quadContains follows the quad, rotated or not', () {
     final quad = PdfQuad.fromRect(const PdfRect(0, 0, 10, 5));
     expect(quadContains(quad, const PdfPoint(5, 2)), isTrue);
@@ -359,4 +465,90 @@ void main() {
     expect(quadContains(diamond, const PdfPoint(5, 5)), isTrue);
     expect(quadContains(diamond, const PdfPoint(1, 1)), isFalse);
   });
+}
+
+final class _ThrowingTextEngine implements PdfEngine {
+  _ThrowingTextEngine(this._inner);
+
+  final PdfEngine _inner;
+
+  @override
+  Future<PageText> pageText(DocumentHandle document, int pageIndex) =>
+      Future.error(
+        const PdfEngineException(EngineErrorKind.invalidPage, 'no text layer'),
+      );
+
+  @override
+  Future<OpenResult> open(DocumentSource source, {String? password}) =>
+      _inner.open(source, password: password);
+
+  @override
+  Future<void> close(DocumentHandle document) => _inner.close(document);
+
+  @override
+  Future<PageDetails> pageDetails(DocumentHandle document, int pageIndex) =>
+      _inner.pageDetails(document, pageIndex);
+
+  @override
+  Future<List<OutlineNode>> outline(DocumentHandle document) =>
+      _inner.outline(document);
+
+  @override
+  Future<List<PageLink>> pageLinks(DocumentHandle document, int pageIndex) =>
+      _inner.pageLinks(document, pageIndex);
+
+  @override
+  Future<RenderResult> render(RenderRequest request, {CancelToken? cancel}) =>
+      _inner.render(request, cancel: cancel);
+
+  @override
+  void setGeneration(DocumentHandle document, int generation) =>
+      _inner.setGeneration(document, generation);
+
+  @override
+  Future<List<Annotation>> annotations(
+    DocumentHandle document,
+    int pageIndex,
+  ) => _inner.annotations(document, pageIndex);
+
+  @override
+  Future<void> addAnnotations(
+    DocumentHandle document,
+    List<Annotation> annotations,
+  ) => _inner.addAnnotations(document, annotations);
+
+  @override
+  Future<Annotation> updateAnnotation(
+    DocumentHandle document,
+    Annotation annotation,
+  ) => _inner.updateAnnotation(document, annotation);
+
+  @override
+  Future<void> reorderAnnotations(
+    DocumentHandle document,
+    int pageIndex,
+    List<String> ids,
+  ) => _inner.reorderAnnotations(document, pageIndex, ids);
+
+  @override
+  Future<void> deleteAnnotations(
+    DocumentHandle document,
+    int pageIndex,
+    List<String> ids,
+  ) => _inner.deleteAnnotations(document, pageIndex, ids);
+
+  @override
+  Future<SaveResult> save(DocumentHandle document, String path) =>
+      _inner.save(document, path);
+
+  @override
+  Future<int> signatureCount(DocumentHandle document) =>
+      _inner.signatureCount(document);
+
+  @override
+  Stream<SearchHit> search(DocumentHandle document, SearchQuery query) =>
+      _inner.search(document, query);
+
+  @override
+  Future<void> dispose() => _inner.dispose();
 }

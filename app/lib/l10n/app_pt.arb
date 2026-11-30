@@ -298,5 +298,7 @@
   "lassoBringForward": "Trazer para frente",
   "lassoSendBack": "Enviar para trás",
   "markupHighlight": "Realçar",
-  "markupDelete": "Excluir"
+  "markupDelete": "Excluir",
+  "markupNoText": "Esta página não tem texto para marcar. Use o modo Retângulo do marca-texto inteligente ou a caneta marca-texto.",
+  "markupUseRectangle": "Modo Retângulo"
 }
