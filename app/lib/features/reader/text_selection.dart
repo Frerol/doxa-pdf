@@ -38,6 +38,10 @@ final class TextSelectionController {
   /// The end that stays put while a handle is dragged.
   int? _fixed;
 
+  /// How the moving end follows the finger: by words, or by chars back
+  /// inside a word (#224).
+  WordSnap? _snap;
+
   /// A long press is still loading its page text; drags wait for it.
   bool _pending = false;
   bool _disposed = false;
@@ -72,9 +76,16 @@ final class TextSelectionController {
     final char = _nearestChar(current.page, screenPoint);
     if (char == null) return;
     final (first, last) = word;
-    _set(
-      SelectedText(current.page, math.min(first, char), math.max(last, char)),
-    );
+    if (char >= first && char <= last) {
+      _snap = null;
+      _set(SelectedText(current.page, first, last));
+      return;
+    }
+    // Growing forward keeps the word's start; backward, its end.
+    final fixed = char > last ? first : last;
+    final snap = _snap?.fixed == fixed ? _snap! : (_snap = WordSnap(fixed));
+    final end = snap.endFor(_text!, char);
+    _set(SelectedText(current.page, math.min(first, end), math.max(last, end)));
   }
 
   /// Starts dragging the start or end handle: the other end stays put for
@@ -82,6 +93,7 @@ final class TextSelectionController {
   void beginHandleDrag({required bool start}) {
     final current = selection.value;
     _fixed = current == null ? null : (start ? current.last : current.first);
+    _snap = _fixed == null ? null : WordSnap(_fixed!);
   }
 
   /// Moves the dragged end of the selection to the char at [screenPoint].
@@ -91,8 +103,10 @@ final class TextSelectionController {
     final char = _nearestChar(current.page, screenPoint);
     if (char == null) return;
     final fixed = _fixed ?? (start ? current.last : current.first);
+    final snap = _snap?.fixed == fixed ? _snap! : (_snap = WordSnap(fixed));
+    final end = snap.endFor(_text!, char);
     _set(
-      SelectedText(current.page, math.min(fixed, char), math.max(fixed, char)),
+      SelectedText(current.page, math.min(fixed, end), math.max(fixed, end)),
     );
   }
 
@@ -161,6 +175,7 @@ final class TextSelectionController {
   void clear() {
     _word = null;
     _fixed = null;
+    _snap = null;
     if (_disposed || selection.value == null) return;
     selection.value = null;
     reader.setHighlights(HighlightLayer.selection, const {});
@@ -207,6 +222,43 @@ final class TextSelectionController {
     final user = reader.userPoint(page, reader.toDocument(screenPoint));
     if (user == null) return null;
     return closestChar(pageText, user);
+  }
+}
+
+/// Where the moving end of a selection goes as the finger moves, as on
+/// Android (maintainer decision 2026-11-30, #224):
+///
+/// - Moving out across words, the end takes whole words: the end of the
+///   word under the finger going forward from [fixed], its start going
+///   backward.
+/// - Coming back inside the word it is in, the end follows the char under
+///   the finger, so part of a word can be selected, until the finger
+///   leaves that word.
+final class WordSnap {
+  WordSnap(this.fixed);
+
+  /// The end that stays put.
+  final int fixed;
+
+  (int, int)? _word;
+  int? _last;
+  bool _chars = false;
+
+  /// The moving end for the finger over [char].
+  int endFor(PageText text, int char) {
+    final word = wordAround(text, char);
+    final forward = char >= fixed;
+    if (word != _word) {
+      _word = word;
+      _chars = false;
+    } else if (_last case final last?
+        when forward ? char < last : char > last) {
+      // Back toward the fixed end, inside the same word.
+      _chars = true;
+    }
+    _last = char;
+    if (_chars) return char;
+    return forward ? word.$2 : word.$1;
   }
 }
 
