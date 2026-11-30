@@ -887,9 +887,13 @@ void main() {
 
         await tapMiddle(tester);
         expect(find.byType(AppBar), findsNothing);
-        // The page controls hide with the bars (#109).
-        expect(find.byType(ReaderPageIndicator), findsNothing);
+        // The scrubber hides with the bars (#109); the page number stays
+        // (maintainer decision 2026-11-30, #222) and follows the page.
         expect(find.byType(ReaderScrubber), findsNothing);
+        expect(find.byType(ReaderPageIndicator), findsOneWidget);
+        controllerOf(tester).goToPage(4);
+        await settle(tester);
+        expect(find.text('3 (5 / 10)'), findsOneWidget);
         expect(modes.last, SystemUiMode.immersiveSticky.toString());
         // The page gets the room the bars leave.
         expect(

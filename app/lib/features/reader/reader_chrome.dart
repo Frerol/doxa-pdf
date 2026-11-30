@@ -22,11 +22,6 @@ List<Widget> readerChrome({
   required ReaderController controller,
   required VoidCallback onGoToPage,
 }) => [
-  Positioned(
-    top: 8,
-    left: 8,
-    child: ReaderPageIndicator(controller: controller, onPressed: onGoToPage),
-  ),
   // Clear of the system bars and the tablet's taskbar, which can sit over
   // the bottom of the page area.
   Positioned.fill(
@@ -46,6 +41,34 @@ List<Widget> readerChrome({
     ),
   ),
 ];
+
+/// The page indicator at the top left of the page area. It stays when the
+/// bars hide and in full screen (maintainer decision 2026-11-30, #222),
+/// below anything drawn over the page there: the system bars, the display
+/// cutout, and the tool row (it adds its size to the padding).
+Widget readerPageIndicator({
+  required ReaderController controller,
+  required VoidCallback onGoToPage,
+}) => Positioned.fill(
+  child: Builder(
+    builder: (context) {
+      final padding = MediaQuery.paddingOf(context);
+      return Align(
+        alignment: Alignment.topLeft,
+        child: Padding(
+          padding: EdgeInsets.only(
+            left: padding.left + 8,
+            top: padding.top + 8,
+          ),
+          child: ReaderPageIndicator(
+            controller: controller,
+            onPressed: onGoToPage,
+          ),
+        ),
+      );
+    },
+  ),
+);
 
 /// The page or the last page of the spread on screen.
 int shownPage(ReaderController controller) {
