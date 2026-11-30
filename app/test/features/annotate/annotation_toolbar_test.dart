@@ -198,6 +198,22 @@ void main() {
     expect(history.redos, 1);
   });
 
+  for (final size in const [Size(1280, 800), Size(400, 800)]) {
+    testWidgets('the row offers every tool but the note, which waits for '
+        'notes in alpha 3 (#209), at ${size.width.round()} wide', (
+      tester,
+    ) async {
+      await _dock(tester, size: size);
+      for (final tool in AnnotationTool.values) {
+        expect(
+          _tool(tool),
+          tool == AnnotationTool.note ? findsNothing : findsOneWidget,
+          reason: tool.name,
+        );
+      }
+    });
+  }
+
   for (final size in const [Size(1280, 800), Size(800, 1280)]) {
     final orientation = size.width > size.height ? 'landscape' : 'portrait';
     testWidgets('the row docks to every edge in $orientation', (tester) async {
