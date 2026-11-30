@@ -18,6 +18,7 @@ import '../annotate/annotation_tools.dart';
 import '../annotate/eraser_input.dart';
 import '../annotate/lasso_input.dart';
 import '../annotate/lasso_menu.dart';
+import '../annotate/markup_handles.dart';
 import '../annotate/markup_input.dart';
 import '../annotate/markup_menu.dart';
 import '../annotate/pen_input.dart';
@@ -940,7 +941,15 @@ class _ReaderPageState extends State<ReaderPage> {
                 if ((_tappedMarkup, _recorder(c)) case (
                   final tapped?,
                   final record?,
-                ))
+                )) ...[
+                  Positioned.fill(
+                    child: MarkupHandles(
+                      reader: c,
+                      page: tapped.page,
+                      id: tapped.id,
+                      apply: record,
+                    ),
+                  ),
                   Positioned.fill(
                     child: MarkupMenu(
                       reader: c,
@@ -950,6 +959,7 @@ class _ReaderPageState extends State<ReaderPage> {
                       onClose: () => setState(() => _tappedMarkup = null),
                     ),
                   ),
+                ],
               ],
             ),
           ),
