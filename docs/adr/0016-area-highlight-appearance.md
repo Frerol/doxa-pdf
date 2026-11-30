@@ -1,6 +1,6 @@
 # ADR-0016 — Area highlights carry their own appearance
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer decision 2026-11-29)
 - **Date:** 2026-11-29
 
 ## Context
