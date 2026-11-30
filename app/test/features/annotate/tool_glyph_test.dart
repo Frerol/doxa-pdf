@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'package:doxa_pdf/features/annotate/annotation_tools.dart';
+import 'package:doxa_pdf/features/annotate/preset_style_panel.dart';
 import 'package:doxa_pdf/features/annotate/tool_glyph.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -55,6 +56,34 @@ void main() {
         find.byType(ToolGlyph),
         findsNWidgets(AnnotationTool.values.length),
       );
+    }
+  });
+
+  test('#225 the smart highlighter\'s letter reads on every band colour', () {
+    // Every swatch, dark custom colours and pale ones, under the
+    // foregrounds of both themes.
+    final bands = [
+      ...presetSwatchesFor(highlights: true).map(Color.new),
+      ...presetSwatchesFor(highlights: false).map(Color.new),
+      const Color(0xFF0B3D91),
+      const Color(0xFF1B1B1B),
+      const Color(0xFF6A1B9A),
+      const Color(0xFFFFFFFF),
+    ];
+    for (final foreground in const [Color(0xFFE6E8EF), Color(0xFF161A23)]) {
+      for (final band in bands) {
+        final glyph = ToolGlyphPainter(
+          tool: AnnotationTool.smartHighlighter,
+          foreground: foreground,
+          colour: band,
+          background: lightSurface,
+        );
+        expect(
+          contrastRatio(glyph.letterOnBand, band),
+          greaterThanOrEqualTo(minimumLetterContrast),
+          reason: 'band $band, foreground $foreground',
+        );
+      }
     }
   });
 }
