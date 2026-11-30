@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'features/dictionary/dictionary_library.dart';
 import 'features/library/library_database.dart';
 import 'features/library/library_repository.dart';
+import 'features/library/original_backups.dart';
 import 'features/settings/app_settings.dart';
 import 'src/doxa_app.dart';
 import 'src/doxa_theme.dart';
@@ -49,6 +50,9 @@ Future<void> main() async {
       thumbnails: dataDirectory == null
           ? null
           : ThumbnailStore('$dataDirectory/thumbnails'),
+      backups: dataDirectory == null
+          ? null
+          : OriginalBackups(() async => '$dataDirectory/originals'),
       accentColor: Platform.isAndroid
           ? () async {
               final argb = await platform.getAccentColor();

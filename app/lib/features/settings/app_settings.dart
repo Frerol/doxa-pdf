@@ -22,6 +22,7 @@ final class AppSettings {
     this.customText = defaultCustomText,
     this.keepScreenOn = false,
     this.annotationAutosave = true,
+    this.backupOriginals = false,
     this.readerMode = ReaderMode.continuous,
     this.coverPage = true,
     this.tapZones = true,
@@ -50,6 +51,10 @@ final class AppSettings {
   /// Keep the screen on while a document is open.
   final bool keepScreenOn;
   final bool annotationAutosave;
+
+  /// Keep each document's original before the first saved change
+  /// (FR-SAVE-006); off by default (maintainer decision 2026-11-30).
+  final bool backupOriginals;
 
   /// Layout defaults every document opens with (FR-VIEW-006); right to
   /// left is per document (FR-VIEW-019) and not kept here.
@@ -92,6 +97,7 @@ final class AppSettings {
     Color? customText,
     bool? keepScreenOn,
     bool? annotationAutosave,
+    bool? backupOriginals,
     ReaderMode? readerMode,
     bool? coverPage,
     bool? tapZones,
@@ -111,6 +117,7 @@ final class AppSettings {
     customText: customText ?? this.customText,
     keepScreenOn: keepScreenOn ?? this.keepScreenOn,
     annotationAutosave: annotationAutosave ?? this.annotationAutosave,
+    backupOriginals: backupOriginals ?? this.backupOriginals,
     readerMode: readerMode ?? this.readerMode,
     coverPage: coverPage ?? this.coverPage,
     tapZones: tapZones ?? this.tapZones,
@@ -132,6 +139,7 @@ final class AppSettings {
     'customText': customText.toARGB32(),
     'keepScreenOn': keepScreenOn,
     'annotationAutosave': annotationAutosave,
+    'backupOriginals': backupOriginals,
     'readerMode': readerMode.name,
     'coverPage': coverPage,
     'tapZones': tapZones,
@@ -179,6 +187,7 @@ final class AppSettings {
         'annotationAutosave',
         defaults.annotationAutosave,
       ),
+      backupOriginals: pick('backupOriginals', defaults.backupOriginals),
       readerMode: named(ReaderMode.values, 'readerMode', defaults.readerMode),
       coverPage: pick('coverPage', defaults.coverPage),
       tapZones: pick('tapZones', defaults.tapZones),
