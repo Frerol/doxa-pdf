@@ -1,6 +1,6 @@
 # ADR-0017 — Area highlights have slightly rounded corners
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer decision 2026-11-29)
 - **Date:** 2026-11-29
 - **Supersedes:** the square corners of [ADR-0016](0016-area-highlight-appearance.md); the rest of ADR-0016 stands.
 
