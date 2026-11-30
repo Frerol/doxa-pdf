@@ -11,7 +11,7 @@ import '../reader/color_mode.dart';
 import '../reader/reader_geometry.dart';
 
 /// App-wide settings (FR-SET-001, FR-SET-002, FR-VIEW-005, FR-VIEW-006,
-/// FR-VIEW-013).
+/// FR-VIEW-013, FR-ANNO-006).
 final class AppSettings {
   const AppSettings({
     this.themeMode = ThemeMode.system,
@@ -31,6 +31,7 @@ final class AppSettings {
     this.toolbarEdge = ToolbarEdge.top,
     this.recentColours = const [],
     this.lassoRotationSnap = true,
+    this.authorName = '',
   });
 
   final ThemeMode themeMode;
@@ -72,6 +73,16 @@ final class AppSettings {
   /// Whether lasso drags snap near multiples of 45 degrees (FR-INK-008).
   final bool lassoRotationSnap;
 
+  /// The name new annotations carry in `/T` (FR-ANNO-006); empty by default.
+  final String authorName;
+
+  /// [authorName] for a new annotation, or null while it is blank, so no
+  /// `/T` is written.
+  String? get annotationAuthor {
+    final name = authorName.trim();
+    return name.isEmpty ? null : name;
+  }
+
   AppSettings copyWith({
     ThemeMode? themeMode,
     bool? dynamicColor,
@@ -90,6 +101,7 @@ final class AppSettings {
     ToolbarEdge? toolbarEdge,
     List<int>? recentColours,
     bool? lassoRotationSnap,
+    String? authorName,
   }) => AppSettings(
     themeMode: themeMode ?? this.themeMode,
     dynamicColor: dynamicColor ?? this.dynamicColor,
@@ -108,6 +120,7 @@ final class AppSettings {
     toolbarEdge: toolbarEdge ?? this.toolbarEdge,
     recentColours: recentColours ?? this.recentColours,
     lassoRotationSnap: lassoRotationSnap ?? this.lassoRotationSnap,
+    authorName: authorName ?? this.authorName,
   );
 
   Map<String, Object?> toJson() => {
@@ -128,6 +141,7 @@ final class AppSettings {
     'toolbarEdge': toolbarEdge.name,
     'recentColours': recentColours,
     'lassoRotationSnap': lassoRotationSnap,
+    'authorName': authorName,
   };
 
   /// Reads settings written by [toJson]; unknown or broken values fall back
@@ -184,6 +198,7 @@ final class AppSettings {
             ].take(AnnotationTools.maxRecentColours).toList()
           : defaults.recentColours,
       lassoRotationSnap: pick('lassoRotationSnap', defaults.lassoRotationSnap),
+      authorName: pick('authorName', defaults.authorName),
     );
   }
 }

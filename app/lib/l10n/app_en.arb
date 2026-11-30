@@ -906,6 +906,22 @@
     "description": "Settings category: page colours and page turning."
   },
   "settingsViewingSummary": "Page colours and page turning",
+  "settingsAnnotating": "Annotating",
+  "@settingsAnnotating": {
+    "description": "Settings category: settings of the annotation tools."
+  },
+  "settingsAnnotatingSummary": "Author name",
+  "@settingsAnnotatingSummary": {
+    "description": "Subtitle of the Annotating settings category."
+  },
+  "settingsAuthorName": "Author name",
+  "@settingsAuthorName": {
+    "description": "Setting: the name stored as the author of new annotations."
+  },
+  "settingsAuthorNameHint": "Shown in other readers as the author of your new annotations",
+  "@settingsAuthorNameHint": {
+    "description": "Description of the author name setting, also shown while it is empty."
+  },
   "@settingsViewingSummary": {
     "description": "Subtitle of the Viewing settings category."
   },

@@ -82,6 +82,7 @@ void main() {
         toolbarEdge: ToolbarEdge.left,
         recentColours: [0xFF7048E8, 0xFFE03131],
         lassoRotationSnap: false,
+        authorName: 'Placeholder Author',
       );
       final copy = AppSettings.fromJson(settings.toJson());
       expect(copy.toJson(), settings.toJson());
@@ -334,6 +335,37 @@ void main() {
       await tester.tap(find.text('Keep zoom when turning pages'));
       await tester.pumpAndSettle();
       expect(settings.value.keepZoomOnTurn, !keepZoom);
+    });
+
+    testWidgets('FR-ANNO-006 the author name is set in Annotating; a blank '
+        'one means no author', (tester) async {
+      final settings = await showSettings(tester);
+      expect(settings.value.annotationAuthor, isNull);
+      await tester.tap(find.text('Annotating'));
+      await tester.pumpAndSettle();
+
+      Future<void> type(String name) async {
+        await tester.tap(find.text('Author name'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), name);
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+      }
+
+      await type('  Placeholder Author ');
+      expect(settings.value.annotationAuthor, 'Placeholder Author');
+      expect(find.text('Placeholder Author'), findsOneWidget);
+
+      // Cancel keeps the name.
+      await tester.tap(find.text('Author name'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Someone else');
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(settings.value.annotationAuthor, 'Placeholder Author');
+
+      await type('   ');
+      expect(settings.value.annotationAuthor, isNull);
     });
 
     testWidgets('search finds settings by title or description, ignoring '

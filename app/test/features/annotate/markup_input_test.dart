@@ -55,7 +55,11 @@ typedef Harness = ({
   List<AnnotationCommand> recorded,
 });
 
-Future<Harness> harness(WidgetTester tester, FakePage page) async {
+Future<Harness> harness(
+  WidgetTester tester,
+  FakePage page, {
+  String? Function()? author,
+}) async {
   final engine = FakePdfEngine({
     'a.pdf': FakeDocument(pages: [page]),
   });
@@ -73,7 +77,7 @@ Future<Harness> harness(WidgetTester tester, FakePage page) async {
   for (var i = 0; i < 40; i++) {
     await tester.pump(const Duration(milliseconds: 10));
   }
-  final tools = AnnotationTools();
+  final tools = AnnotationTools(author: author);
   addTearDown(tools.dispose);
   final recorded = <AnnotationCommand>[];
   final input = MarkupInput(
@@ -149,6 +153,26 @@ void main() {
     expect(markup.opacity, preset.opacity);
     // FR-MARK-003: the tool stays active for the next passage.
     expect(h.tools.active, AnnotationTool.underline);
+  });
+
+  testWidgets('FR-ANNO-006 a markup carries the author name while one is set', (
+    tester,
+  ) async {
+    String? name = 'Placeholder Author';
+    final h = await harness(
+      tester,
+      linesPage([(line, 72, 500)]),
+      author: () => name,
+    );
+    h.tools.select(AnnotationTool.smartHighlighter);
+    final words = path(charCentre(72, 500, 1), charCentre(72, 500, 7));
+    await drag(tester, h, words);
+    expect(onlyMarkup(h.recorded).author, 'Placeholder Author');
+
+    name = null;
+    h.recorded.clear();
+    await drag(tester, h, words);
+    expect(onlyMarkup(h.recorded).author, isNull);
   });
 
   testWidgets('FR-MARK-004 a backward drag marks the same words', (
