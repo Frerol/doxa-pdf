@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/gestures.dart';
 
 import '../reader/reader_controller.dart';
@@ -123,6 +124,17 @@ bool quadContains(PdfQuad quad, PdfPoint point) {
   return true;
 }
 
+/// Diagnostics for #226 (the smart highlighter's preview shows only some
+/// of the time). Off unless the app is built with
+/// `--dart-define=DOXA_TRACE_MARKUP=true`; then `adb logcat -s flutter`
+/// shows each stroke's start, when its page text arrived, every change in
+/// whether the preview shows (and why not), and its end.
+const markupTrace = bool.fromEnvironment('DOXA_TRACE_MARKUP');
+
+void _trace(String message) {
+  if (markupTrace) debugPrint('Doxa markup: $message');
+}
+
 /// What a text markup tool does on the page (FR-MARK-003, FR-MARK-004,
 /// `docs/plan/05-ux-design.md` §7).
 ///
@@ -204,6 +216,13 @@ final class MarkupInput implements PageInput {
     _page = page;
     _from = position;
     _area = tool == AnnotationTool.smartHighlighter && (preset?.area ?? false);
+    _started = DateTime.now();
+    _lastPreview = null;
+    _trace(
+      'start ${tool.name} page $page area=$_area '
+      'colour=${preset?.colour.toRadixString(16)} '
+      'opacity=${preset?.opacity}',
+    );
     if (_area) {
       // A rectangle needs no text.
       _addPoint(position);
@@ -212,6 +231,11 @@ final class MarkupInput implements PageInput {
     final loading = _loading = _load(page);
     unawaited(
       loading.then((text) {
+        _trace(
+          'text ${text == null ? 'none' : '${text.charCount} chars'} after '
+          '${DateTime.now().difference(_started).inMilliseconds} ms'
+          '${_loading != loading ? ' (stroke already over)' : ''}',
+        );
         if (_loading != loading) return;
         _text = text;
         _updateRange();
@@ -245,6 +269,11 @@ final class MarkupInput implements PageInput {
 
   @override
   void end() {
+    _trace(
+      'end after ${DateTime.now().difference(_started).inMilliseconds} ms, '
+      '${_points.length} points, moved=$_moved, preview was '
+      '${_lastPreview ?? 'never set'}',
+    );
     final page = _page, tool = _tool, preset = _preset;
     final loading = _loading;
     final points = List.of(_points);
@@ -382,10 +411,16 @@ final class MarkupInput implements PageInput {
   /// Previews the words the tool will mark.
   void _updateRange() {
     final text = _text, page = _page;
-    if (text == null || page == null) return;
-    if (!_moved) return;
+    if (page == null) return;
+    if (text == null) return _tracePreview('no text yet');
+    if (!_moved) return _tracePreview('not moved past the slop');
     final range = _rangeIn(text, _points);
-    if (range == null) return;
+    if (range == null) {
+      return _tracePreview(
+        _points.isEmpty ? 'no point on the page' : 'start not on text',
+      );
+    }
+    _tracePreview('shown, chars ${range.$1}..${range.$2}');
     _previewed = true;
     final (first, last) = range;
     reader.setHighlights(HighlightLayer.draft, {
@@ -403,6 +438,20 @@ final class MarkupInput implements PageInput {
     final (startFirst, startLast) = wordAround(text, anchor);
     final (endFirst, endLast) = wordAround(text, end);
     return end >= anchor ? (startFirst, endLast) : (endFirst, startLast);
+  }
+
+  DateTime _started = DateTime.now();
+  String? _lastPreview;
+
+  /// Traces the preview's state when it changes, not on every sample.
+  void _tracePreview(String state) {
+    final key = state.startsWith('shown') ? 'shown' : state;
+    if (key == _lastPreview) return;
+    _lastPreview = key;
+    _trace(
+      'preview: $state at ${DateTime.now().difference(_started).inMilliseconds}'
+      ' ms, ${_points.length} points',
+    );
   }
 
   void _clearPreview() {
