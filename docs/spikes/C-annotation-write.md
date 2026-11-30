@@ -75,7 +75,8 @@ and saves incrementally. It also adds an AP to AP-less foreign annotations. Gene
 6. **Post-MVP:** an own **incremental-update writer** in Dart (`doxa_engine`) for true append-only saves with full AP control. It brings back FR-SAVE-004 and makes signed PDFs safe to annotate.
 
 ## Follow-ups
-- Check the same files in **Adobe Acrobat Reader** (Android or desktop).
+- ~~Check the same files in **Adobe Acrobat Reader** (Android or desktop).~~ Done on 2026-11-29 with Acrobat Reader for Android:
+  every annotation type Doxa writes displays correctly, including on rotated and cropped pages ([risk R4](../plan/09-risks.md)).
 - SAF write-back on a **Google Drive** file opened through the Drive provider, plus OneDrive/Dropbox if available.
 - Unit tests for screen → user-space mapping on rotated/cropped pages (`doxa_engine`).
 - Report the xref-stream incremental bug upstream to PDFium (crbug).
