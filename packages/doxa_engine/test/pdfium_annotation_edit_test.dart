@@ -83,8 +83,8 @@ void main() {
       }
     });
 
-    test('ink reads back with its strokes, width, tool and pressure, and '
-        'carries an appearance in its colour', () async {
+    test('ink reads back with its strokes, width, tool, pressure and '
+        'author, and carries an appearance in its colour', () async {
       final doc = await openCopy('annotations.pdf');
       final pen = InkAnnotation(
         id: DoxaMarker.newId(),
@@ -98,6 +98,7 @@ void main() {
           ),
           InkStroke(const [PdfPoint(120, 180)], pressures: const [1]),
         ],
+        author: 'Ana',
         modified: _when,
         byDoxa: true,
       );
@@ -136,6 +137,9 @@ void main() {
       expect(readMarker.tool, InkTool.highlighter);
       expect(readMarker.color, 0xFFEB00);
       expect(readMarker.strokes.single.pressures, isNull);
+      // FR-ANNO-006: /T only when an author is set.
+      expect(readPen.author, 'Ana');
+      expect(readMarker.author, isNull);
     });
 
     test('only Doxa ids, only once, and only markup or ink', () async {

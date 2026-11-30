@@ -37,8 +37,8 @@ const customTexts = [
 ];
 
 /// The categories of Settings (UX §7). A category appears only when it
-/// has settings: Tabs, Annotating and Stylus join when they have some.
-enum SettingsCategory { general, viewing, about }
+/// has settings: Tabs and Stylus join when they have some.
+enum SettingsCategory { general, viewing, annotating, about }
 
 /// One setting: where it lives, the words search matches, and its row.
 typedef _Setting = ({
@@ -256,6 +256,13 @@ final List<_Setting> _settings = [
     },
   ),
   (
+    category: SettingsCategory.annotating,
+    section: (l10n) => l10n.settingsAuthorName,
+    title: (l10n) => l10n.settingsAuthorName,
+    description: (l10n) => l10n.settingsAuthorNameHint,
+    build: (context, settings, _) => _AuthorNameTile(settings),
+  ),
+  (
     category: SettingsCategory.about,
     section: (l10n) => l10n.settingsSupport,
     title: (l10n) => l10n.settingsSupport,
@@ -315,6 +322,7 @@ String _categoryName(AppLocalizations l10n, SettingsCategory category) =>
     switch (category) {
       SettingsCategory.general => l10n.settingsGeneral,
       SettingsCategory.viewing => l10n.settingsViewing,
+      SettingsCategory.annotating => l10n.settingsAnnotating,
       SettingsCategory.about => l10n.settingsAbout,
     };
 
@@ -396,6 +404,12 @@ class _SettingsPageState extends State<SettingsPage> {
                   title: l10n.settingsViewing,
                   summary: l10n.settingsViewingSummary,
                   onTap: () => _open(context, SettingsCategory.viewing),
+                ),
+                _CategoryTile(
+                  icon: const Icon(TablerIcons.writing),
+                  title: l10n.settingsAnnotating,
+                  summary: l10n.settingsAnnotatingSummary,
+                  onTap: () => _open(context, SettingsCategory.annotating),
                 ),
                 if (dictionaries != null)
                   _CategoryTile(
@@ -537,6 +551,78 @@ bool _startsSection(List<_Setting> settings, int i, AppLocalizations l10n) {
   final alone =
       i + 1 == settings.length || settings[i + 1].section(l10n) != section;
   return !(alone && settings[i].title(l10n) == section);
+}
+
+/// The author name of new annotations (FR-ANNO-006): the row shows it, and
+/// a tap opens a dialog to change it.
+class _AuthorNameTile extends StatelessWidget {
+  const _AuthorNameTile(this.settings);
+
+  final SettingsController settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final name = settings.value.annotationAuthor;
+    return ListTile(
+      title: Text(l10n.settingsAuthorName),
+      subtitle: Text(name ?? l10n.settingsAuthorNameHint),
+      onTap: () async {
+        final chosen = await showDialog<String>(
+          context: context,
+          builder: (_) => _AuthorNameDialog(settings.value.authorName),
+        );
+        if (chosen != null) {
+          settings.update(settings.value.copyWith(authorName: chosen.trim()));
+        }
+      },
+    );
+  }
+}
+
+class _AuthorNameDialog extends StatefulWidget {
+  const _AuthorNameDialog(this.initial);
+
+  final String initial;
+
+  @override
+  State<_AuthorNameDialog> createState() => _AuthorNameDialogState();
+}
+
+class _AuthorNameDialogState extends State<_AuthorNameDialog> {
+  late final _name = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final material = MaterialLocalizations.of(context);
+    return AlertDialog(
+      title: Text(l10n.settingsAuthorName),
+      content: TextField(
+        controller: _name,
+        autofocus: true,
+        textCapitalization: TextCapitalization.words,
+        decoration: InputDecoration(helperText: l10n.settingsAuthorNameHint),
+        onSubmitted: (text) => Navigator.of(context).pop(text),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(material.cancelButtonLabel),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_name.text),
+          child: Text(material.okButtonLabel),
+        ),
+      ],
+    );
+  }
 }
 
 /// A setting with a few choices: the row shows the current one, and a tap

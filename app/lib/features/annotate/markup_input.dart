@@ -37,6 +37,7 @@ TextMarkup? markupOver(
   int last, {
   required MarkupKind kind,
   required ToolPreset preset,
+  String? author,
   DateTime? modified,
 }) {
   final [selection] = buildMarkupSelection([
@@ -59,6 +60,7 @@ TextMarkup? markupOver(
     text: selection.text,
     color: preset.colour & 0xFFFFFF,
     opacity: preset.opacity,
+    author: author,
     modified: modified ?? DateTime.now(),
     byDoxa: true,
   );
@@ -217,6 +219,7 @@ final class MarkupInput implements PageInput {
       range.$2,
       kind: kind,
       preset: preset,
+      author: tools.author,
       modified: _clock(),
     );
     return markup == null ? null : AddAnnotations([markup]);

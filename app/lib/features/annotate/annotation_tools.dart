@@ -314,6 +314,7 @@ final class AnnotationTools extends ChangeNotifier {
     List<int> recentColours = const [],
     this._lassoRotationSnap = true,
     this.onSettings,
+    this._author,
   }) : _store = store ?? MemoryPresetStore(),
        _recent = List.of(recentColours) {
     for (final tool in AnnotationTool.values) {
@@ -330,6 +331,11 @@ final class AnnotationTools extends ChangeNotifier {
     required bool lassoRotationSnap,
   })?
   onSettings;
+  final String? Function()? _author;
+
+  /// The author new annotations carry in `/T`, read from Settings each time
+  /// one is made (FR-ANNO-006); null for none.
+  String? get author => _author?.call();
 
   final _presets = <AnnotationTool, List<ToolPreset>>{};
   final _chosen = <AnnotationTool, int>{};

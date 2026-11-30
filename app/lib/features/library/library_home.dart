@@ -150,6 +150,7 @@ class _LibraryHomeState extends State<LibraryHome> {
       edge: saved.toolbarEdge,
       recentColours: saved.recentColours,
       lassoRotationSnap: saved.lassoRotationSnap,
+      author: () => settings.value.annotationAuthor,
       onSettings:
           ({
             required edge,

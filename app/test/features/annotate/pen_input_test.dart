@@ -25,7 +25,11 @@ typedef PenHarness = ({
   List<AnnotationCommand> recorded,
 });
 
-Future<PenHarness> penHarness(WidgetTester tester, FakePage page) async {
+Future<PenHarness> penHarness(
+  WidgetTester tester,
+  FakePage page, {
+  String? Function()? author,
+}) async {
   final engine = FakePdfEngine({
     'a.pdf': FakeDocument(pages: [page]),
   });
@@ -43,7 +47,7 @@ Future<PenHarness> penHarness(WidgetTester tester, FakePage page) async {
   for (var i = 0; i < 40; i++) {
     await tester.pump(const Duration(milliseconds: 10));
   }
-  final tools = AnnotationTools()..select(AnnotationTool.pen);
+  final tools = AnnotationTools(author: author)..select(AnnotationTool.pen);
   addTearDown(tools.dispose);
   final recorded = <AnnotationCommand>[];
   final input = PenInput(
@@ -229,6 +233,25 @@ void main() {
     expect(inkOf(joined).id, first.id);
     expect(inkOf(joined).strokes, hasLength(2));
     expect(h.reader.annotations.page(0).values.single, inkOf(joined));
+  });
+
+  testWidgets('FR-ANNO-006 new ink carries the author name; ink it joins '
+      'keeps its own', (tester) async {
+    String? name = 'Placeholder Author';
+    final h = await penHarness(tester, blank, author: () => name);
+    await stroke(tester, h, line);
+    expect(inkOf(h.recorded.last).author, 'Placeholder Author');
+
+    // A stroke that joins that ink edits it: its author stays.
+    name = 'Another Placeholder';
+    await stroke(tester, h, line, at: const Duration(milliseconds: 300));
+    expect(h.recorded.last, isA<UpdateAnnotation>());
+    expect(inkOf(h.recorded.last).author, 'Placeholder Author');
+
+    name = null;
+    await stroke(tester, h, line, at: const Duration(seconds: 3));
+    expect(h.recorded.last, isA<AddAnnotations>());
+    expect(inkOf(h.recorded.last).author, isNull);
   });
 
   testWidgets('FR-INK-011 a pause, a new style or an undo starts new ink', (

@@ -261,6 +261,7 @@ final class PenInput implements PageInput {
       lineStyle: preset.lineStyle,
       color: colour,
       opacity: preset.opacity,
+      author: tools.author,
       modified: _clock(),
       byDoxa: true,
     );

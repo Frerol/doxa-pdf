@@ -1252,6 +1252,7 @@ class _SelectionBar extends StatelessWidget {
       selected.last,
       kind: kind,
       preset: tools.preset(markupToolOf(kind))!,
+      author: tools.author,
     );
     selection.clear();
     if (markup != null) unawaited(record(AddAnnotations([markup])));
