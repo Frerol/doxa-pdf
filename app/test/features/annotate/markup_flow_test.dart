@@ -176,6 +176,37 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('FR-MARK-007 a highlight over another of the same colour '
+      'merges with it, in one undo step', (tester) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    await tester.tap(find.byKey(const ValueKey('tool-smartHighlighter')));
+    await tester.pumpAndSettle();
+    Future<void> drag(int from, int to) async {
+      final gesture = await tester.startGesture(
+        charOnScreen(tester, from),
+        kind: PointerDeviceKind.stylus,
+      );
+      for (var i = from + 1; i <= to; i++) {
+        await gesture.moveTo(charOnScreen(tester, i));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    await drag(1, 7);
+    expect(markups(session).single.text, 'Doxa helps');
+    await drag(6, 16);
+    final [merged] = markups(session);
+    expect(merged.text, 'Doxa helps you study');
+    expect(merged.quads, hasLength(1));
+
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(markups(session).single.text, 'Doxa helps');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('FR-MARK-005 tapping a markup opens its menu: change the type, '
       'undo, delete', (tester) async {
     final (:session, tools: _, engine: _) = await open(tester);

@@ -67,6 +67,46 @@ TextMarkup? markupOver(
   );
 }
 
+/// The command that adds [markup], merged with the markups of its page it
+/// overlaps or touches, of the same kind and colour (FR-MARK-007, #238).
+/// [page] is the page's annotations; [text] gives the merged text.
+AnnotationCommand addMarkup(
+  TextMarkup markup,
+  PageText text,
+  Iterable<Annotation> page,
+) => addMergedMarkup(markup, page, textFor: (quads) => textUnder(text, quads));
+
+/// The text of the chars whose box centre is inside [quads], in reading
+/// order, from the first such char to the last; null when there is none.
+String? textUnder(PageText text, List<PdfQuad> quads) {
+  int? first, last;
+  for (var i = 0; i < text.charCount; i++) {
+    final box = text.charBox(i)?.normalized();
+    if (box == null) continue;
+    final centre = PdfPoint(
+      (box.left + box.right) / 2,
+      (box.bottom + box.top) / 2,
+    );
+    if (quads.any((quad) => quadContains(quad, centre))) {
+      first ??= i;
+      last = i;
+    }
+  }
+  if (first == null || last == null) return null;
+  final [selection] = buildMarkupSelection([
+    (
+      pageIndex: text.pageIndex,
+      text: text.text,
+      charIndexOfUnit: text.charIndexOfUnit,
+      charBoxes: text.charBoxes,
+      charAngles: text.charAngles,
+      start: first,
+      end: last + 1,
+    ),
+  ]);
+  return selection.text;
+}
+
 /// Whether [point] is inside [quad], whose corners may be in either turn.
 bool quadContains(PdfQuad quad, PdfPoint point) {
   // p1–p2 run along the top edge and p3–p4 along the bottom one.
@@ -280,7 +320,9 @@ final class MarkupInput implements PageInput {
       author: tools.author,
       modified: _clock(),
     );
-    return markup == null ? null : AddAnnotations([markup]);
+    return markup == null
+        ? null
+        : addMarkup(markup, text, reader.annotations.page(page).values);
   }
 
   /// An area highlight over the rectangle of [points]' first and last,
