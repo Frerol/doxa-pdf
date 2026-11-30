@@ -38,6 +38,8 @@ final class AnnotationSession implements ToolHistory {
     this.strokeInProgress,
     this.backups,
     this.backupOriginals,
+    this.fileState,
+    this.onExternalChange,
   }) : _identity = baseIdentity;
 
   static const quietPeriod = Duration(seconds: 5);
@@ -62,6 +64,17 @@ final class AnnotationSession implements ToolHistory {
   /// while [backupOriginals] says so (FR-SAVE-006).
   final OriginalBackups? backups;
   final bool Function()? backupOriginals;
+
+  /// The document file's size and last change, null when it is gone
+  /// (FR-FILE-008); no check without it.
+  final Future<DocumentFileState?> Function()? fileState;
+
+  /// Called when a save stops because the file changed or went away
+  /// outside Doxa. The changes stay in the journal.
+  final void Function(ExternalChange change)? onExternalChange;
+
+  DocumentFileState? _knownState;
+  bool _overwrite = false;
 
   final _history = AnnotationHistory();
   String _identity;
@@ -416,12 +429,58 @@ final class AnnotationSession implements ToolHistory {
     return _saving = _save().whenComplete(() => _saving = null);
   }
 
+  /// Notes the file's state as Doxa opened it, to notice later changes.
+  Future<void> watchFile() async {
+    _knownState = await _probe();
+  }
+
+  /// Whether the file changed or went away outside Doxa since it was opened
+  /// or last saved; null when it did not, or when that cannot be told.
+  Future<ExternalChange?> checkFile() async {
+    if (fileState == null) return null;
+    final known = _knownState;
+    final now = await _probe();
+    if (now == null) return _probeFailed ? null : ExternalChange.removed;
+    if (known != null && now != known) return ExternalChange.changed;
+    return null;
+  }
+
+  /// Saves over a file that changed outside Doxa, once the user agreed.
+  Future<bool> overwrite() {
+    _overwrite = true;
+    _dirty = true;
+    return save();
+  }
+
+  bool _probeFailed = false;
+
+  Future<DocumentFileState?> _probe() async {
+    _probeFailed = false;
+    try {
+      return await fileState?.call();
+    } on Object catch (error) {
+      // A state that cannot be read is not a change.
+      debugPrint('Doxa: cannot check the file: $error');
+      _probeFailed = true;
+      return null;
+    }
+  }
+
   Future<bool> _save() async {
     Directory? staging;
     try {
       await _pending;
       await _flushEdits();
       if (_syncError case final error?) throw error;
+      // Never write over a file another app changed or removed without
+      // asking (FR-FILE-008).
+      if (!_overwrite) {
+        if (await checkFile() case final change?) {
+          if (change == ExternalChange.removed) readOnly = true;
+          onExternalChange?.call(change);
+          return false;
+        }
+      }
       final platform = saf;
       readOnly = platform != null && !await platform.canWrite(location);
       if (readOnly) {
@@ -468,6 +527,9 @@ final class AnnotationSession implements ToolHistory {
       _identity = identity;
       _history.markSaved();
       _dirty = false;
+      _overwrite = false;
+      // Doxa's own write changed the file: that is the state to compare.
+      if (fileState != null) _knownState = await _probe();
       return true;
     } on Object catch (error) {
       onError(error);
@@ -480,6 +542,26 @@ final class AnnotationSession implements ToolHistory {
           // Cache cleanup does not change the result of a verified save.
         }
       }
+    }
+  }
+
+  /// Saves the document with its changes as a new file through the system
+  /// picker, leaving the original file alone; the URI of the copy, or null
+  /// when cancelled or not possible here.
+  Future<String?> saveCopy() async {
+    final platform = saf;
+    if (platform == null || cacheDirectory == null) return null;
+    await _pending;
+    await _flushEdits();
+    final staging = await Directory(await cacheDirectory!())
+        .createTemp('annotation-copy-');
+    try {
+      final copy = '${staging.path}/copy.pdf';
+      final result = await engine.save(document, copy);
+      if (result case SaveFailed(:final reason)) throw StateError(reason.name);
+      return await platform.saveCopy(copy, displayName);
+    } finally {
+      await staging.delete(recursive: true);
     }
   }
 
@@ -504,3 +586,9 @@ final class AnnotationSession implements ToolHistory {
 final class _Changes extends ChangeNotifier {
   void notify() => notifyListeners();
 }
+
+/// A document file's size and last change (FR-FILE-008).
+typedef DocumentFileState = ({int size, int lastModified});
+
+/// What happened to the document's file outside Doxa.
+enum ExternalChange { changed, removed }

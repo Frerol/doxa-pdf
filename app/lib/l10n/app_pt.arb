@@ -313,5 +313,11 @@
   "originalRestoreFailed": "Não foi possível restaurar o original.",
   "originalSaveCopy": "Salvar uma cópia",
   "originalDelete": "Excluir",
-  "originalDeletePrompt": "Excluir o original guardado de {name}?"
+  "originalDeletePrompt": "Excluir o original guardado de {name}?",
+  "fileChangedOutside": "O arquivo foi alterado fora do Doxa",
+  "fileChangedOutsideHint": "Outro app alterou {name} depois que o Doxa o abriu. Suas anotações foram mantidas e não foram gravadas por cima. Salvar uma cópia com elas, ou sobrescrever o arquivo?",
+  "fileRemovedOutside": "O arquivo não existe mais",
+  "fileRemovedOutsideHint": "{name} foi movido ou excluído fora do Doxa. O documento continua aberto, só para leitura, e suas anotações foram mantidas. Salvar uma cópia com elas?",
+  "fileChangedLater": "Depois",
+  "fileOverwrite": "Sobrescrever"
 }

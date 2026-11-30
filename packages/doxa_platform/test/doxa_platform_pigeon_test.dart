@@ -106,6 +106,32 @@ void main() {
     });
   });
 
+  test('FR-FILE-008 the document state comes back as a record, a gone '
+      'document as null, a lost grant typed', () async {
+    final api = FakeDoxaPlatformPluginApi(platformVersion: '42');
+    final saves = PigeonDoxaPlatform(api: api).pdfSaves;
+    expect(await saves.documentState('content://doc'), isNull);
+    api.documentStateResult = PlatformDocumentState(
+      size: 42,
+      lastModified: 1000,
+    );
+    expect(await saves.documentState('content://doc'), (
+      size: 42,
+      lastModified: 1000,
+    ));
+    api.saveFailure = PlatformException(code: 'permissionLost');
+    await expectLater(
+      saves.documentState('content://doc'),
+      throwsA(
+        isA<PdfSaveException>().having(
+          (e) => e.error,
+          'error',
+          PdfSaveError.permissionLost,
+        ),
+      ),
+    );
+  });
+
   test('staging failures keep their cause (FR-TEXT-009)', () async {
     final api = FakeDoxaPlatformPluginApi(platformVersion: '42');
     final imports = PigeonDoxaPlatform(api: api).dictionaryImports;
@@ -326,6 +352,14 @@ class FakeDoxaPlatformPluginApi implements DoxaPlatformPluginApi {
   @override
   Future<void> sharePdf(String uri) async {
     if (saveFailure case final error?) throw error;
+  }
+
+  PlatformDocumentState? documentStateResult;
+
+  @override
+  Future<PlatformDocumentState?> documentState(String uri) async {
+    if (saveFailure case final error?) throw error;
+    return documentStateResult;
   }
 
   String? staged;

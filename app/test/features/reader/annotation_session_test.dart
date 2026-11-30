@@ -96,6 +96,8 @@ Future<AnnotationSession> _session(
   Timer Function(Duration, void Function()) startTimer = Timer.new,
   OriginalBackups? backups,
   bool backupOriginals = false,
+  bool watchFile = false,
+  void Function(ExternalChange)? onExternalChange,
 }) async {
   final opened = await engine.fake.open(_source) as DocumentOpened;
   final session = AnnotationSession(
@@ -115,7 +117,20 @@ Future<AnnotationSession> _session(
     startTimer: startTimer,
     backups: backups,
     backupOriginals: () => backupOriginals,
+    fileState: watchFile
+        ? () async {
+            final file = File(path);
+            if (!await file.exists()) return null;
+            final stat = await file.stat();
+            return (
+              size: stat.size,
+              lastModified: stat.modified.millisecondsSinceEpoch,
+            );
+          }
+        : null,
+    onExternalChange: onExternalChange,
   );
+  if (watchFile) await session.watchFile();
   await session.preparePage(0);
   addTearDown(session.dispose);
   return session;
@@ -286,6 +301,77 @@ void main() {
     ]);
     await after.undo();
     expect(await after.engine.annotations(after.document, 0), [duplicate]);
+  });
+
+  test('FR-FILE-008 a file changed outside Doxa is not saved over without '
+      'asking; Doxa\'s own saves are not changes', () async {
+    final path = '${directory.path}/book.pdf';
+    await File(path).writeAsString('opened');
+    final row = await _record(library, path);
+    final engine = _ObservedEngine(_fake());
+    var saves = 0;
+    engine.saveFile = (path) async {
+      await File(path).writeAsString('doxa save ${++saves}');
+      return const Saved(11);
+    };
+    final told = <ExternalChange>[];
+    final session = await _session(
+      library,
+      row,
+      engine,
+      path: path,
+      watchFile: true,
+      onExternalChange: told.add,
+    );
+    // Doxa's own saves, one after another, are not outside changes.
+    for (var i = 0; i < 2; i++) {
+      await session.apply(AddAnnotations([_highlight(DoxaMarker.newId())]));
+      expect(await session.save(), isTrue);
+    }
+    expect(told, isEmpty);
+
+    // Another app writes the file (another size, so the change shows on any
+    // file system clock).
+    await File(path).writeAsString('changed by another app');
+    await session.apply(AddAnnotations([_highlight(DoxaMarker.newId())]));
+    expect(await session.save(), isFalse);
+    expect(told, [ExternalChange.changed]);
+    expect(await File(path).readAsString(), 'changed by another app');
+    expect(await library.journalFor(row.id), isNotNull);
+    expect(await session.checkFile(), ExternalChange.changed);
+
+    // The user chose to overwrite.
+    expect(await session.overwrite(), isTrue);
+    expect(await File(path).readAsString(), 'doxa save 3');
+    expect(await session.checkFile(), isNull);
+  });
+
+  test('FR-FILE-008 a file removed outside Doxa makes the document read-only, '
+      'with the changes kept', () async {
+    final path = '${directory.path}/book.pdf';
+    await File(path).writeAsString('opened');
+    final row = await _record(library, path);
+    final engine = _ObservedEngine(_fake());
+    engine.saveFile = (path) async {
+      await File(path).writeAsString('doxa save');
+      return const Saved(9);
+    };
+    final told = <ExternalChange>[];
+    final session = await _session(
+      library,
+      row,
+      engine,
+      path: path,
+      watchFile: true,
+      onExternalChange: told.add,
+    );
+    await File(path).delete();
+    await session.apply(AddAnnotations([_highlight(DoxaMarker.newId())]));
+    expect(await session.save(), isFalse);
+    expect(told, [ExternalChange.removed]);
+    expect(session.readOnly, isTrue);
+    expect(File(path).existsSync(), isFalse);
+    expect(await library.journalFor(row.id), isNotNull);
   });
 
   test('FR-SAVE-006 the original is kept once, before the first save, '

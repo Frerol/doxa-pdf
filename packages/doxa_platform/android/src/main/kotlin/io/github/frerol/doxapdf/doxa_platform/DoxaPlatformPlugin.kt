@@ -299,6 +299,10 @@ class DoxaPlatformPlugin :
         pdfSaves?.canWrite(uri, callback) ?: callback(Result.failure(FlutterError("failed")))
     }
 
+    override fun documentState(uri: String, callback: (Result<PlatformDocumentState?>) -> Unit) {
+        pdfSaves?.documentState(uri, callback) ?: callback(Result.failure(FlutterError("failed")))
+    }
+
     override fun writeBack(uri: String, tempPath: String, callback: (Result<Unit>) -> Unit) {
         pdfSaves?.writeBack(uri, tempPath, callback) ?: callback(Result.failure(FlutterError("failed")))
     }

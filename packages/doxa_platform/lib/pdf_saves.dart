@@ -37,4 +37,9 @@ abstract interface class PdfSaves {
 
   /// Opens the Android share sheet for a readable PDF content [uri].
   Future<void> share(String uri);
+
+  /// The size and last change (milliseconds since the epoch) of [uri], -1
+  /// where the provider does not say; null when the document is gone
+  /// (FR-FILE-008).
+  Future<({int size, int lastModified})?> documentState(String uri);
 }

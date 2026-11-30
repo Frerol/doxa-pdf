@@ -63,6 +63,33 @@ internal class PdfSaves(private val context: Context) {
         target.toString()
     }
 
+    /**
+     * The size and last change of [uri], or null when the provider no longer
+     * has it (FR-FILE-008). A lost grant fails with permissionLost.
+     */
+    fun documentState(uri: String, callback: (Result<PlatformDocumentState?>) -> Unit) =
+        perform(callback) {
+            val projection = arrayOf(Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)
+            try {
+                resolver.query(contentUri(uri), projection, null, null, null)?.use { cursor ->
+                    if (!cursor.moveToFirst()) return@use null
+                    fun long(column: String): Long {
+                        val index = cursor.getColumnIndex(column)
+                        return if (index < 0 || cursor.isNull(index)) -1 else cursor.getLong(index)
+                    }
+                    PlatformDocumentState(
+                        size = long(Document.COLUMN_SIZE),
+                        lastModified = long(Document.COLUMN_LAST_MODIFIED),
+                    )
+                }
+            } catch (_: java.io.FileNotFoundException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                // Some providers reject a query for a document they deleted.
+                null
+            }
+        }
+
     fun close() {
         worker.shutdown()
     }

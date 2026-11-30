@@ -310,6 +310,56 @@ class PlatformFolderEntry {
   }
 }
 
+/// A document's size and last change, as its provider reports them
+/// (FR-FILE-008).
+class PlatformDocumentState {
+  PlatformDocumentState({required this.size, required this.lastModified});
+
+  /// Bytes; -1 when the provider does not say.
+  int size;
+
+  /// Milliseconds since the epoch; -1 when the provider does not say.
+  int lastModified;
+
+  List<Object?> _toList() {
+    return <Object?>[size, lastModified];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static PlatformDocumentState decode(Object result) {
+    result as List<Object?>;
+    return PlatformDocumentState(
+      size: result[0]! as int,
+      lastModified: result[1]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! PlatformDocumentState || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(size, other.size) &&
+        _deepEquals(lastModified, other.lastModified);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'PlatformDocumentState(size: $size, lastModified: $lastModified)';
+  }
+}
+
 /// Where a document is after a rename or a move (FR-FILE-011).
 class PlatformMovedDocument {
   PlatformMovedDocument({
@@ -386,8 +436,11 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is PlatformFolderEntry) {
       buffer.putUint8(131);
       writeValue(buffer, value.encode());
-    } else if (value is PlatformMovedDocument) {
+    } else if (value is PlatformDocumentState) {
       buffer.putUint8(132);
+      writeValue(buffer, value.encode());
+    } else if (value is PlatformMovedDocument) {
+      buffer.putUint8(133);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -404,6 +457,8 @@ class _PigeonCodec extends StandardMessageCodec {
       case 131:
         return PlatformFolderEntry.decode(readValue(buffer)!);
       case 132:
+        return PlatformDocumentState.decode(readValue(buffer)!);
+      case 133:
         return PlatformMovedDocument.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -762,6 +817,29 @@ class DoxaPlatformPluginApi {
       isNullValid: false,
     );
     return pigeonVar_replyValue! as bool;
+  }
+
+  /// The size and last change of the document [uri], or null when it is
+  /// gone (FR-FILE-008). Fails with `permissionLost` when the app lost its
+  /// grant.
+  Future<PlatformDocumentState?> documentState(String uri) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.doxa_platform.DoxaPlatformPluginApi.documentState$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[uri],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+    return pigeonVar_replyValue as PlatformDocumentState?;
   }
 
   /// Writes and verifies the PDF. A failure after writing starts carries the
