@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:io';
+
 import 'package:doxa_dict/doxa_dict.dart' show foldDiacritics;
+import 'package:doxa_platform/doxa_platform.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
@@ -9,10 +12,12 @@ import '../../src/icons/dictionary_icon.dart';
 import '../../src/icons/tabler_icons.g.dart';
 import '../dictionary/dictionaries_page.dart';
 import '../dictionary/dictionary_library.dart';
+import '../library/original_backups.dart';
 import '../reader/color_mode.dart';
 import '../reader/reader_geometry.dart';
 import 'app_settings.dart';
 import 'colour_picker.dart';
+import 'originals_page.dart';
 
 /// Swatches offered for the custom page colours (FR-VIEW-016).
 const customBackgrounds = [
@@ -153,6 +158,43 @@ final List<_Setting> _settings = [
         },
         onChanged: (value) =>
             settings.update(settings.value.copyWith(annotationAutosave: value)),
+      );
+    },
+  ),
+  (
+    category: SettingsCategory.general,
+    section: (l10n) => l10n.settingsAnnotationSaving,
+    title: (l10n) => l10n.settingsBackupOriginals,
+    description: (l10n) => l10n.settingsBackupOriginalsHint,
+    build: (context, settings, _) {
+      final l10n = AppLocalizations.of(context);
+      final scope = OriginalBackupsScope.scopeOf(context);
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SwitchListTile(
+            title: Text(l10n.settingsBackupOriginals),
+            subtitle: Text(l10n.settingsBackupOriginalsHint),
+            value: settings.value.backupOriginals,
+            onChanged: (on) =>
+                settings.update(settings.value.copyWith(backupOriginals: on)),
+          ),
+          if (scope != null)
+            ListTile(
+              key: const ValueKey('originals'),
+              title: Text(l10n.originalsTitle),
+              trailing: const Icon(TablerIcons.chevronRight),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => OriginalsPage(
+                    backups: scope.backups,
+                    library: scope.library,
+                    saves: Platform.isAndroid ? DoxaPlatform().pdfSaves : null,
+                  ),
+                ),
+              ),
+            ),
+        ],
       );
     },
   ),

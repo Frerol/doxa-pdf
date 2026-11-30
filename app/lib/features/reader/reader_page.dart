@@ -28,6 +28,7 @@ import '../dictionary/dictionary_library.dart';
 import '../dictionary/dictionary_popup.dart';
 import '../library/document_identity.dart';
 import '../library/library_repository.dart';
+import '../library/original_backups.dart';
 import '../settings/app_settings.dart';
 import '../settings/settings_page.dart';
 import 'annotation_session.dart';
@@ -449,6 +450,8 @@ class _ReaderPageState extends State<ReaderPage> {
             controller.liveStroke.value != null ||
             controller.eraserCursor.value != null,
         autosave: widget.settings?.value.annotationAutosave ?? true,
+        backups: OriginalBackupsScope.maybeOf(context),
+        backupOriginals: () => widget.settings?.value.backupOriginals ?? false,
         saf: android ? platform.pdfSaves : null,
         cacheDirectory: android
             ? platform.downloadConditions.cacheDirectory

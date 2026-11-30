@@ -492,6 +492,20 @@ extension AnnotationJournalRepository on LibraryRepository {
     )..where((s) => s.documentId.equals(id))).go();
   });
 
+  /// The library document [id], or null when it is gone.
+  Future<LibraryDocument?> documentById(int id) async {
+    final row = await (_db.select(
+      _db.documents,
+    )..where((d) => d.id.equals(id))).getSingleOrNull();
+    return row == null ? null : LibraryDocument._(row);
+  }
+
+  /// The file of [id] holds its kept original again (FR-SAVE-006): it
+  /// takes the original's [identity], and changes logged for the replaced
+  /// version are dropped.
+  Future<void> restoredOriginal(int id, String identity) =>
+      completeAnnotationSave(id, identity);
+
   Future<void> completeAnnotationSave(int id, String identity) =>
       _db.transaction(() async {
         await discardJournal(id);

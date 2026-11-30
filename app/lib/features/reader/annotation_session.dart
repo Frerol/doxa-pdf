@@ -13,6 +13,7 @@ import '../annotate/annotation_toolbar.dart';
 import '../library/document_identity.dart';
 import '../library/library_database.dart';
 import '../library/library_repository.dart';
+import '../library/original_backups.dart';
 import 'annotation_layer.dart';
 
 /// Coordinates the overlay, durable log and editing instance (ADR-0013).
@@ -35,6 +36,8 @@ final class AnnotationSession implements ToolHistory {
     this.autosave = true,
     this.startTimer = Timer.new,
     this.strokeInProgress,
+    this.backups,
+    this.backupOriginals,
   }) : _identity = baseIdentity;
 
   static const quietPeriod = Duration(seconds: 5);
@@ -54,6 +57,11 @@ final class AnnotationSession implements ToolHistory {
   final Future<String> Function()? cacheDirectory;
   final Timer Function(Duration, void Function()) startTimer;
   final bool Function()? strokeInProgress;
+
+  /// Where the document's original is kept before its first saved change,
+  /// while [backupOriginals] says so (FR-SAVE-006).
+  final OriginalBackups? backups;
+  final bool Function()? backupOriginals;
 
   final _history = AnnotationHistory();
   String _identity;
@@ -426,6 +434,16 @@ final class AnnotationSession implements ToolHistory {
       if (platform != null) {
         staging = await Directory(await cacheDirectory!())
             .createTemp('annotation-');
+      }
+      if (backups case final backups? when backupOriginals?.call() ?? false) {
+        // The file at [path] is still the document as it was opened: the
+        // engine has not written it yet.
+        try {
+          await backups.keep(documentId, path);
+        } on FileSystemException catch (error) {
+          // The changes matter more than the copy: save them anyway.
+          debugPrint('Doxa: cannot keep the original: $error');
+        }
       }
       final destination = staging == null ? path : '${staging.path}/saved.pdf';
       final result = await engine.save(document, destination);
