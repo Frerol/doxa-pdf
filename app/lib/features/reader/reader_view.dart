@@ -691,8 +691,18 @@ class ReaderPainter extends CustomPainter {
       } else {
         _draw(canvas, preview, rect, image);
       }
-      for (final tile in controller.visibleTiles(page)) {
-        final tileImage = controller.cache.peek(tile.key);
+      final tiles = [
+        for (final tile in controller.visibleTiles(page))
+          (tile, controller.cache.peek(tile.key)),
+      ];
+      // Tiles of other zoom levels, while the current one's are missing:
+      // a pinch asks for none until the fingers lift (#201).
+      if (tiles.any((t) => t.$2 == null)) {
+        for (final (standIn, destination) in controller.tileStandIns(page)) {
+          _draw(canvas, standIn, destination, image);
+        }
+      }
+      for (final (tile, tileImage) in tiles) {
         if (tileImage != null) {
           _draw(canvas, tileImage, tile.destination, image);
         }

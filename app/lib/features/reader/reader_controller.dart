@@ -373,17 +373,24 @@ final class ReaderController {
 
   bool _pinching = false;
 
-  /// Whether fingers are zooming now. Meanwhile no ink tile rasterises:
-  /// that work shares the raster thread with the frames, and the zoom
-  /// level keeps changing, so images stand in until the fingers lift.
-  /// Ink previews still do: they do not depend on the zoom, and a page a
-  /// pinch brings on screen without one drew its ink as vectors every
-  /// frame, which dropped frames on pages of handwriting (#175).
+  /// Whether fingers are zooming now. Meanwhile no page or ink tile is
+  /// asked for or rasterises: the zoom level keeps changing, so the tiles
+  /// of a level would arrive when the pinch has left it, and handling them
+  /// stalled the UI thread for up to 110 ms per gap on the tablet (#201).
+  /// Cached tiles of other levels and the previews stand in until the
+  /// fingers lift; then the new level is asked for. Previews still are:
+  /// they do not depend on the zoom, and a page a pinch brings on screen
+  /// without one would be blank, or draw its ink as vectors every frame
+  /// (#175).
   bool get pinching => _pinching;
   set pinching(bool value) {
     if (_pinching == value) return;
     _pinching = value;
-    if (!value) _ensureInk();
+    if (!value) {
+      _ensure();
+      _ensureInk();
+      repaint.value++;
+    }
   }
 
   /// Sets the zoom so that [documentPoint] stays under [screenPoint]. At
@@ -723,13 +730,34 @@ final class ReaderController {
   List<(ui.Image, Rect)> inkStandIns(int page, InkTool tool) {
     final layout = _layout;
     if (layout == null) return const [];
-    final rect = layout.pageRect(page);
     final preview = cache.peek(_inkPreviewKey(page, tool));
-    final prefix = 'i${tool.index}:$page:';
+    return [
+      if (preview != null) (preview, layout.pageRect(page)),
+      ..._otherLevels(layout, page, 'i${tool.index}:$page:'),
+    ];
+  }
+
+  /// The cached page tiles of [page] at other zoom levels, the nearest
+  /// last, each with where it goes in document units. While a pinch asks
+  /// for no tiles, they keep the page sharper than its preview (#201).
+  List<(ui.Image, Rect)> tileStandIns(int page) {
+    final layout = _layout;
+    if (layout == null) return const [];
+    return _otherLevels(layout, page, 't:$page:');
+  }
+
+  /// The cached tiles whose keys start with [prefix] (`<kind>:<page>:`)
+  /// at zoom levels other than the current one, farthest first.
+  List<(ui.Image, Rect)> _otherLevels(
+    PageLayout layout,
+    int page,
+    String prefix,
+  ) {
+    final rect = layout.pageRect(page);
     final tiles = <(double, ui.Image, Rect)>[];
     for (final key in cache.keys) {
       if (!key.startsWith(prefix)) continue;
-      // i<tool>:<page>:<bucket>:<column>:<row>
+      // <kind>:<page>:<bucket>:<column>:<row>
       final parts = key.split(':');
       if (parts.length != 5) continue;
       final keyBucket = double.tryParse(parts[2]);
@@ -752,10 +780,7 @@ final class ReaderController {
     }
     // Farthest first, so the sharpest nearby level ends on top.
     tiles.sort((a, b) => b.$1.compareTo(a.$1));
-    return [
-      if (preview != null) (preview, rect),
-      for (final (_, image, destination) in tiles) (image, destination),
-    ];
+    return [for (final (_, image, destination) in tiles) (image, destination)];
   }
 
   static String _inkPreviewKey(int page, InkTool tool) =>
@@ -1242,6 +1267,28 @@ final class ReaderController {
         : _oy.clamp(0, content.height - visible.height);
   }
 
+  /// While pinching: only the previews of the pages on screen, in the
+  /// current generation, so the engine is not asked again on every event
+  /// (#201). Tiles wait for the fingers to lift.
+  void _ensureWhilePinching(PageLayout layout) {
+    final visible = visibleRect;
+    final visiblePages = layout.pagesIn(visible).toList();
+    _loadVisibleDetails();
+    for (final page in visiblePages) {
+      if (!annotations.isLoaded(page)) {
+        unawaited(
+          pageDetails(page)
+              .then((_) => annotations.load(page))
+              .catchError((Object _) {}),
+        );
+      }
+      _request(previewFor(layout, page), RenderPriority.visiblePreview);
+    }
+    // Ink previews of the pages on screen, which a pinch still makes.
+    _inkWanted = [for (final page in visiblePages) ..._tiles(page, visible)];
+    _ensureInk();
+  }
+
   /// Asks the engine for what the screen needs, most urgent first: visible
   /// previews, visible tiles, then one screen ahead in both directions.
   void _ensure() {
@@ -1250,6 +1297,10 @@ final class ReaderController {
         _renderingSuspended ||
         layout == null ||
         layout.pageCount == 0) {
+      return;
+    }
+    if (_pinching) {
+      _ensureWhilePinching(layout);
       return;
     }
     _generation++;
