@@ -42,7 +42,7 @@ final class StudyPalette {
   List<StudyColor> get colors => List.unmodifiable(_colors);
 
   factory StudyPalette.defaults() => StudyPalette(const [
-    StudyColor(0xFFFFEB3B),
+    StudyColor(0xFFFFF19B),
     StudyColor(0xFFA5D6A7),
     StudyColor(0xFF90CAF9),
     StudyColor(0xFFF48FB1),
