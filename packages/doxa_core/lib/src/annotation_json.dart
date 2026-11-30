@@ -49,6 +49,12 @@ abstract final class AnnotationJson {
               },
           ],
         },
+      TextNote() => const {},
+      ShapeAnnotation(:final width, :final fill, :final lineStyle) => {
+        'width': width,
+        'fill': ?fill,
+        if (lineStyle != InkLineStyle.solid) 'lineStyle': lineStyle.name,
+      },
       OtherAnnotation() => const {},
     },
   };
@@ -131,6 +137,46 @@ abstract final class AnnotationJson {
         ],
         text: _optional<String>(map, 'text'),
         area: _optional<bool>(map, 'area') ?? false,
+        color: color,
+        opacity: opacity,
+        author: author,
+        contents: contents,
+        modified: modified,
+        flags: flags,
+        byDoxa: byDoxa,
+      );
+    }
+    // A Doxa note or shape; other apps' are kept as OtherAnnotation.
+    if (byDoxa && subtype == 'Text') {
+      return TextNote.fromRect(
+        id: id,
+        pageIndex: pageIndex,
+        rect: rect,
+        color: color,
+        opacity: opacity,
+        author: author,
+        contents: contents,
+        modified: modified,
+        flags: flags,
+        byDoxa: byDoxa,
+      );
+    }
+    if (ShapeKind.fromSubtype(subtype) case final kind? when byDoxa) {
+      final styleName = _optional<String>(map, 'lineStyle');
+      return ShapeAnnotation(
+        id: id,
+        pageIndex: pageIndex,
+        kind: kind,
+        rect: rect,
+        width: _number(map['width'], 'width'),
+        fill: _optional<int>(map, 'fill'),
+        lineStyle: styleName == null
+            ? InkLineStyle.solid
+            : InkLineStyle.values.firstWhere(
+                (s) => s.name == styleName,
+                orElse: () =>
+                    throw FormatException('Unknown line style', styleName),
+              ),
         color: color,
         opacity: opacity,
         author: author,

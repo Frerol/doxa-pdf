@@ -97,6 +97,36 @@ Annotation transformAnnotation(Annotation annotation, PdfAffine m) {
             PdfQuad(m.apply(q.p1), m.apply(q.p2), m.apply(q.p3), m.apply(q.p4)),
         ],
       );
+    case final TextNote a:
+      // The icon keeps its size and stays upright: only its corner moves.
+      return a.copyWith(at: m.apply(a.at));
+    case final ShapeAnnotation a:
+      // /Square and /Circle have no rotation: a rotated shape becomes the
+      // box around its transformed corners.
+      final r = a.rect.normalized();
+      final corners = [
+        m.apply(PdfPoint(r.left, r.bottom)),
+        m.apply(PdfPoint(r.right, r.bottom)),
+        m.apply(PdfPoint(r.left, r.top)),
+        m.apply(PdfPoint(r.right, r.top)),
+      ];
+      final width = a.width * math.sqrt(m.determinant.abs());
+      if (width <= 0 || !width.isFinite) {
+        throw ArgumentError.value(
+          m,
+          'm',
+          'A shape must retain a positive finite width',
+        );
+      }
+      return a.copyWith(
+        width: width,
+        rect: PdfRect(
+          corners.map((p) => p.x).reduce(math.min),
+          corners.map((p) => p.y).reduce(math.min),
+          corners.map((p) => p.x).reduce(math.max),
+          corners.map((p) => p.y).reduce(math.max),
+        ),
+      );
     case OtherAnnotation():
       return annotation;
   }

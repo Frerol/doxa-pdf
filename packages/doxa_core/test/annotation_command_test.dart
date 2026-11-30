@@ -22,7 +22,7 @@ final class _Gen {
     final modified = random.nextBool()
         ? DateTime.utc(2026, 11, 27, 10, 0, random.nextInt(60), 0, 123)
         : null;
-    switch (random.nextInt(3)) {
+    switch (random.nextInt(5)) {
       case 0:
         return TextMarkup(
           id: id,
@@ -51,6 +51,32 @@ final class _Gen {
           color: color,
           opacity: random.nextDouble(),
           author: random.nextBool() ? 'Reader' : null,
+          modified: modified,
+          byDoxa: true,
+        );
+      case 2:
+        return TextNote(
+          id: id,
+          pageIndex: pageIndex,
+          at: _point(),
+          color: color,
+          opacity: random.nextDouble(),
+          contents: random.nextBool() ? 'a “note” $id' : null,
+          author: random.nextBool() ? 'Reader' : null,
+          modified: modified,
+          byDoxa: true,
+        );
+      case 3:
+        return ShapeAnnotation(
+          id: id,
+          pageIndex: pageIndex,
+          kind: ShapeKind.values[random.nextInt(ShapeKind.values.length)],
+          rect: PdfRect(_coord(), _coord(), _coord(), _coord()),
+          width: 0.5 + random.nextDouble() * 4,
+          fill: random.nextBool() ? random.nextInt(0x1000000) : null,
+          lineStyle: InkLineStyle.values[_next % InkLineStyle.values.length],
+          color: color,
+          opacity: random.nextDouble(),
           modified: modified,
           byDoxa: true,
         );
@@ -107,6 +133,11 @@ final class _Gen {
             contents: 'edited',
           ),
           InkAnnotation a => a.copyWith(width: a.width + 1, opacity: 0.5),
+          TextNote a => a.copyWith(contents: 'edited', color: 0x00ff00),
+          ShapeAnnotation a => a.copyWith(
+            width: a.width + 1,
+            fill: () => a.fill == null ? 0xffeeaa : null,
+          ),
           OtherAnnotation a => a.copyWith(contents: 'edited'),
         };
         return UpdateAnnotation(before: before, after: after);

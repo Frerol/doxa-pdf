@@ -219,6 +219,91 @@ void main() {
       },
     );
 
+    test('FR-NOTE-001 FR-NOTE-004 a note and shapes read back with every '
+        'value, after a change and a save', () async {
+      final doc = await openCopy('annotations.pdf');
+      final note = TextNote(
+        id: DoxaMarker.newId(),
+        pageIndex: 0,
+        at: const PdfPoint(300, 600),
+        color: 0xFFF19B,
+        opacity: 0.9,
+        contents: 'Revisar “isto” — já',
+        author: 'Reader',
+        byDoxa: true,
+      );
+      final box = ShapeAnnotation(
+        id: DoxaMarker.newId(),
+        pageIndex: 0,
+        kind: ShapeKind.rectangle,
+        rect: const PdfRect(100, 100, 250, 180),
+        width: 2,
+        fill: 0xA5D6A7,
+        lineStyle: InkLineStyle.dashed,
+        color: 0x1971C2,
+        byDoxa: true,
+      );
+      final ring = ShapeAnnotation(
+        id: DoxaMarker.newId(),
+        pageIndex: 0,
+        kind: ShapeKind.ellipse,
+        rect: const PdfRect(300, 100, 420, 160),
+        width: 1.5,
+        color: 0xE03131,
+        byDoxa: true,
+      );
+      await engine.addAnnotations(doc, [note, box, ring]);
+      final readNote = await find<TextNote>(doc, 0, note.id);
+      expect(readNote.at, note.at);
+      expect(readNote.rect, note.rect);
+      expect(readNote.color, note.color);
+      expect(readNote.opacity, closeTo(0.9, 1 / 255));
+      expect(readNote.contents, note.contents);
+      expect(readNote.flags, note.flags);
+      final readBox = await find<ShapeAnnotation>(doc, 0, box.id);
+      expect(readBox.kind, ShapeKind.rectangle);
+      expect(readBox.rect, box.rect);
+      expect(readBox.width, box.width);
+      expect(readBox.fill, box.fill);
+      expect(readBox.lineStyle, InkLineStyle.dashed);
+      expect(readBox.color, box.color);
+      final readRing = await find<ShapeAnnotation>(doc, 0, ring.id);
+      expect(readRing.kind, ShapeKind.ellipse);
+      expect(readRing.fill, isNull);
+
+      await engine.updateAnnotation(
+        doc,
+        readNote.copyWith(contents: 'Feito', color: 0x90CAF9),
+      );
+      await engine.updateAnnotation(
+        doc,
+        readBox.copyWith(fill: () => null, width: 3),
+      );
+      final dir = Directory.systemTemp.createTempSync('doxa-note-shape-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final path = '${dir.path}/notes.pdf';
+      expect(await engine.save(doc, path), isA<Saved>());
+      final reopened =
+          ((await engine.open(FileSource(path))) as DocumentOpened).handle;
+      addTearDown(() => engine.close(reopened));
+      final savedNote = await find<TextNote>(reopened, 0, note.id);
+      expect(savedNote.contents, 'Feito');
+      expect(savedNote.color, 0x90CAF9);
+      expect(savedNote.at, note.at);
+      final savedBox = await find<ShapeAnnotation>(reopened, 0, box.id);
+      expect(savedBox.fill, isNull);
+      expect(savedBox.width, 3);
+      expect(
+        (await find<ShapeAnnotation>(reopened, 0, ring.id)).rect,
+        ring.rect,
+      );
+      // Their own appearances: the note icon in its new colour, the box
+      // outline inset by half its width.
+      final streams = _streams(File(path).readAsBytesSync());
+      expect(streams.any((s) => s.contains('0.565 0.792 0.976 rg')), isTrue);
+      expect(streams.any((s) => s.contains('101.5 101.5 147 77 re')), isTrue);
+    });
+
     test('only Doxa ids, only once, and only markup or ink', () async {
       final doc = await openCopy('annotations.pdf');
       await expectLater(
