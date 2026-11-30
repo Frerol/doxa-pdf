@@ -164,6 +164,35 @@ class _ReaderPageState extends State<ReaderPage> {
     if (widget.tools?.active != AnnotationTool.lasso) _lasso?.clear();
   }
 
+  void _showNoTextHint(AnnotationTools tools) {
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context)
+      ..removeCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(l10n.markupNoText),
+          action: SnackBarAction(
+            label: l10n.markupUseRectangle,
+            onPressed: () => _useAreaHighlighter(tools),
+          ),
+        ),
+      );
+  }
+
+  void _useAreaHighlighter(AnnotationTools tools) {
+    final index = tools.chosenIndex(AnnotationTool.smartHighlighter);
+    final preset = tools.preset(AnnotationTool.smartHighlighter);
+    if (preset != null) {
+      tools.updatePreset(
+        AnnotationTool.smartHighlighter,
+        index,
+        preset.copyWith(area: true),
+      );
+    }
+    tools.select(AnnotationTool.smartHighlighter);
+  }
+
   Future<void> Function(AnnotationCommand)? _recorder(
     ReaderController controller,
   ) {
@@ -351,6 +380,7 @@ class _ReaderPageState extends State<ReaderPage> {
                 reader: controller,
                 tools: tools,
                 apply: () => _recorder(controller),
+                onNoText: (_) => _showNoTextHint(tools),
               ),
               PenInput(
                 reader: controller,

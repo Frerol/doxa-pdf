@@ -47,7 +47,7 @@ void main() {
   Future<
     ({AnnotationSession session, AnnotationTools tools, FakePdfEngine engine})
   >
-  open(WidgetTester tester) async {
+  open(WidgetTester tester, {List<FakePage>? pages}) async {
     tester.view
       ..physicalSize = const Size(1280, 800)
       ..devicePixelRatio = 1;
@@ -60,8 +60,8 @@ void main() {
       ),
     ))!;
     final engine = FakePdfEngine({
-      _source.path: const FakeDocument(
-        pages: [FakePage(text: 'Doxa helps you study')],
+      _source.path: FakeDocument(
+        pages: pages ?? const [FakePage(text: 'Doxa helps you study')],
       ),
     });
     final tools = AnnotationTools();
@@ -115,6 +115,21 @@ void main() {
   List<TextMarkup> markups(AnnotationSession session) => [
     ...session.annotations.page(0).values.whereType<TextMarkup>(),
   ];
+
+  Future<void> dragOnView(
+    WidgetTester tester,
+    Offset from,
+    Offset to, {
+    PointerDeviceKind kind = PointerDeviceKind.stylus,
+  }) async {
+    final gesture = await tester.startGesture(from, kind: kind);
+    for (var i = 1; i <= 10; i++) {
+      await gesture.moveTo(Offset.lerp(from, to, i / 10)!);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+  }
 
   testWidgets('FR-MARK-001 the selection menu marks with the tool preset', (
     tester,
@@ -364,6 +379,80 @@ void main() {
     await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 50));
     await tester.pumpAndSettle();
     expect(menu, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-TEXT-007 a drag on a page without text shows the hint once '
+      'per visit and its action enables Rectangle mode', (tester) async {
+    final (:session, :tools, engine: _) = await open(
+      tester,
+      pages: const [
+        FakePage(),
+        FakePage(text: 'Doxa helps you study'),
+      ],
+    );
+    tools.choosePreset(AnnotationTool.smartHighlighter, 2);
+    await tester.tap(find.byKey(const ValueKey('tool-underline')));
+    await tester.pumpAndSettle();
+
+    final view = find.byType(ReaderView);
+    final center = tester.getCenter(view);
+    final from = center - const Offset(100, 40);
+    final to = center + const Offset(100, 40);
+    final l10n = AppLocalizations.of(tester.element(view));
+
+    await dragOnView(tester, from, to);
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.text(l10n.markupNoText), findsOneWidget);
+    expect(find.text(l10n.markupUseRectangle), findsOneWidget);
+
+    // Dismissing and dragging again on the same page stays silent.
+    ScaffoldMessenger.of(tester.element(view)).removeCurrentSnackBar();
+    await tester.pumpAndSettle();
+    await dragOnView(tester, from, to);
+    expect(find.byType(SnackBar), findsNothing);
+
+    // Visiting another page (with text: stays silent) and returning shows
+    // the hint again.
+    final reader = tester.widget<ReaderView>(view).controller;
+    reader.goToPage(1);
+    await tester.pumpAndSettle();
+    await dragOnView(tester, from, to);
+    expect(find.byType(SnackBar), findsNothing);
+
+    reader.goToPage(0);
+    await tester.pumpAndSettle();
+    await dragOnView(tester, from, to);
+    expect(find.byType(SnackBar), findsOneWidget);
+
+    // The action switches to the smart highlighter with its current preset's
+    // Rectangle mode on.
+    await tester.tap(find.text(l10n.markupUseRectangle));
+    await tester.pumpAndSettle();
+    expect(tools.active, AnnotationTool.smartHighlighter);
+    expect(tools.chosenIndex(AnnotationTool.smartHighlighter), 2);
+    expect(tools.preset(AnnotationTool.smartHighlighter)!.area, isTrue);
+
+    await dragOnView(tester, from, to);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(markups(session).single.area, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-TEXT-007 a page with text never shows the no-text hint', (
+    tester,
+  ) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    await tester.tap(find.byKey(const ValueKey('tool-smartHighlighter')));
+    await tester.pumpAndSettle();
+
+    await dragOnView(
+      tester,
+      charOnScreen(tester, 0) + const Offset(0, 120),
+      charOnScreen(tester, 10) + const Offset(0, 120),
+    );
+    expect(markups(session), isEmpty);
+    expect(find.byType(SnackBar), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }
