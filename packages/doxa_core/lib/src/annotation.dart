@@ -40,6 +40,15 @@ abstract final class DoxaMarker {
   /// a rectangle drawn over a region rather than over text (FR-MARK-009).
   static const areaKey = 'DoxaArea';
 
+  /// The private key with the colour of Doxa's notes and shapes as six hex
+  /// digits. PDFium reads `/C` only while an annotation has no appearance,
+  /// and Doxa writes one for these.
+  static const colorKey = 'DoxaColor';
+
+  /// The private key with the fill (`/IC`) of Doxa's shapes as six hex
+  /// digits, absent for no fill.
+  static const fillKey = 'DoxaFill';
+
   /// A new `/NM` for an annotation Doxa creates.
   static String newId() => '$idPrefix${AnnotationId.generate()}';
 
@@ -106,6 +115,18 @@ sealed class Annotation {
 
   /// The PDF `/F` bit that hides an annotation (bit 2).
   static const hiddenFlag = 2;
+
+  /// The PDF `/F` bit that keeps an annotation's size on screen at every
+  /// zoom (bit 4), as sticky note icons are drawn.
+  static const noZoomFlag = 8;
+
+  /// The PDF `/F` bit that keeps an annotation upright when the page is
+  /// rotated (bit 5).
+  static const noRotateFlag = 16;
+
+  /// The PDF `/F` bit that stops an annotation from being moved, resized
+  /// or deleted (bit 8, FR-ANNO-008).
+  static const lockedFlag = 128;
 
   /// `/NM`. A foreign annotation without one gets an id in memory only,
   /// written to the file only when that annotation is edited.
@@ -381,6 +402,181 @@ final class InkAnnotation extends Annotation {
   @override
   int get hashCode =>
       Object.hash(_baseHash, width, tool, lineStyle, Object.hashAll(strokes));
+}
+
+/// A sticky note (`/Text`, FR-NOTE-001): an icon whose top-left corner is
+/// [at], drawn the same size at every zoom ([Annotation.noZoomFlag]), with
+/// the note in [contents].
+///
+/// Doxa reads only its own notes as [TextNote]; other apps' notes stay
+/// [OtherAnnotation], whose keys and appearance Doxa keeps.
+final class TextNote extends Annotation {
+  TextNote({
+    required super.id,
+    required super.pageIndex,
+    required PdfPoint at,
+    super.color,
+    super.opacity,
+    super.author,
+    super.contents,
+    super.modified,
+    super.flags = defaultFlags,
+    super.byDoxa,
+  }) : super(rect: PdfRect(at.x, at.y - iconSize, at.x + iconSize, at.y));
+
+  /// A note whose `/Rect` is [rect] as read from a file.
+  TextNote.fromRect({
+    required super.id,
+    required super.pageIndex,
+    required super.rect,
+    super.color,
+    super.opacity,
+    super.author,
+    super.contents,
+    super.modified,
+    super.flags = defaultFlags,
+    super.byDoxa,
+  });
+
+  /// The side of the icon, in points at 100 %.
+  static const iconSize = 20.0;
+
+  /// Printed, and drawn upright at the same size on screen.
+  static const defaultFlags =
+      Annotation.printFlag | Annotation.noZoomFlag | Annotation.noRotateFlag;
+
+  /// The icon's top-left corner.
+  PdfPoint get at {
+    final r = rect.normalized();
+    return PdfPoint(r.left, r.top);
+  }
+
+  @override
+  String get subtype => 'Text';
+
+  TextNote copyWith({
+    PdfPoint? at,
+    int? color,
+    double? opacity,
+    String? author,
+    String? contents,
+    DateTime? modified,
+    int? flags,
+  }) => TextNote(
+    id: id,
+    pageIndex: pageIndex,
+    at: at ?? this.at,
+    color: color ?? this.color,
+    opacity: opacity ?? this.opacity,
+    author: author ?? this.author,
+    contents: contents ?? this.contents,
+    modified: modified ?? this.modified,
+    flags: flags ?? this.flags,
+    byDoxa: byDoxa,
+  );
+
+  @override
+  bool operator ==(Object other) => other is TextNote && _sameBase(other);
+
+  @override
+  int get hashCode => Object.hash(_baseHash, subtype);
+}
+
+/// The closed shapes Doxa draws as their own PDF subtype (FR-NOTE-004).
+/// Lines and arrows are written otherwise: PDFium cannot create `/Line`.
+enum ShapeKind {
+  rectangle('Square'),
+  ellipse('Circle');
+
+  const ShapeKind(this.subtype);
+
+  /// The PDF `/Subtype` name, without the slash.
+  final String subtype;
+
+  static ShapeKind? fromSubtype(String subtype) {
+    for (final kind in values) {
+      if (kind.subtype == subtype) return kind;
+    }
+    return null;
+  }
+}
+
+/// A rectangle or an ellipse inscribed in [rect] (`/Square`, `/Circle`,
+/// FR-NOTE-004): outlined in [color] with [width] points and [lineStyle],
+/// and filled with [fill] (0xRRGGBB, `/IC`) when it is not null.
+///
+/// Doxa reads only its own shapes as [ShapeAnnotation]; other apps' stay
+/// [OtherAnnotation].
+final class ShapeAnnotation extends Annotation {
+  ShapeAnnotation({
+    required super.id,
+    required super.pageIndex,
+    required this.kind,
+    required super.rect,
+    required this.width,
+    this.fill,
+    this.lineStyle = InkLineStyle.solid,
+    super.color,
+    super.opacity,
+    super.author,
+    super.contents,
+    super.modified,
+    super.flags,
+    super.byDoxa,
+  }) : assert(width > 0, 'A shape has a positive width');
+
+  final ShapeKind kind;
+
+  /// The outline width (`/BS /W`), in points.
+  final double width;
+
+  /// The interior colour (`/IC`) as 0xRRGGBB, or null for no fill.
+  final int? fill;
+  final InkLineStyle lineStyle;
+
+  @override
+  String get subtype => kind.subtype;
+
+  ShapeAnnotation copyWith({
+    ShapeKind? kind,
+    PdfRect? rect,
+    double? width,
+    int? Function()? fill,
+    InkLineStyle? lineStyle,
+    int? color,
+    double? opacity,
+    String? author,
+    String? contents,
+    DateTime? modified,
+    int? flags,
+  }) => ShapeAnnotation(
+    id: id,
+    pageIndex: pageIndex,
+    kind: kind ?? this.kind,
+    rect: rect ?? this.rect,
+    width: width ?? this.width,
+    fill: fill == null ? this.fill : fill(),
+    lineStyle: lineStyle ?? this.lineStyle,
+    color: color ?? this.color,
+    opacity: opacity ?? this.opacity,
+    author: author ?? this.author,
+    contents: contents ?? this.contents,
+    modified: modified ?? this.modified,
+    flags: flags ?? this.flags,
+    byDoxa: byDoxa,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is ShapeAnnotation &&
+      _sameBase(other) &&
+      kind == other.kind &&
+      width == other.width &&
+      fill == other.fill &&
+      lineStyle == other.lineStyle;
+
+  @override
+  int get hashCode => Object.hash(_baseHash, kind, width, fill, lineStyle);
 }
 
 /// Any other annotation (notes, links, shapes, stamps, form widgets…),

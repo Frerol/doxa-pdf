@@ -204,7 +204,57 @@ final class AnnotationReader {
         byDoxa: byDoxa,
       );
     }
+    // Doxa's own notes and shapes; other apps' stay OtherAnnotation, whose
+    // keys and appearance Doxa keeps (ADR-0005).
+    if (byDoxa && subtype == FPDF_ANNOT_TEXT) {
+      return TextNote.fromRect(
+        id: id,
+        pageIndex: pageIndex,
+        rect: rect,
+        color: _hex(annot, DoxaMarker.colorKey) ?? color,
+        opacity: opacity,
+        author: author,
+        contents: contents,
+        modified: modified,
+        flags: flags,
+        byDoxa: byDoxa,
+      );
+    }
+    if (byDoxa &&
+        (subtype == FPDF_ANNOT_SQUARE || subtype == FPDF_ANNOT_CIRCLE)) {
+      final styleName = _string(annot, DoxaMarker.lineStyleKey);
+      return ShapeAnnotation(
+        id: id,
+        pageIndex: pageIndex,
+        kind: subtype == FPDF_ANNOT_SQUARE
+            ? ShapeKind.rectangle
+            : ShapeKind.ellipse,
+        rect: rect,
+        width: _borderWidth(annot) ?? 1,
+        fill: _hex(annot, DoxaMarker.fillKey),
+        lineStyle: InkLineStyle.values.firstWhere(
+          (style) => style.name == styleName,
+          orElse: () => InkLineStyle.solid,
+        ),
+        color: _hex(annot, DoxaMarker.colorKey) ?? color,
+        opacity: opacity,
+        author: author,
+        contents: contents,
+        modified: modified,
+        flags: flags,
+        byDoxa: byDoxa,
+      );
+    }
     return other();
+  }
+
+  /// A colour Doxa wrote as six hex digits under [key], or null.
+  int? _hex(Pointer<fpdf_annotation_t__> annot, String key) {
+    final text = _string(annot, key);
+    if (text == null || !RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(text)) {
+      return null;
+    }
+    return int.parse(text, radix: 16);
   }
 
   PdfRect _rect(Pointer<fpdf_annotation_t__> annot) {
