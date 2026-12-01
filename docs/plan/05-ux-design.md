@@ -275,7 +275,50 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
   - **Author name (FR-ANNO-006, #204):** a field in Settings, empty by default; new annotations carry it in `/T` once it is filled.
   - **Default tool behaviours (FR-SET-003):** fixed, with no setting for now: the tool stays on, saving is automatic, a finger never
     annotates, and the pressure curve is each preset's pen type.
-  - **Notes on markups (FR-NOTE-002)** come in alpha 3 with the other notes.
+  - **Notes on markups (FR-NOTE-002)** come in alpha 3 with the other notes (see "Notes, drawing extras and review" below).
+
+### Notes, drawing extras and review (maintainer decisions 2026-12-01, #228)
+Every answer to #228's questionnaire was its recommended option, except where the insertion of note pages (18) is concerned.
+
+**Notes**
+- **Sticky notes (FR-NOTE-001):** a speech bubble in the preset's colour, the same size on screen at every zoom; a tap opens the note.
+- **The note editor (FR-NOTE-001, 002):** a card next to the icon on tablets, a bottom sheet on phones, as the other menus.
+- **A note on a markup (FR-NOTE-002):** a "Note" button in the markup menu; a markup with a note shows a small bubble at the end of its text.
+- **Text boxes (FR-NOTE-003, 007):** three bundled free fonts (the app's sans serif, a free serif, a free monospace; each new font passes the
+  licence check) plus the system fonts. A tap with the tool creates a box and opens the keyboard; a drag sets its width.
+
+**Drawing extras**
+- **Shapes (FR-NOTE-004):** one "Shapes" tool in the row, after the highlighter pen, with line, arrow, rectangle and ellipse as its
+  presets. No fill by default; the style panel offers a fill in the light highlighter colours, with opacity.
+- **Shape recognition (FR-INK-010):** holding the pen still for **0.5 s** at the end of a stroke turns it into the shape, with a short
+  vibration; on by default, switched in the pen's style panel.
+- **Stamps (FR-NOTE-006):** a "Stamp" button after the text box; ✓, ✗, ? and ! as its presets; "Important", "Review" and the user's text
+  stamps in its style panel.
+
+**Review**
+- **Annotations panel (FR-ANNO-003):** each row has the type icon in the annotation's colour, the text excerpt (two lines, or a thumbnail of
+  ink), the note in italics (one line) and the page at the right, grouped by page. Filters as chips at the top (colours or labels, type,
+  author); the order (page or date) in a menu. A tap goes to the annotation and opens its menu; a long press starts a multiple selection
+  (delete, recolour, export).
+- **Colour labels (FR-MARK-011):** edited in Settings › Annotations › "Colour labels" and by a long press on a swatch in a style panel; the
+  label shows under the swatch.
+- **Show or hide all annotations (FR-ANNO-004):** in View options.
+- **Lock (FR-ANNO-008):** "Lock" in the markup menu, the lasso menu and the panel; a locked annotation shows a small padlock in its menu and
+  looks the same on the page.
+
+**Navigation and output**
+- **Bookmarks (FR-BOOK-001):** a ribbon button in the reader's app bar, filled on a bookmarked page; a long press names the bookmark.
+- **Search results (FR-TEXT-003):** a "Search" tab in the side panel while search is open; a bottom sheet on phones.
+- **Export (FR-ANNO-005):** "⋮ › Export annotations" opens a sheet of options (Markdown or plain text, by section or by page, ink or not,
+  colours or labels), then the Android share sheet.
+- **Print (FR-SAVE-007):** "⋮ › Print" asks "With annotations" or "Without annotations", then opens the system print dialog.
+
+**Note pages and page flaps (FR-NOTE-005, FR-NOTE-012)**
+- **A note page is a real page** of the PDF, its pattern drawn as page content (question 19; ADR-0019, proposed in #263).
+- **Inserting one (question 18, maintainer's own answer):** the thumbnail grid opens with the page styles (blank, ruled, grid, dotted) as
+  new pages to **drag into place** between the thumbnails. "⋮ › Insert note page" opens the grid that way.
+- **A flap (maintainer's idea, 2026-12-01):** an existing page can get a **flap**, more room to write beside it: the page grows on one side
+  and keeps its content where it was. Its details are open (side, size, pattern, how it is added and removed; #275).
 
 ## 8. Familiar layout and workflows
 

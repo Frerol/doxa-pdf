@@ -31,7 +31,7 @@ MARK-001..005, 008..010, 013 · INK-001..009, 011, 012 · TEXT-005..007 · VIEW-
 Exit: a student can highlight and handwrite through a whole chapter with the S Pen, without data loss; annotations interoperate with all [interop targets](11-mvp.md#1-target).
 
 ## M3 — Alpha 3: Notes & review
-FILE-008 · TEXT-003 · MARK-006, 007, 011 · INK-010 · NOTE-001, 003..007 · ANNO-003..005, 008 · BOOK-001, 003 · SAVE-006, 007.
+FILE-008 · TEXT-003 · MARK-006, 007, 011 · INK-010 · NOTE-001, 003..007, 012 · ANNO-003..005, 008 · BOOK-001, 003 · SAVE-006, 007.
 Exit: review panel, color labels, bookmarks, Markdown export, note pages and shapes complete the study workflow.
 - The note tool, hidden from the tool row in alpha 2 because notes did not work yet (#209), is offered again (`AnnotationTool.offered`).
 
