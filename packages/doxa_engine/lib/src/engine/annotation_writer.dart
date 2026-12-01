@@ -332,6 +332,10 @@ final class AnnotationWriter {
         _createMarkup(page, annotation);
       case InkAnnotation():
         _createInk(page, annotation);
+      case TextNote():
+        _createNote(page, annotation);
+      case ShapeAnnotation():
+        _createShape(page, annotation);
       case OtherAnnotation():
         throw PdfEngineException(
           EngineErrorKind.unsupportedEdit,
@@ -524,6 +528,170 @@ final class AnnotationWriter {
     }
   }
 
+  /// A sticky note (FR-NOTE-001): its icon as Doxa's own appearance, a
+  /// speech bubble in the note's colour, so every reader shows the same
+  /// icon (ADR-0005 §5). The icon is drawn in the note's `/Rect`.
+  void _createNote(_Page page, TextNote note) {
+    final annot = _pdf.FPDFPage_CreateAnnot(page, FPDF_ANNOT_TEXT);
+    _check(annot != nullptr, 'CreateAnnot');
+    try {
+      _setRect(annot, note.rect);
+      final color = note.color ?? 0xFFF19B;
+      _setColor(annot, color, note.opacity);
+      _setCommon(annot, note);
+      _setString(annot, DoxaMarker.colorKey, _hexOf(color));
+      // Last: SetColor fails once an appearance exists (ADR-0008).
+      _setAppearance(annot, _noteIcon(note.rect.normalized(), color));
+    } finally {
+      _pdf.FPDFPage_CloseAnnot(annot);
+    }
+  }
+
+  /// A rectangle or an ellipse (FR-NOTE-004), drawn inside its `/Rect` so
+  /// its outline is never clipped, with Doxa's own appearance.
+  void _createShape(_Page page, ShapeAnnotation shape) {
+    final annot = _pdf.FPDFPage_CreateAnnot(
+      page,
+      shape.kind == ShapeKind.rectangle ? FPDF_ANNOT_SQUARE : FPDF_ANNOT_CIRCLE,
+    );
+    _check(annot != nullptr, 'CreateAnnot');
+    try {
+      _setRect(annot, shape.rect);
+      // Every dictionary value first: SetBorder deletes an existing
+      // appearance, and SetColor fails once one exists (ADR-0008).
+      _check(
+        _pdf.FPDFAnnot_SetBorder(annot, 0, 0, shape.width) != 0,
+        'SetBorder',
+      );
+      final color = shape.color ?? 0x000000;
+      _setColor(annot, color, shape.opacity);
+      if (shape.fill case final fill?) {
+        _check(
+          _pdf.FPDFAnnot_SetColor(
+                annot,
+                FPDFANNOT_COLORTYPE.FPDFANNOT_COLORTYPE_InteriorColor,
+                fill >> 16 & 0xFF,
+                fill >> 8 & 0xFF,
+                fill & 0xFF,
+                255,
+              ) !=
+              0,
+          'SetColor(IC)',
+        );
+        _setString(annot, DoxaMarker.fillKey, _hexOf(fill));
+      }
+      _setCommon(annot, shape);
+      _setString(annot, DoxaMarker.colorKey, _hexOf(color));
+      _setString(annot, DoxaMarker.lineStyleKey, shape.lineStyle.name);
+      _setAppearance(annot, _shapeStream(shape, color));
+    } finally {
+      _pdf.FPDFPage_CloseAnnot(annot);
+    }
+  }
+
+  static String _hexOf(int rgb) =>
+      (rgb & 0xFFFFFF).toRadixString(16).padLeft(6, '0');
+
+  static String _channels(int rgb) => [
+    for (final shift in [16, 8, 0])
+      ((rgb >> shift & 0xFF) / 255).toStringAsFixed(3),
+  ].join(' ');
+
+  /// Rounded to 0.01 pt, like ink outlines.
+  static String _num(double v) {
+    final rounded = (v * 100).round() / 100;
+    return rounded == rounded.truncateToDouble()
+        ? rounded.toInt().toString()
+        : rounded.toString();
+  }
+
+  /// A speech bubble filling [r]: a rounded body with a tail at its
+  /// bottom left, in [color] with a dark outline, and three text lines.
+  static String _noteIcon(PdfRect r, int color) {
+    final w = r.right - r.left, h = r.top - r.bottom;
+    String p(double fx, double fy) =>
+        '${_num(r.left + fx * w)} ${_num(r.bottom + fy * h)}';
+    final body = StringBuffer()
+      ..write(' ${p(0.15, 0.30)} m')
+      ..write(' ${p(0.05, 0.30)} ${p(0.05, 0.40)} ${p(0.05, 0.40)} c')
+      ..write(' ${p(0.05, 0.85)} l')
+      ..write(' ${p(0.05, 0.95)} ${p(0.15, 0.95)} ${p(0.15, 0.95)} c')
+      ..write(' ${p(0.85, 0.95)} l')
+      ..write(' ${p(0.95, 0.95)} ${p(0.95, 0.85)} ${p(0.95, 0.85)} c')
+      ..write(' ${p(0.95, 0.40)} l')
+      ..write(' ${p(0.95, 0.30)} ${p(0.85, 0.30)} ${p(0.85, 0.30)} c')
+      ..write(' ${p(0.40, 0.30)} l ${p(0.15, 0.05)} l h');
+    final lines = StringBuffer();
+    for (final fy in [0.78, 0.63, 0.48]) {
+      lines.write(' ${p(0.22, fy)} m ${p(0.78, fy)} l');
+    }
+    return '/GS gs ${_channels(color)} rg 0.35 0.37 0.42 RG '
+        '${_num(w * 0.05)} w 1 j$body B'
+        ' ${_num(w * 0.05)} w 1 J$lines S';
+  }
+
+  /// [shape]'s outline inset by half its width, filled when it has a fill.
+  static String _shapeStream(ShapeAnnotation shape, int color) {
+    final r = shape.rect.normalized();
+    final inset = shape.width / 2;
+    final left = r.left + inset, right = r.right - inset;
+    final bottom = r.bottom + inset, top = r.top - inset;
+    final out = StringBuffer(
+      '/GS gs ${_channels(color)} RG ${_num(shape.width)} w',
+    );
+    if (shape.fill case final fill?) out.write(' ${_channels(fill)} rg');
+    switch (shape.lineStyle) {
+      case InkLineStyle.solid:
+        break;
+      case InkLineStyle.dashed:
+        out.write(' [${_num(shape.width * 3)} ${_num(shape.width * 2)}] 0 d');
+      case InkLineStyle.dotted:
+        out.write(' 1 J [0 ${_num(shape.width * 2)}] 0 d');
+    }
+    switch (shape.kind) {
+      case ShapeKind.rectangle:
+        out.write(
+          ' ${_num(left)} ${_num(bottom)} ${_num(right - left)} '
+          '${_num(top - bottom)} re',
+        );
+      case ShapeKind.ellipse:
+        // Four cubics, each close to a quarter of the ellipse.
+        const k = 0.5523;
+        final cx = (left + right) / 2, cy = (bottom + top) / 2;
+        final rx = (right - left) / 2, ry = (top - bottom) / 2;
+        String pt(double x, double y) => '${_num(x)} ${_num(y)}';
+        out
+          ..write(' ${pt(cx + rx, cy)} m')
+          ..write(
+            ' ${pt(cx + rx, cy + k * ry)} ${pt(cx + k * rx, cy + ry)} ${pt(cx, cy + ry)} c',
+          )
+          ..write(
+            ' ${pt(cx - k * rx, cy + ry)} ${pt(cx - rx, cy + k * ry)} ${pt(cx - rx, cy)} c',
+          )
+          ..write(
+            ' ${pt(cx - rx, cy - k * ry)} ${pt(cx - k * rx, cy - ry)} ${pt(cx, cy - ry)} c',
+          )
+          ..write(
+            ' ${pt(cx + k * rx, cy - ry)} ${pt(cx + rx, cy - k * ry)} ${pt(cx + rx, cy)} c h',
+          );
+    }
+    out.write(shape.fill == null ? ' S' : ' B');
+    return out.toString();
+  }
+
+  void _setAppearance(_Annot annot, String stream) {
+    final value = stream.toNativeUtf16().cast<UnsignedShort>();
+    try {
+      _check(
+        _pdf.FPDFAnnot_SetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, value) !=
+            0,
+        'SetAP',
+      );
+    } finally {
+      calloc.free(value);
+    }
+  }
+
   /// A stroke piece's variable-width outline as a filled path; Multiply for
   /// the highlighter pen (FR-INK-004).
   Pointer<fpdf_pageobject_t__> _outlinePath(
@@ -631,6 +799,13 @@ final class AnnotationWriter {
           a.tool == b.tool &&
           a.lineStyle == b.lineStyle &&
           _listEquals(a.strokes, b.strokes),
+    (TextNote a, TextNote b) => a.rect == b.rect,
+    (ShapeAnnotation a, ShapeAnnotation b) =>
+      a.kind == b.kind &&
+          a.rect == b.rect &&
+          a.width == b.width &&
+          a.fill == b.fill &&
+          a.lineStyle == b.lineStyle,
     (OtherAnnotation(), OtherAnnotation()) => true,
     _ => false,
   };

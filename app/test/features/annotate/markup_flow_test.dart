@@ -328,6 +328,63 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('FR-MARK-006 an area highlight\'s corner handles resize it, '
+      'the opposite corner staying, in one undo step', (tester) async {
+    final (:session, :tools, engine: _) = await open(tester);
+    await tester.tap(find.byKey(const ValueKey('tool-smartHighlighter')));
+    await tester.pumpAndSettle();
+    tools.updatePreset(
+      AnnotationTool.smartHighlighter,
+      tools.chosenIndex(AnnotationTool.smartHighlighter),
+      tools.preset(AnnotationTool.smartHighlighter)!.copyWith(area: true),
+    );
+    final gesture = await tester.startGesture(
+      charOnScreen(tester, 0) + const Offset(0, 60),
+      kind: PointerDeviceKind.stylus,
+    );
+    for (var i = 1; i <= 12; i++) {
+      await gesture.moveTo(charOnScreen(tester, i * 2) + const Offset(0, 160));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+    final [area] = markups(session);
+    final before = TextMarkup.boundsOfQuads(area.quads).normalized();
+
+    tools.select(null);
+    await tester.pumpAndSettle();
+    await tester.tapAt(charOnScreen(tester, 8) + const Offset(0, 110));
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    // Corner 2 is the top right; pull it up and to the right.
+    final corner = find.byKey(const ValueKey('area-corner-2'));
+    expect(corner, findsOneWidget);
+    expect(find.byKey(const ValueKey('markup-end')), findsNothing);
+    final from = tester.getCenter(corner);
+    final drag = await tester.startGesture(from);
+    for (var i = 1; i <= 10; i++) {
+      await drag.moveTo(from + Offset(4.0 * i, -3.0 * i));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
+    final after = TextMarkup.boundsOfQuads(markups(session).single.quads)
+        .normalized();
+    expect(after.left, closeTo(before.left, 1e-6));
+    expect(after.bottom, closeTo(before.bottom, 1e-6));
+    expect(after.right, greaterThan(before.right));
+    expect(after.top, greaterThan(before.top));
+    expect(markups(session).single.area, isTrue);
+
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(
+      TextMarkup.boundsOfQuads(markups(session).single.quads).normalized(),
+      before,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('FR-INK-008 a finger tap clears the lasso selection, not the '
       'bars', (tester) async {
     final (:session, :tools, engine: _) = await open(tester);
