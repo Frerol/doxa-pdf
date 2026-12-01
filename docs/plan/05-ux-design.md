@@ -318,7 +318,8 @@ Every answer to #228's questionnaire was its recommended option, except where th
 - **Inserting one (question 18, maintainer's own answer):** the thumbnail grid opens with the page styles (blank, ruled, grid, dotted) as
   new pages to **drag into place** between the thumbnails. "⋮ › Insert note page" opens the grid that way.
 - **A flap (maintainer's idea, 2026-12-01):** an existing page can get a **flap**, more room to write beside it: the page grows on one side
-  and keeps its content where it was. Its details are open (side, size, pattern, how it is added and removed; #275).
+  and keeps its content where it was (#275, in a beta). The user **chooses the side** (right, left or bottom) and the **pattern** (blank or
+  the note page styles), and **resizes the flap by dragging its edge**. How it is added and removed is detailed in #275.
 
 ## 8. Familiar layout and workflows
 
