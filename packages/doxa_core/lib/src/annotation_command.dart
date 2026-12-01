@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+
+import 'dart:convert';
+
 import 'annotation.dart';
 import 'annotation_json.dart';
 import 'geometry.dart';
@@ -174,6 +177,30 @@ sealed class AnnotationCommand {
 }
 
 /// One annotation as it is before and after a command; null means absent.
+/// The locked annotations [command] would change other than by their
+/// flags (FR-ANNO-008): moved, resized, restyled, erased or deleted. Empty
+/// when the command may run. Changing only the flags (unlocking) is
+/// allowed, and so is the layer order.
+List<Annotation> lockedEdits(AnnotationCommand command) => switch (command) {
+  _ChangeCommand c => [
+    for (final change in c._changes)
+      if (change.before case final before?
+          when before.isLocked && !_onlyFlags(before, change.after))
+        before,
+  ],
+  CommandGroup g => [for (final c in g.commands) ...lockedEdits(c)],
+  ReorderAnnotations() => const [],
+};
+
+/// Whether [after] is [before] with other flags (and a new date).
+bool _onlyFlags(Annotation before, Annotation? after) {
+  if (after == null) return false;
+  Map<String, Object?> bare(Annotation a) => AnnotationJson.encode(a)
+    ..remove('flags')
+    ..remove('modified');
+  return jsonEncode(bare(before)) == jsonEncode(bare(after));
+}
+
 final class _Change {
   _Change(this.before, this.after)
     : assert(before != null || after != null, 'A change changes something'),

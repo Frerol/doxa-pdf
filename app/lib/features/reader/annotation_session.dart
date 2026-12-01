@@ -154,6 +154,10 @@ final class AnnotationSession implements ToolHistory {
     if (_disposed || _restoring || _recoveryBlocked) {
       throw StateError('Session is unavailable');
     }
+    // A locked annotation only changes its flags (FR-ANNO-008).
+    if (lockedEdits(command).isNotEmpty) {
+      throw StateError('The annotation is locked');
+    }
     annotations.apply(command);
     _history.record(command);
     _historyChanges.notify();

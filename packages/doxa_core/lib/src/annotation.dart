@@ -163,6 +163,10 @@ sealed class Annotation {
 
   bool get isHidden => flags & hiddenFlag != 0;
 
+  /// Locked against moving, resizing, restyling and deleting (FR-ANNO-008);
+  /// only its flags may change, to unlock it.
+  bool get isLocked => flags & lockedFlag != 0;
+
   bool _sameBase(Annotation other) =>
       id == other.id &&
       pageIndex == other.pageIndex &&
