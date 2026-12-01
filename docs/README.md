@@ -54,10 +54,11 @@ The short form of both, and the rules for coding agents, are in [AGENTS.md](../A
 | [0015](adr/0015-fresh-editing-instance-before-save.md) | A fresh editing instance before saving removed annotations | Accepted |
 | [0016](adr/0016-area-highlight-appearance.md) | Area highlights carry their own appearance | Accepted |
 | [0017](adr/0017-area-highlight-rounded-corners.md) | Area highlights have slightly rounded corners | Accepted |
+| [0018](adr/0018-writing-the-outline.md) | Writing the document outline after PDFium's full save | Proposed |
 
 New ADRs start from [the template](adr/0000-template.md).
 
-## Spike reports (M0)
+## Spike reports
 
 | Spike | Report | Result |
 |---|---|---|
@@ -65,3 +66,4 @@ New ADRs start from [the template](adr/0000-template.md).
 | B: S Pen ink latency | [B-ink.md](spikes/B-ink.md) | GO, pure Flutter |
 | C: Writing annotations & interop | [C-annotation-write.md](spikes/C-annotation-write.md) | GO, full save instead of incremental |
 | D: On-device OCR | [D-ocr.md](spikes/D-ocr.md) | GO, Tesseract4Android, ≤ 2.6 s per page |
+| E: Writing the outline (M3, #244) | [E-outline-write.md](spikes/E-outline-write.md) | GO, append after the full save, then fold |

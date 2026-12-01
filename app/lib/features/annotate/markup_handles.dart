@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
@@ -15,7 +16,8 @@ import 'markup_input.dart';
 /// words as the text selection does (#224); while it moves, the new extent
 /// shows as a preview, and releasing it records one undo step.
 ///
-/// Area highlights are rectangles, not text, and get no handles here.
+/// An area highlight is a rectangle, not text: it gets a handle at each
+/// corner instead, the opposite corner staying put (#237).
 class MarkupHandles extends StatefulWidget {
   const MarkupHandles({
     super.key,
@@ -46,6 +48,17 @@ class _MarkupHandlesState extends State<MarkupHandles> {
   /// snaps, and the range it gives.
   WordSnap? _snap;
   (int, int)? _dragged;
+
+  /// While an area corner is dragged: the corner that stays, and the
+  /// rectangle the drag gives.
+  PdfPoint? _fixedCorner;
+  PdfRect? _draggedRect;
+
+  TextMarkup? get _area =>
+      switch (widget.reader.annotations.page(widget.page)[widget.id]) {
+        final TextMarkup markup when markup.area => markup,
+        _ => null,
+      };
 
   TextMarkup? get _markup =>
       switch (widget.reader.annotations.page(widget.page)[widget.id]) {
@@ -181,9 +194,113 @@ class _MarkupHandlesState extends State<MarkupHandles> {
     );
   }
 
+  /// The corners of [r], in user space: bottom-left, bottom-right,
+  /// top-right, top-left.
+  static List<PdfPoint> _corners(PdfRect r) {
+    final n = r.normalized();
+    return [
+      PdfPoint(n.left, n.bottom),
+      PdfPoint(n.right, n.bottom),
+      PdfPoint(n.right, n.top),
+      PdfPoint(n.left, n.top),
+    ];
+  }
+
+  Offset? _screenOf(PdfPoint p) {
+    final doc = widget.reader.documentRect(
+      widget.page,
+      PdfRect(p.x, p.y, p.x, p.y),
+    );
+    return doc == null ? null : _screen(doc.topLeft);
+  }
+
+  void _startCorner(PdfRect rect, int corner) {
+    _fixedCorner = _corners(rect)[(corner + 2) % 4];
+    _draggedRect = rect.normalized();
+  }
+
+  void _moveCorner(Offset position) {
+    final fixed = _fixedCorner;
+    if (fixed == null) return;
+    final user = widget.reader.userPoint(
+      widget.page,
+      widget.reader.toDocument(position),
+    );
+    if (user == null) return;
+    final rect = PdfRect(
+      math.min(fixed.x, user.x),
+      math.min(fixed.y, user.y),
+      math.max(fixed.x, user.x),
+      math.max(fixed.y, user.y),
+    );
+    // Not thinner than a few points, so it stays a rectangle to grab.
+    if (rect.right - rect.left < 4 || rect.top - rect.bottom < 4) return;
+    setState(() => _draggedRect = rect);
+    widget.reader.setHighlights(HighlightLayer.selection, {
+      widget.page: [rect],
+    });
+  }
+
+  void _endCorner() {
+    final rect = _draggedRect, area = _area;
+    _fixedCorner = null;
+    _draggedRect = null;
+    widget.reader.setHighlights(HighlightLayer.selection, const {});
+    if (rect == null || area == null) return;
+    final quad = PdfQuad.fromRect(rect);
+    if (area.quads.length == 1 && area.quads.single == quad) return;
+    unawaited(
+      widget.apply(
+        UpdateAnnotation(
+          before: area,
+          after: area.copyWith(quads: [quad], modified: DateTime.now()),
+        ),
+      ),
+    );
+  }
+
+  Widget _areaHandles(BuildContext context, TextMarkup area, Color colour) {
+    final rect = _draggedRect ?? TextMarkup.boundsOfQuads(area.quads);
+    final corners = [for (final c in _corners(rect)) _screenOf(c)];
+    if (corners.contains(null)) return const SizedBox.shrink();
+    return Stack(
+      children: [
+        for (final (i, at) in corners.indexed)
+          Positioned(
+            left: at!.dx - MarkupHandles.reach / 2,
+            top: at.dy - MarkupHandles.reach / 2,
+            width: MarkupHandles.reach,
+            height: MarkupHandles.reach,
+            child: GestureDetector(
+              key: ValueKey('area-corner-$i'),
+              behavior: HitTestBehavior.opaque,
+              onPanStart: (_) => _startCorner(rect, i),
+              onPanUpdate: (details) {
+                final layer = context.findRenderObject()! as RenderBox;
+                _moveCorner(layer.globalToLocal(details.globalPosition));
+              },
+              onPanEnd: (_) => _endCorner(),
+              onPanCancel: _endCorner,
+              child: Center(
+                child: Container(
+                  width: 16,
+                  height: 16,
+                  decoration: BoxDecoration(
+                    color: colour,
+                    borderRadius: BorderRadius.circular(3),
+                    border: Border.all(color: Colors.white, width: 2),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   void dispose() {
-    if (_dragged != null) {
+    if (_dragged != null || _draggedRect != null) {
       widget.reader.setHighlights(HighlightLayer.selection, const {});
     }
     super.dispose();
@@ -195,6 +312,9 @@ class _MarkupHandlesState extends State<MarkupHandles> {
     return ListenableBuilder(
       listenable: widget.reader.repaint,
       builder: (context, _) {
+        if (_area case final area?) {
+          return _areaHandles(context, area, colour);
+        }
         final text = _text, markup = _markup;
         if (text == null || markup == null) return const SizedBox.shrink();
         final range = _dragged ?? (_range ??= _rangeOf(markup, text));
