@@ -36,7 +36,7 @@ Exit: review panel, color labels, bookmarks, Markdown export, note pages and sha
 - The note tool, hidden from the tool row in alpha 2 because notes did not work yet (#209), is offered again (`AnnotationTool.offered`).
 
 ## M4 — Alpha 4: OCR + pages, then betas and release candidates → 1.0.0
-UTIL-001, 002 · NFR-PERF-009 in alpha 4; then the betas (performance and interop sweep, feedback fixes) and release candidates.
+UTIL-001, 002 · NFR-PERF-009 in alpha 4; then the betas (NOTE-012 page flaps, performance and interop sweep, feedback fixes) and release candidates.
 Exit: the [MVP exit criteria](11-mvp.md#5-mvp-exit-criteria) are met and **1.0.0** is released.
 
 ## M5 — 1.1.0 Linux
