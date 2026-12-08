@@ -145,24 +145,6 @@ double quadDistance(PdfQuad quad, PdfPoint point) {
   return nearest;
 }
 
-/// The markup a tap at [point] selects (FR-MARK-005): the nearest of
-/// [markups] within [reach], both in the same units; of markups at the same
-/// distance (the tap inside several), the last, which is drawn on top.
-TextMarkup? markupAt(List<TextMarkup> markups, PdfPoint point, double reach) {
-  TextMarkup? best;
-  var bestDistance = double.infinity;
-  for (final markup in markups.reversed) {
-    for (final quad in markup.quads) {
-      final distance = quadDistance(quad, point);
-      if (distance <= reach && distance < bestDistance) {
-        best = markup;
-        bestDistance = distance;
-      }
-    }
-  }
-  return best;
-}
-
 /// What a text markup tool does on the page (FR-MARK-003, FR-MARK-004,
 /// `docs/plan/05-ux-design.md` §7).
 ///

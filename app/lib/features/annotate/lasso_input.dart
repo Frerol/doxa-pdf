@@ -34,7 +34,7 @@ typedef LassoSelection = ({
 /// Where a long press offers to paste ([LassoInput.pasteAt]).
 typedef PasteTarget = ({int page, PdfPoint point});
 
-enum _Drag { lasso, move, resize, rotate }
+enum _Drag { lasso, move, resize, rotate, tap }
 
 /// What the lasso does on the page (FR-INK-008, `05-ux-design.md` §7,
 /// "Lasso"). It selects Doxa's ink only; text markup belongs to its text.
@@ -47,11 +47,17 @@ enum _Drag { lasso, move, resize, rotate }
 ///   on the live layer.
 /// - A tap outside the box clears the selection.
 /// - A long press on an empty spot, after a copy, offers to paste there.
+///
+/// With no tool chosen, it takes the stylus to select (#280): a tap goes
+/// to [onTap], which selects the annotation there (ink with [select]), and
+/// a tap on nothing clears the selection; the box's handles work as with
+/// the lasso, but a drag elsewhere draws nothing.
 final class LassoInput implements PageInput {
   LassoInput({
     required this.reader,
     required this.tools,
     required this.apply,
+    this.onTap,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -59,6 +65,10 @@ final class LassoInput implements PageInput {
   final AnnotationTools tools;
   final Future<void> Function(AnnotationCommand)? Function() apply;
   final DateTime Function() _clock;
+
+  /// Selects the annotation at a position of the view, if any; whether
+  /// there was one.
+  final Future<bool> Function(Offset position)? onTap;
 
   /// The current selection, for the lasso's menu.
   final selection = ValueNotifier<LassoSelection?>(null);
@@ -87,8 +97,14 @@ final class LassoInput implements PageInput {
 
   @override
   bool accepts(PointerDeviceKind kind) {
-    if (tools.active != AnnotationTool.lasso || apply() == null) return false;
-    return kind == PointerDeviceKind.stylus || kind == PointerDeviceKind.mouse;
+    if (apply() == null) return false;
+    return switch (tools.active) {
+      AnnotationTool.lasso =>
+        kind == PointerDeviceKind.stylus || kind == PointerDeviceKind.mouse,
+      // The mouse keeps panning; it selects with a click, as a finger.
+      null => onTap != null && kind == PointerDeviceKind.stylus,
+      _ => false,
+    };
   }
 
   @override
@@ -117,6 +133,10 @@ final class LassoInput implements PageInput {
         return;
       }
     }
+    if (tools.active == null) {
+      _drag = _Drag.tap;
+      return;
+    }
     _clearSelection();
     _drag = _Drag.lasso;
     _path.add(point);
@@ -135,6 +155,7 @@ final class LassoInput implements PageInput {
       _moved = true;
       _press?.cancel();
     }
+    if (drag == _Drag.tap) return;
     final point = reader.userPoint(page, reader.toDocument(sample.position));
     if (point == null) return;
     if (drag == _Drag.lasso) {
@@ -161,6 +182,17 @@ final class LassoInput implements PageInput {
     final page = _page, drag = _drag;
     _press?.cancel();
     if (page == null || drag == null) return _reset();
+    if (drag == _Drag.tap) {
+      final (moved, at) = (_moved, _from);
+      _reset();
+      if (moved) return;
+      unawaited(
+        onTap!(at).then((selected) {
+          if (!selected) _clearSelection();
+        }),
+      );
+      return;
+    }
     if (drag == _Drag.lasso) {
       final path = List.of(_path);
       final moved = _moved;
@@ -200,7 +232,7 @@ final class LassoInput implements PageInput {
   @override
   void cancel() {
     final current = selection.value;
-    final dragged = _drag != null && _drag != _Drag.lasso;
+    final dragged = _drag != null && _drag != _Drag.lasso && _drag != _Drag.tap;
     _reset();
     if (dragged && current != null) {
       _restore(current);
@@ -336,7 +368,7 @@ final class LassoInput implements PageInput {
           snapRotation(heading + angle) - heading,
           centre,
         );
-      case _Drag.lasso:
+      case _Drag.lasso || _Drag.tap:
         return const PdfAffine.identity();
     }
   }

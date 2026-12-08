@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import 'package:doxa_core/doxa_core.dart';
+import 'package:doxa_pdf/features/annotate/annotation_at.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  TextMarkup markup(String id, PdfRect rect) => TextMarkup(
+    id: id,
+    pageIndex: 0,
+    kind: MarkupKind.underline,
+    quads: [PdfQuad.fromRect(rect)],
+  );
+
+  InkAnnotation ink(
+    String id,
+    double y, {
+    double width = 2,
+    bool byDoxa = true,
+    int flags = 0,
+  }) => InkAnnotation(
+    id: id,
+    pageIndex: 0,
+    strokes: [
+      InkStroke([PdfPoint(0, y), PdfPoint(100, y)]),
+    ],
+    width: width,
+    byDoxa: byDoxa,
+    flags: flags,
+  );
+
+  test('FR-MARK-005 picks the nearest markup within reach, the top one when '
+      'the tap is inside several', () {
+    final upper = markup('upper', const PdfRect(0, 20, 100, 30));
+    final lower = markup('lower', const PdfRect(0, 0, 100, 10));
+    final over = markup('over', const PdfRect(0, 0, 50, 10));
+    // Between the lines, nearer the lower one.
+    expect(
+      annotationAt([upper, lower], const PdfPoint(50, 13), 8)?.id,
+      'lower',
+    );
+    expect(
+      annotationAt([upper, lower], const PdfPoint(50, 17), 8)?.id,
+      'upper',
+    );
+    expect(annotationAt([upper, lower], const PdfPoint(50, -9), 8), isNull);
+    // Inside both: the last drawn is on top.
+    expect(annotationAt([lower, over], const PdfPoint(20, 5), 8)?.id, 'over');
+    expect(annotationAt([over, lower], const PdfPoint(20, 5), 8)?.id, 'lower');
+  });
+
+  test('#280 ink counts from the visible edge of its strokes', () {
+    // A 2 pt line at y = 50: its edge is 1 pt from the centreline.
+    expect(
+      annotationAt([ink('thin', 50)], const PdfPoint(50, 58), 8)?.id,
+      'thin',
+    );
+    expect(annotationAt([ink('thin', 50)], const PdfPoint(50, 60), 8), isNull);
+    // A 10 pt line reaches 4 pt further.
+    expect(
+      annotationAt([ink('wide', 50, width: 10)], const PdfPoint(50, 62), 8)?.id,
+      'wide',
+    );
+  });
+
+  test('#280 the nearer of markup and ink wins', () {
+    final line = markup('markup', const PdfRect(0, 0, 100, 10));
+    final writing = ink('ink', 20);
+    expect(
+      annotationAt([line, writing], const PdfPoint(50, 13), 8)?.id,
+      'markup',
+    );
+    expect(annotationAt([line, writing], const PdfPoint(50, 17), 8)?.id, 'ink');
+  });
+
+  test('FR-ANNO-008 locked ink and ink of other apps are not selected', () {
+    final locked = ink('locked', 50, flags: Annotation.lockedFlag);
+    final foreign = ink('foreign', 50, byDoxa: false);
+    expect(annotationAt([locked], const PdfPoint(50, 50), 8), isNull);
+    expect(annotationAt([foreign], const PdfPoint(50, 50), 8), isNull);
+  });
+}

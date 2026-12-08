@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import 'dart:math' as math;
+
+import 'package:doxa_core/doxa_core.dart';
+import 'package:doxa_ink/doxa_ink.dart';
+
+import 'markup_input.dart' show quadDistance;
+
+/// The annotation a tap at [point] selects (FR-MARK-005, #280): the
+/// nearest of [annotations] within [reach], both in PDF user space of
+/// their page. Text markup counts from its quads; Doxa's ink from the
+/// visible edge of its strokes, unless it is locked (FR-ANNO-008). Of
+/// annotations at the same distance (the tap inside several), the last,
+/// which is drawn on top.
+Annotation? annotationAt(
+  List<Annotation> annotations,
+  PdfPoint point,
+  double reach,
+) {
+  Annotation? best;
+  var bestDistance = double.infinity;
+  for (final annotation in annotations.reversed) {
+    final distance = _distance(annotation, point);
+    if (distance != null && distance <= reach && distance < bestDistance) {
+      best = annotation;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+double? _distance(Annotation annotation, PdfPoint point) {
+  switch (annotation) {
+    case TextMarkup(:final quads):
+      return quads
+          .map((quad) => quadDistance(quad, point))
+          .fold<double>(double.infinity, math.min);
+    case InkAnnotation(byDoxa: true) when !annotation.isLocked:
+      var nearest = double.infinity;
+      for (final stroke in annotation.strokes) {
+        final widths = strokeWidths(stroke, annotation.width, annotation.tool);
+        final centre = distanceToPolyline(point.x, point.y, [
+          for (final p in stroke.points) InkSample(p.x, p.y, 0, 0),
+        ]);
+        nearest = math.min(
+          nearest,
+          math.max(0.0, centre - widths.fold<double>(0, math.max) / 2),
+        );
+      }
+      return nearest;
+    default:
+      return null;
+  }
+}

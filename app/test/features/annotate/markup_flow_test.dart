@@ -419,6 +419,126 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  /// The reader with one stroke of Doxa ink from (100, 740) to (200, 760)
+  /// on page 0, and where a point of the page is on the screen.
+  Future<
+    ({
+      AnnotationSession session,
+      AnnotationTools tools,
+      Offset Function(double x, double y) onScreen,
+    })
+  >
+  openWithInk(WidgetTester tester) async {
+    final (:session, :tools, engine: _) = await open(tester);
+    await tester.runAsync(
+      () => session.apply(
+        AddAnnotations([
+          InkAnnotation(
+            id: 'ink',
+            pageIndex: 0,
+            strokes: [
+              InkStroke(const [PdfPoint(100, 740), PdfPoint(200, 760)]),
+            ],
+            width: 2,
+            byDoxa: true,
+          ),
+        ]),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Offset onScreen(double x, double y) {
+      final view = find.byType(ReaderView);
+      final reader = tester.widget<ReaderView>(view).controller;
+      final rect = reader.documentRect(0, PdfRect(x, y, x, y))!;
+      return tester.getTopLeft(view) +
+          (rect.topLeft - reader.offset) * reader.zoom;
+    }
+
+    return (session: session, tools: tools, onScreen: onScreen);
+  }
+
+  Future<void> tapWith(
+    WidgetTester tester,
+    Offset at, {
+    PointerDeviceKind kind = PointerDeviceKind.touch,
+  }) async {
+    final pointer = await tester.startGesture(at, kind: kind);
+    await pointer.up();
+    // A finger's single tap counts once the double tap can no longer come.
+    await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('#280 a finger tap near handwriting selects it with the '
+      "lasso's box and menu; a tap far from it does not", (tester) async {
+    final (session: _, tools: _, :onScreen) = await openWithInk(tester);
+    final menu = find.byKey(const ValueKey('lasso-menu'));
+    // The stroke passes (150, 750); 8 px below its edge.
+    await tapWith(tester, onScreen(150, 750) + const Offset(0, 9));
+    expect(menu, findsOneWidget);
+
+    // Away from it: the selection goes.
+    await tapWith(tester, onScreen(150, 750) + const Offset(0, 60));
+    expect(menu, findsNothing);
+    await tapWith(tester, onScreen(150, 750) + const Offset(0, 40));
+    expect(menu, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('#280 with no tool, a pen tap selects ink or markup, the pen '
+      'moves the selected ink, and a tap on nothing clears it', (tester) async {
+    final (:session, :tools, :onScreen) = await openWithInk(tester);
+    expect(tools.active, isNull);
+    final lassoMenu = find.byKey(const ValueKey('lasso-menu'));
+    final markupMenu = find.byKey(const ValueKey('markup-menu'));
+
+    await tapWith(
+      tester,
+      onScreen(150, 750) + const Offset(0, 6),
+      kind: PointerDeviceKind.stylus,
+    );
+    expect(lassoMenu, findsOneWidget);
+
+    // A pen drag inside the box moves the ink.
+    final pen = await tester.startGesture(
+      onScreen(150, 750),
+      kind: PointerDeviceKind.stylus,
+    );
+    for (var i = 1; i <= 5; i++) {
+      await pen.moveTo(onScreen(150, 750 - 8.0 * i));
+      await tester.pump();
+    }
+    await pen.up();
+    await tester.pumpAndSettle();
+    // The session writes the move to its journal and the document with
+    // real I/O, which fake time never runs (the database would wait for it).
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await tester.pumpAndSettle();
+    final moved = session.annotations.page(0)['ink']! as InkAnnotation;
+    expect(moved.strokes.single.points.first.y, closeTo(700, 0.5));
+    expect(tools.active, isNull);
+
+    // A pen tap on nothing clears the selection.
+    await tapWith(tester, onScreen(400, 500), kind: PointerDeviceKind.stylus);
+    expect(lassoMenu, findsNothing);
+
+    // On text markup, a pen tap opens its menu.
+    await tester.longPressAt(charOnScreen(tester, 6));
+    await tester.pumpAndSettle();
+    await tester.tap(inSelectionBar('Highlight'));
+    await tester.pumpAndSettle();
+    await tapWith(
+      tester,
+      charOnScreen(tester, 7),
+      kind: PointerDeviceKind.stylus,
+    );
+    expect(markupMenu, findsOneWidget);
+    expect(lassoMenu, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('FR-INK-008 a finger tap clears the lasso selection, not the '
       'bars', (tester) async {
     final (:session, :tools, engine: _) = await open(tester);

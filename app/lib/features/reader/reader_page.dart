@@ -15,6 +15,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../src/doxa_theme.dart';
 import '../../src/icons/dictionary_icon.dart';
 import '../../src/icons/tabler_icons.g.dart';
+import '../annotate/annotation_at.dart';
 import '../annotate/annotation_toolbar.dart';
 import '../annotate/annotation_tools.dart';
 import '../annotate/eraser_input.dart';
@@ -212,9 +213,10 @@ class _ReaderPageState extends State<ReaderPage> {
     });
   }
 
-  /// Opens the menu of the Doxa markup under [position], if any; a tap
-  /// while a menu is open only closes it.
-  Future<bool> _onAnnotationTap(ReaderController c, Offset position) async {
+  /// Selects the annotation under [position] (#280), if any: a markup
+  /// opens its menu, Doxa's ink gets the lasso's box and menu. A tap while
+  /// a markup's menu is open only closes it.
+  Future<bool> _selectAt(ReaderController c, Offset position) async {
     if (_tappedMarkup != null) {
       setState(() => _tappedMarkup = null);
       return true;
@@ -233,20 +235,29 @@ class _ReaderPageState extends State<ReaderPage> {
     final userPerDocument = math.sqrt(
       math.pow(beside.x - user.x, 2) + math.pow(beside.y - user.y, 2),
     );
-    final markup = markupAt(
-      c.annotations.drawn(page).whereType<TextMarkup>().toList(),
+    final hit = annotationAt(
+      c.annotations.drawn(page).toList(),
       user,
-      _markupTapReach / c.zoom * userPerDocument,
+      _tapReach / c.zoom * userPerDocument,
     );
-    if (markup == null) return false;
-    _selection?.clear();
-    setState(() => _tappedMarkup = (page: page, id: markup.id));
-    return true;
+    switch (hit) {
+      case TextMarkup(:final id):
+        _selection?.clear();
+        _lasso?.clear();
+        setState(() => _tappedMarkup = (page: page, id: id));
+        return true;
+      case final InkAnnotation ink:
+        _selection?.clear();
+        _lasso?.select(page, [ink]);
+        return true;
+      default:
+        return false;
+    }
   }
 
-  /// How far from a markup, in logical pixels on screen, a finger's tap
-  /// still selects it: a fingertip lands a few pixels off.
-  static const _markupTapReach = 12.0;
+  /// How far from an annotation, in logical pixels on screen, a tap still
+  /// selects it: a fingertip lands a few pixels off.
+  static const _tapReach = 12.0;
 
   bool _searchOpen = false;
 
@@ -406,6 +417,7 @@ class _ReaderPageState extends State<ReaderPage> {
                 reader: controller,
                 tools: tools,
                 apply: () => _recorder(controller),
+                onTap: (position) => _selectAt(controller, position),
               ),
             ]);
             // Another tool leaves the lasso's selection behind.
@@ -985,7 +997,7 @@ class _ReaderPageState extends State<ReaderPage> {
                     draftColor: _draftColor(),
                     onAnnotationTap: widget.tools == null
                         ? null
-                        : (position) => _onAnnotationTap(c, position),
+                        : (position) => _selectAt(c, position),
                     colorFilter: pageColorFilter(
                       colorMode,
                       background:
