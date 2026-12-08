@@ -111,6 +111,14 @@ final class AnnotationSession implements ToolHistory {
 
   bool _restoring = false;
   bool get hasUnsavedChanges => _dirty || _history.hasUnsavedChanges;
+
+  /// Whether there are changes that only a save by hand writes to the
+  /// file: autosave is off (#279).
+  bool get needsSave => !autosave && hasUnsavedChanges;
+
+  /// Notifies when [needsSave] may have changed, with [historyChanges].
+  Listenable get saveChanges => _saveChanges;
+  final _saveChanges = _Changes();
   bool readOnly = false;
 
   Future<bool> waitForSave() async {
@@ -219,15 +227,35 @@ final class AnnotationSession implements ToolHistory {
     List<AnnotationCommand>? replacement,
   }) {
     _dirty = true;
+    _saveChanges.notify();
     _editedPages.addAll(command.pageIndexes);
     _unjournaled.add((
       command: command,
       journalCommand: replacement == null ? _journalCommand(command) : command,
       replacement: replacement,
     ));
-    _pending = _pending.then((_) => _flushEdits()).catchError(onError);
+    _pending = _pending
+        .then((_) => _flushEdits())
+        .then((_) => _settleIfSaved())
+        .catchError(onError);
     _schedule();
     return _pending;
+  }
+
+  /// Undo or redo back to the last save leaves nothing to save or recover
+  /// (#279): the file already holds these annotations.
+  Future<void> _settleIfSaved() async {
+    if (_history.hasUnsavedChanges ||
+        _overwrite ||
+        _syncError != null ||
+        _unjournaled.isNotEmpty ||
+        _group != null) {
+      return;
+    }
+    await library.discardJournal(documentId);
+    _timer?.cancel();
+    _dirty = false;
+    _saveChanges.notify();
   }
 
   Future<void> _flushEdits() async {
@@ -264,6 +292,7 @@ final class AnnotationSession implements ToolHistory {
   void updateAutosave(bool enabled) {
     if (autosave == enabled) return;
     autosave = enabled;
+    _saveChanges.notify();
     _schedule();
   }
 
@@ -318,6 +347,7 @@ final class AnnotationSession implements ToolHistory {
         await _finish(group, replacement: applied);
       } else {
         _dirty = true;
+        _saveChanges.notify();
         _editedPages.addAll(group.pageIndexes);
         _pending = _sync(group).catchError((Object error) {
           _syncError = error;
@@ -532,6 +562,7 @@ final class AnnotationSession implements ToolHistory {
       _history.markSaved();
       _dirty = false;
       _overwrite = false;
+      _saveChanges.notify();
       // Doxa's own write changed the file: that is the state to compare.
       if (fileState != null) _knownState = await _probe();
       return true;
@@ -576,6 +607,7 @@ final class AnnotationSession implements ToolHistory {
     await _pending;
     await library.discardJournal(documentId);
     _dirty = false;
+    _saveChanges.notify();
   }
 
   Future<void> dispose() async {
@@ -584,6 +616,7 @@ final class AnnotationSession implements ToolHistory {
     await _saving;
     await _pending;
     _historyChanges.dispose();
+    _saveChanges.dispose();
   }
 }
 

@@ -136,6 +136,20 @@ class $DocumentsTable extends Documents
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _autosaveMeta = const VerificationMeta(
+    'autosave',
+  );
+  @override
+  late final GeneratedColumn<bool> autosave = GeneratedColumn<bool>(
+    'autosave',
+    aliasedName,
+    true,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("autosave" IN (0, 1))',
+    ),
+  );
   static const VerificationMeta _inRecentsMeta = const VerificationMeta(
     'inRecents',
   );
@@ -175,6 +189,7 @@ class $DocumentsTable extends Documents
     zoom,
     rightToLeft,
     favorite,
+    autosave,
     inRecents,
     lastOpenedAt,
   ];
@@ -263,6 +278,12 @@ class $DocumentsTable extends Documents
         favorite.isAcceptableOrUnknown(data['favorite']!, _favoriteMeta),
       );
     }
+    if (data.containsKey('autosave')) {
+      context.handle(
+        _autosaveMeta,
+        autosave.isAcceptableOrUnknown(data['autosave']!, _autosaveMeta),
+      );
+    }
     if (data.containsKey('in_recents')) {
       context.handle(
         _inRecentsMeta,
@@ -333,6 +354,10 @@ class $DocumentsTable extends Documents
         DriftSqlType.bool,
         data['${effectivePrefix}favorite'],
       )!,
+      autosave: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}autosave'],
+      ),
       inRecents: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}in_recents'],
@@ -376,6 +401,10 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
   final bool rightToLeft;
   final bool favorite;
 
+  /// Whether annotations are saved into the file on their own (FR-SAVE-001,
+  /// #279); null follows the app's setting.
+  final bool? autosave;
+
   /// False once the user removes the document from recents. The row stays,
   /// so its reading state comes back if the file is opened again.
   final bool inRecents;
@@ -392,6 +421,7 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
     required this.zoom,
     required this.rightToLeft,
     required this.favorite,
+    this.autosave,
     required this.inRecents,
     required this.lastOpenedAt,
   });
@@ -411,6 +441,9 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
     map['zoom'] = Variable<double>(zoom);
     map['right_to_left'] = Variable<bool>(rightToLeft);
     map['favorite'] = Variable<bool>(favorite);
+    if (!nullToAbsent || autosave != null) {
+      map['autosave'] = Variable<bool>(autosave);
+    }
     map['in_recents'] = Variable<bool>(inRecents);
     map['last_opened_at'] = Variable<DateTime>(lastOpenedAt);
     return map;
@@ -429,6 +462,9 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
       zoom: Value(zoom),
       rightToLeft: Value(rightToLeft),
       favorite: Value(favorite),
+      autosave: autosave == null && nullToAbsent
+          ? const Value.absent()
+          : Value(autosave),
       inRecents: Value(inRecents),
       lastOpenedAt: Value(lastOpenedAt),
     );
@@ -451,6 +487,7 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
       zoom: serializer.fromJson<double>(json['zoom']),
       rightToLeft: serializer.fromJson<bool>(json['rightToLeft']),
       favorite: serializer.fromJson<bool>(json['favorite']),
+      autosave: serializer.fromJson<bool?>(json['autosave']),
       inRecents: serializer.fromJson<bool>(json['inRecents']),
       lastOpenedAt: serializer.fromJson<DateTime>(json['lastOpenedAt']),
     );
@@ -470,6 +507,7 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
       'zoom': serializer.toJson<double>(zoom),
       'rightToLeft': serializer.toJson<bool>(rightToLeft),
       'favorite': serializer.toJson<bool>(favorite),
+      'autosave': serializer.toJson<bool?>(autosave),
       'inRecents': serializer.toJson<bool>(inRecents),
       'lastOpenedAt': serializer.toJson<DateTime>(lastOpenedAt),
     };
@@ -487,6 +525,7 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
     double? zoom,
     bool? rightToLeft,
     bool? favorite,
+    Value<bool?> autosave = const Value.absent(),
     bool? inRecents,
     DateTime? lastOpenedAt,
   }) => DocumentRow(
@@ -501,6 +540,7 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
     zoom: zoom ?? this.zoom,
     rightToLeft: rightToLeft ?? this.rightToLeft,
     favorite: favorite ?? this.favorite,
+    autosave: autosave.present ? autosave.value : this.autosave,
     inRecents: inRecents ?? this.inRecents,
     lastOpenedAt: lastOpenedAt ?? this.lastOpenedAt,
   );
@@ -521,6 +561,7 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
           ? data.rightToLeft.value
           : this.rightToLeft,
       favorite: data.favorite.present ? data.favorite.value : this.favorite,
+      autosave: data.autosave.present ? data.autosave.value : this.autosave,
       inRecents: data.inRecents.present ? data.inRecents.value : this.inRecents,
       lastOpenedAt: data.lastOpenedAt.present
           ? data.lastOpenedAt.value
@@ -542,6 +583,7 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
           ..write('zoom: $zoom, ')
           ..write('rightToLeft: $rightToLeft, ')
           ..write('favorite: $favorite, ')
+          ..write('autosave: $autosave, ')
           ..write('inRecents: $inRecents, ')
           ..write('lastOpenedAt: $lastOpenedAt')
           ..write(')'))
@@ -561,6 +603,7 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
     zoom,
     rightToLeft,
     favorite,
+    autosave,
     inRecents,
     lastOpenedAt,
   );
@@ -579,6 +622,7 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
           other.zoom == this.zoom &&
           other.rightToLeft == this.rightToLeft &&
           other.favorite == this.favorite &&
+          other.autosave == this.autosave &&
           other.inRecents == this.inRecents &&
           other.lastOpenedAt == this.lastOpenedAt);
 }
@@ -595,6 +639,7 @@ class DocumentsCompanion extends UpdateCompanion<DocumentRow> {
   final Value<double> zoom;
   final Value<bool> rightToLeft;
   final Value<bool> favorite;
+  final Value<bool?> autosave;
   final Value<bool> inRecents;
   final Value<DateTime> lastOpenedAt;
   const DocumentsCompanion({
@@ -609,6 +654,7 @@ class DocumentsCompanion extends UpdateCompanion<DocumentRow> {
     this.zoom = const Value.absent(),
     this.rightToLeft = const Value.absent(),
     this.favorite = const Value.absent(),
+    this.autosave = const Value.absent(),
     this.inRecents = const Value.absent(),
     this.lastOpenedAt = const Value.absent(),
   });
@@ -624,6 +670,7 @@ class DocumentsCompanion extends UpdateCompanion<DocumentRow> {
     this.zoom = const Value.absent(),
     this.rightToLeft = const Value.absent(),
     this.favorite = const Value.absent(),
+    this.autosave = const Value.absent(),
     this.inRecents = const Value.absent(),
     required DateTime lastOpenedAt,
   }) : identity = Value(identity),
@@ -641,6 +688,7 @@ class DocumentsCompanion extends UpdateCompanion<DocumentRow> {
     Expression<double>? zoom,
     Expression<bool>? rightToLeft,
     Expression<bool>? favorite,
+    Expression<bool>? autosave,
     Expression<bool>? inRecents,
     Expression<DateTime>? lastOpenedAt,
   }) {
@@ -656,6 +704,7 @@ class DocumentsCompanion extends UpdateCompanion<DocumentRow> {
       if (zoom != null) 'zoom': zoom,
       if (rightToLeft != null) 'right_to_left': rightToLeft,
       if (favorite != null) 'favorite': favorite,
+      if (autosave != null) 'autosave': autosave,
       if (inRecents != null) 'in_recents': inRecents,
       if (lastOpenedAt != null) 'last_opened_at': lastOpenedAt,
     });
@@ -673,6 +722,7 @@ class DocumentsCompanion extends UpdateCompanion<DocumentRow> {
     Value<double>? zoom,
     Value<bool>? rightToLeft,
     Value<bool>? favorite,
+    Value<bool?>? autosave,
     Value<bool>? inRecents,
     Value<DateTime>? lastOpenedAt,
   }) {
@@ -688,6 +738,7 @@ class DocumentsCompanion extends UpdateCompanion<DocumentRow> {
       zoom: zoom ?? this.zoom,
       rightToLeft: rightToLeft ?? this.rightToLeft,
       favorite: favorite ?? this.favorite,
+      autosave: autosave ?? this.autosave,
       inRecents: inRecents ?? this.inRecents,
       lastOpenedAt: lastOpenedAt ?? this.lastOpenedAt,
     );
@@ -729,6 +780,9 @@ class DocumentsCompanion extends UpdateCompanion<DocumentRow> {
     if (favorite.present) {
       map['favorite'] = Variable<bool>(favorite.value);
     }
+    if (autosave.present) {
+      map['autosave'] = Variable<bool>(autosave.value);
+    }
     if (inRecents.present) {
       map['in_recents'] = Variable<bool>(inRecents.value);
     }
@@ -752,6 +806,7 @@ class DocumentsCompanion extends UpdateCompanion<DocumentRow> {
           ..write('zoom: $zoom, ')
           ..write('rightToLeft: $rightToLeft, ')
           ..write('favorite: $favorite, ')
+          ..write('autosave: $autosave, ')
           ..write('inRecents: $inRecents, ')
           ..write('lastOpenedAt: $lastOpenedAt')
           ..write(')'))
@@ -2317,6 +2372,7 @@ typedef $$DocumentsTableCreateCompanionBuilder = DocumentsCompanion Function({
   Value<double> zoom,
   Value<bool> rightToLeft,
   Value<bool> favorite,
+  Value<bool?> autosave,
   Value<bool> inRecents,
   required DateTime lastOpenedAt,
 });
@@ -2332,6 +2388,7 @@ typedef $$DocumentsTableUpdateCompanionBuilder = DocumentsCompanion Function({
   Value<double> zoom,
   Value<bool> rightToLeft,
   Value<bool> favorite,
+  Value<bool?> autosave,
   Value<bool> inRecents,
   Value<DateTime> lastOpenedAt,
 });
@@ -2397,6 +2454,11 @@ class $$DocumentsTableFilterComposer
 
   ColumnFilters<bool> get favorite => $composableBuilder(
     column: $table.favorite,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get autosave => $composableBuilder(
+    column: $table.autosave,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2475,6 +2537,11 @@ class $$DocumentsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get autosave => $composableBuilder(
+    column: $table.autosave,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get inRecents => $composableBuilder(
     column: $table.inRecents,
     builder: (column) => ColumnOrderings(column),
@@ -2532,6 +2599,9 @@ class $$DocumentsTableAnnotationComposer
   GeneratedColumn<bool> get favorite =>
       $composableBuilder(column: $table.favorite, builder: (column) => column);
 
+  GeneratedColumn<bool> get autosave =>
+      $composableBuilder(column: $table.autosave, builder: (column) => column);
+
   GeneratedColumn<bool> get inRecents =>
       $composableBuilder(column: $table.inRecents, builder: (column) => column);
 
@@ -2583,6 +2653,7 @@ class $$DocumentsTableTableManager
                 Value<double> zoom = const Value.absent(),
                 Value<bool> rightToLeft = const Value.absent(),
                 Value<bool> favorite = const Value.absent(),
+                Value<bool?> autosave = const Value.absent(),
                 Value<bool> inRecents = const Value.absent(),
                 Value<DateTime> lastOpenedAt = const Value.absent(),
               }) => DocumentsCompanion(
@@ -2597,6 +2668,7 @@ class $$DocumentsTableTableManager
                 zoom: zoom,
                 rightToLeft: rightToLeft,
                 favorite: favorite,
+                autosave: autosave,
                 inRecents: inRecents,
                 lastOpenedAt: lastOpenedAt,
               ),
@@ -2613,6 +2685,7 @@ class $$DocumentsTableTableManager
                 Value<double> zoom = const Value.absent(),
                 Value<bool> rightToLeft = const Value.absent(),
                 Value<bool> favorite = const Value.absent(),
+                Value<bool?> autosave = const Value.absent(),
                 Value<bool> inRecents = const Value.absent(),
                 required DateTime lastOpenedAt,
               }) => DocumentsCompanion.insert(
@@ -2627,6 +2700,7 @@ class $$DocumentsTableTableManager
                 zoom: zoom,
                 rightToLeft: rightToLeft,
                 favorite: favorite,
+                autosave: autosave,
                 inRecents: inRecents,
                 lastOpenedAt: lastOpenedAt,
               ),

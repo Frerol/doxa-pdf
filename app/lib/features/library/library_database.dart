@@ -45,6 +45,10 @@ class Documents extends Table {
 
   BoolColumn get favorite => boolean().withDefault(const Constant(false))();
 
+  /// Whether annotations are saved into the file on their own (FR-SAVE-001,
+  /// #279); null follows the app's setting.
+  BoolColumn get autosave => boolean().nullable()();
+
   /// False once the user removes the document from recents. The row stays,
   /// so its reading state comes back if the file is opened again.
   BoolColumn get inRecents => boolean().withDefault(const Constant(true))();
@@ -158,7 +162,7 @@ class LibraryDatabase extends _$LibraryDatabase {
   /// `dart run drift_dev make-migrations` in `app/` to save the new schema
   /// for the migration tests.
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -171,6 +175,8 @@ class LibraryDatabase extends _$LibraryDatabase {
         await m.createTable(schema.journalEntries);
       },
       from4To5: (m, schema) => m.createTable(schema.presets),
+      from5To6: (m, schema) =>
+          m.addColumn(schema.documents, schema.documents.autosave),
     ),
   );
 }

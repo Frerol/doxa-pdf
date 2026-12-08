@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:io';
 
+import 'package:doxa_core/doxa_core.dart';
+import 'package:doxa_engine/doxa_engine.dart';
 import 'package:doxa_engine/testing.dart';
 import 'package:doxa_pdf/features/library/favorite_button.dart';
 import 'package:doxa_pdf/features/library/library_database.dart';
 import 'package:doxa_pdf/features/library/library_home.dart';
 import 'package:doxa_pdf/features/library/library_repository.dart';
+import 'package:doxa_pdf/features/reader/annotation_session.dart';
 import 'package:doxa_pdf/features/reader/reader_page.dart';
 import 'package:doxa_pdf/features/reader/reader_tabs.dart';
+import 'package:doxa_pdf/features/reader/reader_view.dart';
+import 'package:doxa_pdf/features/settings/app_settings.dart';
 import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
 import 'package:doxa_pdf/src/doxa_app.dart';
 import 'package:doxa_platform/doxa_platform.dart';
+import 'package:doxa_platform/doxa_platform_platform_interface.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -128,6 +135,48 @@ class FakeDocumentFiles implements DocumentFiles {
   }
 }
 
+class _SavePlatform extends DoxaPlatformPlatform
+    implements PdfSaves, DownloadConditions {
+  _SavePlatform(this.directory);
+
+  final Directory directory;
+  final copies = <(String, String)>[];
+  final writeBacks = <String>[];
+  bool cancel = false;
+
+  @override
+  PdfSaves get pdfSaves => this;
+
+  @override
+  DownloadConditions get downloadConditions => this;
+
+  @override
+  Future<String> cacheDirectory() async => directory.path;
+
+  @override
+  Future<({int size, int lastModified})> documentState(String uri) async =>
+      (size: -1, lastModified: -1);
+
+  @override
+  Future<bool> canWrite(String uri) async => true;
+
+  @override
+  Future<void> writeBack(String uri, String tempPath) async {
+    writeBacks.add(uri);
+  }
+
+  @override
+  Future<String?> saveCopy(String tempPath, String displayName) async {
+    copies.add((tempPath, displayName));
+    if (cancel) return null;
+    File(tempPath).copySync('${directory.path}/export.pdf');
+    return 'content://copies/book';
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 const tree = 'content://storage/tree/books';
 
 PlatformFolderEntry folderEntry(String id, String name, {bool dir = false}) =>
@@ -173,12 +222,16 @@ void main() {
     await db.close();
   });
 
-  Future<void> launch(WidgetTester tester) async {
+  Future<void> launch(
+    WidgetTester tester, {
+    SettingsController? settings,
+  }) async {
     tester.platformDispatcher.localesTestValue = const [Locale('en')];
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
     await tester.pumpWidget(
       DoxaApp(
         engine: () async => engine,
+        settings: settings,
         pdfDocuments: documents,
         library: library,
         // One identity per path: the fake paths are not real files.
@@ -1141,6 +1194,284 @@ void main() {
       ))!;
       expect(recents.single.canReopen, isFalse);
     });
+  });
+
+  group('annotation save controls', () {
+    final save = find.byKey(const ValueKey('reader-save'));
+    final dot = find.byKey(const ValueKey('tab-unsaved'));
+    final more = find.byKey(const ValueKey('reader-more'));
+    final copy = find.text('Save a copy…');
+    final autosaveItem = find.ancestor(
+      of: find.text('Autosave'),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is CheckedPopupMenuItem<Object?>,
+      ),
+    );
+    late Directory directory;
+    late File original;
+    late SettingsController settings;
+
+    setUp(() async {
+      directory = await Directory.systemTemp.createTemp('reader-save-');
+      original = await File('${directory.path}/book.pdf')
+          .writeAsString('original');
+      settings = SettingsController(MemorySettingsStore());
+      engine.saveFile = (document, path) async {
+        final annotations = await engine.annotations(document, 0);
+        final contents = annotations.map((annotation) => annotation.id).join();
+        File(path).writeAsStringSync(contents);
+        return Saved(contents.length);
+      };
+    });
+
+    tearDown(() async {
+      settings.dispose();
+      await directory.delete(recursive: true);
+    });
+
+    Future<void> settleIo(WidgetTester tester) async {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> finish(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settleIo(tester);
+    }
+
+    PlatformPdf book({bool saf = false}) {
+      engine.documents[original.path] = const FakeDocument(pages: [FakePage()]);
+      return PlatformPdf(
+        leaseId: 3,
+        uri: saf ? 'content://provider/book' : original.uri.toString(),
+        displayName: 'Book.pdf',
+        path: original.path,
+        persistedRead: true,
+        persistedWrite: true,
+      );
+    }
+
+    Future<void> launchBook(WidgetTester tester, PlatformPdf book) async {
+      tester.view
+        ..physicalSize = const Size(1280, 800)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await launch(tester, settings: settings);
+      await openPicked(tester, book);
+      await settleIo(tester);
+    }
+
+    Future<void> edit(WidgetTester tester) async {
+      final session = tester
+          .widget<ReaderView>(find.byType(ReaderView))
+          .controller
+          .annotationSession!;
+      await session.apply(
+        AddAnnotations([
+          TextMarkup(
+            id: 'new-highlight',
+            pageIndex: 0,
+            kind: MarkupKind.highlight,
+            quads: [PdfQuad.fromRect(const PdfRect(10, 10, 20, 20))],
+            byDoxa: true,
+          ),
+        ]),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<bool> menuAutosave(WidgetTester tester) async {
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      return tester.widget<CheckedPopupMenuItem<Object?>>(autosaveItem).checked;
+    }
+
+    testWidgets(
+      '#279 FR-SAVE-001 manual Save writes the original and clears the indicators',
+      (tester) async {
+        final picked = book();
+        final row = await library.recordOpen(
+          identity: 'id:${picked.path}',
+          uri: picked.uri,
+          displayName: picked.displayName,
+        );
+        await library.setAutosave(row.id, false);
+        await launchBook(tester, picked);
+        expect(save, findsNothing);
+        expect(dot, findsNothing);
+
+        await edit(tester);
+        await tester.pump(AnnotationSession.quietPeriod);
+        await settleIo(tester);
+        expect(engine.saveLog, isEmpty);
+        expect(original.readAsStringSync(), 'original');
+        expect(save, findsOneWidget);
+        expect(dot, findsOneWidget);
+
+        await tester.runAsync(() => tester.tap(save));
+        await tester.pumpAndSettle();
+        await settleIo(tester);
+        expect(engine.saveLog.map((entry) => entry.$2), [original.path]);
+        expect(original.readAsStringSync(), 'new-highlight');
+        expect(save, findsNothing);
+        expect(dot, findsNothing);
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      '#279 FR-SAVE-001 dirty tabs show indicators only with autosave off',
+      (tester) async {
+        await launchBook(tester, book());
+        await edit(tester);
+        expect(save, findsNothing);
+        expect(dot, findsNothing);
+        expect(engine.saveLog, isEmpty);
+
+        expect(await menuAutosave(tester), isTrue);
+        await tester.tap(autosaveItem);
+        await tester.pumpAndSettle();
+        expect(save, findsOneWidget);
+        expect(dot, findsOneWidget);
+
+        tester.view.physicalSize = const Size(400, 800);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('1 open tab'));
+        await tester.pumpAndSettle();
+        expect(find.byType(TabSwitcher), findsOneWidget);
+        expect(dot, findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+
+        expect(await menuAutosave(tester), isFalse);
+        await tester.tap(autosaveItem);
+        await tester.pumpAndSettle();
+        expect(save, findsNothing);
+        await tester.tap(find.byTooltip('1 open tab'));
+        await tester.pumpAndSettle();
+        expect(dot, findsNothing);
+        expect(engine.saveLog, isEmpty);
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      '#279 FR-SAVE-001 the saved document choice overrides the global default on reopen',
+      (tester) async {
+        final first = book();
+        settings.update(settings.value.copyWith(annotationAutosave: false));
+        await launchBook(tester, first);
+        final rows = (await tester.runAsync(
+          () => library.watchRecents().first,
+        ))!;
+        final row = rows.single;
+        expect(row.autosave, isNull);
+        expect(await menuAutosave(tester), isFalse);
+        await tester.tap(autosaveItem);
+        await tester.pumpAndSettle();
+        expect(
+          (await tester.runAsync(() => library.documentById(row.id)))!.autosave,
+          isTrue,
+        );
+
+        await tester.tap(find.byTooltip('Close Book.pdf'));
+        await tester.pumpAndSettle();
+        await openPicked(tester, first);
+        await settleIo(tester);
+        expect(await menuAutosave(tester), isTrue);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await closeReader(tester);
+
+        final other = File('${directory.path}/other.pdf')
+          ..writeAsStringSync('other');
+        engine.documents[other.path] = const FakeDocument(pages: [FakePage()]);
+        await openPicked(
+          tester,
+          PlatformPdf(
+            leaseId: 4,
+            uri: other.uri.toString(),
+            displayName: 'Other.pdf',
+            path: other.path,
+            persistedRead: true,
+            persistedWrite: true,
+          ),
+        );
+        expect(await menuAutosave(tester), isFalse);
+        await finish(tester);
+      },
+    );
+
+    for (final cancel in [false, true]) {
+      testWidgets(
+        cancel
+            ? '#279 FR-SAVE-005 cancelling the copy picker keeps the tab and journal'
+            : '#279 FR-SAVE-005 closing with Save a copy exports the edits and clears the journal',
+        (tester) async {
+          final previous = DoxaPlatformPlatform.instance;
+          final platform = _SavePlatform(directory)..cancel = cancel;
+          DoxaPlatformPlatform.instance = platform;
+          addTearDown(() => DoxaPlatformPlatform.instance = previous);
+
+          settings.update(settings.value.copyWith(annotationAutosave: false));
+          await launchBook(tester, book(saf: true));
+          final rows = (await tester.runAsync(
+            () => library.watchRecents().first,
+          ))!;
+          final id = rows.single.id;
+          await edit(tester);
+          final journal = await tester.runAsync(() => library.journalFor(id));
+          expect(journal, isNotNull);
+
+          final workspace = find.byType(ReaderWorkspace);
+          final tabs = tester.widget<ReaderWorkspace>(workspace).tabs;
+          final context = tester.element(workspace);
+          var finished = false;
+          final closing = tabs
+              .requestClose(context, tabs.activeIndex)
+              .then((_) => finished = true);
+          await tester.pumpAndSettle();
+          expect(find.text('Unsaved changes'), findsOneWidget);
+          await tester.tap(copy);
+          await tester.pumpAndSettle();
+          // Staging creation and cleanup each cross from real I/O back to
+          // the widget test's fake clock.
+          for (var turn = 0; !finished && turn < 5; turn++) {
+            await settleIo(tester);
+          }
+          expect(finished, isTrue, reason: 'The close request must finish');
+          await closing;
+
+          final [(path, name)] = platform.copies;
+          expect(name, 'Book.pdf');
+          expect(path, isNot(original.path));
+          expect(engine.saveLog.map((entry) => entry.$2), [path]);
+          expect(platform.writeBacks, isEmpty);
+          expect(original.readAsStringSync(), 'original');
+          final after = await tester.runAsync(() => library.journalFor(id));
+          final exported = File('${directory.path}/export.pdf');
+          await tester.pumpAndSettle();
+          if (cancel) {
+            expect(exported.existsSync(), isFalse);
+            expect(find.byType(ReaderPage), findsOneWidget);
+            expect(save, findsOneWidget);
+            expect(dot, findsOneWidget);
+            expect(after, journal);
+            final commands = await tester.runAsync(
+              () => library.journalCommands(after!),
+            );
+            expect(commands, hasLength(1));
+          } else {
+            expect(find.byType(ReaderPage), findsNothing);
+            expect(after, isNull);
+            expect(exported.readAsStringSync(), 'new-highlight');
+          }
+          await finish(tester);
+        },
+      );
+    }
   });
 
   group('last read label (FR-BOOK-002)', () {

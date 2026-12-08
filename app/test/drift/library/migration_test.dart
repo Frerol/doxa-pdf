@@ -12,6 +12,7 @@ import 'generated/schema_v2.dart' as v2;
 import 'generated/schema_v3.dart' as v3;
 import 'generated/schema_v4.dart' as v4;
 import 'generated/schema_v5.dart' as v5;
+import 'generated/schema_v6.dart' as v6;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -199,4 +200,37 @@ void main() {
       );
     },
   );
+
+  test('#279 v5 to v6 keeps documents, which follow the app\'s autosave '
+      'setting', () async {
+    final when = DateTime.utc(2026, 12, 8, 9).millisecondsSinceEpoch ~/ 1000;
+    final document = v5.DocumentsData(
+      id: 1,
+      identity: 'v5-a',
+      uri: 'content://provider/1',
+      displayName: 'Calculus.pdf',
+      pageCount: 504,
+      page: 311,
+      pageX: 0.25,
+      pageY: 0.5,
+      zoom: 1.5,
+      rightToLeft: 0,
+      favorite: 1,
+      inRecents: 1,
+      lastOpenedAt: when,
+    );
+    await verifier.testWithDataIntegrity(
+      oldVersion: 5,
+      newVersion: 6,
+      createOld: v5.DatabaseAtV5.new,
+      createNew: v6.DatabaseAtV6.new,
+      openTestedDatabase: LibraryDatabase.new,
+      createItems: (batch, oldDb) => batch.insert(oldDb.documents, document),
+      validateItems: (newDb) async {
+        expect(await newDb.select(newDb.documents).get(), [
+          v6.DocumentsData.fromJson({...document.toJson(), 'autosave': null}),
+        ]);
+      },
+    );
+  });
 }
