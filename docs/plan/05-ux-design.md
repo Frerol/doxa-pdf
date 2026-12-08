@@ -254,6 +254,9 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
   - Until the pen lifts, what will be erased turns faint, under the eraser's circle; it goes when the pen lifts (one undo step).
   - Whole-stroke erasing removes the touched stroke only (after a partial pass, the piece that was left), as other readers do.
   - The eraser reaches a stroke's visible edge, not only its centreline, so a wide highlighter erases where it is touched.
+- **Select (#280):** a pen tap selects a markup (its menu) or handwriting (the lasso's box and menu); the box's handles move, resize and
+  rotate the handwriting, and a tap on nothing clears the selection. With **no tool** chosen the pen writes with the pen's chosen preset;
+  a finger tap near an annotation selects it with any tool (maintainer decisions 2026-12-07/08). The pen's default first preset is blue.
 - **Lasso (FR-INK-008):** a box with handles to move, resize and **rotate**, and a pop-up with style (recolour, width), copy, delete, and
   **bring forward / send back**. Maintainer decisions (2026-11-29):
   - The lasso selects **ink only** (pen and highlighter pen strokes; notes and text boxes when they come). Text markup belongs to its text

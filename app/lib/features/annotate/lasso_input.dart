@@ -48,8 +48,7 @@ enum _Drag { lasso, move, resize, rotate, tap }
 /// - A tap outside the box clears the selection.
 /// - A long press on an empty spot, after a copy, offers to paste there.
 ///
-/// With no tool chosen, or the select tool, it takes the stylus to select
-/// (#280): a tap goes
+/// With the select tool, it takes the stylus to select (#280): a tap goes
 /// to [onTap], which selects the annotation there (ink with [select]), and
 /// a tap on nothing clears the selection; the box's handles work as with
 /// the lasso, but a drag elsewhere draws nothing.
@@ -103,7 +102,7 @@ final class LassoInput implements PageInput {
       AnnotationTool.lasso =>
         kind == PointerDeviceKind.stylus || kind == PointerDeviceKind.mouse,
       // The mouse keeps panning; it selects with a click, as a finger.
-      null || AnnotationTool.select =>
+      AnnotationTool.select =>
         onTap != null && kind == PointerDeviceKind.stylus,
       _ => false,
     };

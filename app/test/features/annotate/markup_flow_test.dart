@@ -485,10 +485,13 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('#280 with no tool, a pen tap selects ink or markup, the pen '
-      'moves the selected ink, and a tap on nothing clears it', (tester) async {
+  testWidgets('#280 with the select tool, a pen tap selects ink or markup, '
+      'the pen moves the selected ink, and a tap on nothing clears it', (
+    tester,
+  ) async {
     final (:session, :tools, :onScreen) = await openWithInk(tester);
-    expect(tools.active, isNull);
+    tools.select(AnnotationTool.select);
+    await tester.pumpAndSettle();
     final lassoMenu = find.byKey(const ValueKey('lasso-menu'));
     final markupMenu = find.byKey(const ValueKey('markup-menu'));
 
@@ -518,7 +521,7 @@ void main() {
     await tester.pumpAndSettle();
     final moved = session.annotations.page(0)['ink']! as InkAnnotation;
     expect(moved.strokes.single.points.first.y, closeTo(700, 0.5));
-    expect(tools.active, isNull);
+    expect(tools.active, AnnotationTool.select);
 
     // A pen tap on nothing clears the selection.
     await tapWith(tester, onScreen(400, 500), kind: PointerDeviceKind.stylus);
@@ -536,6 +539,33 @@ void main() {
     );
     expect(markupMenu, findsOneWidget);
     expect(lassoMenu, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('#280 with no tool, the pen writes in the pen\'s preset, '
+      'blue by default; a finger tap still selects', (tester) async {
+    final (:session, :tools, :onScreen) = await openWithInk(tester);
+    expect(tools.active, isNull);
+    await dragOnView(tester, onScreen(100, 600), onScreen(250, 620));
+    // The session writes the stroke with real I/O (see the move above).
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await tester.pumpAndSettle();
+    final drawn = [
+      for (final a in session.annotations.page(0).values)
+        if (a is InkAnnotation && a.id != 'ink') a,
+    ];
+    expect(drawn, hasLength(1));
+    expect(
+      0xFF000000 | drawn.single.color!,
+      tools.preset(AnnotationTool.pen)!.colour,
+    );
+    expect(tools.preset(AnnotationTool.pen)!.colour, 0xFF1971C2);
+    expect(find.byKey(const ValueKey('lasso-menu')), findsNothing);
+
+    await tapWith(tester, onScreen(150, 750) + const Offset(0, 6));
+    expect(find.byKey(const ValueKey('lasso-menu')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

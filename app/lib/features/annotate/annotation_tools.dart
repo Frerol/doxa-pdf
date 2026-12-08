@@ -16,7 +16,7 @@ enum AnnotationTool {
   pen(ToolKind.pen),
   highlighterPen(ToolKind.pen),
   eraser(ToolKind.eraser),
-  // Selects with a tap, as the pen does with no tool (#280).
+  // The pen selects with a tap (#280).
   select(ToolKind.lasso),
   lasso(ToolKind.lasso),
   note(ToolKind.note);
@@ -278,7 +278,8 @@ final _highlights = [
     colour.argb,
 ];
 const _lines = [0xFFE03131, 0xFF1971C2, 0xFF2F9E44, 0xFF212529];
-const _inks = [0xFF212529, 0xFF1971C2, 0xFFE03131, 0xFF2F9E44];
+// Blue first: the pen's default ink (maintainer decision 2026-12-08).
+const _inks = [0xFF1971C2, 0xFF212529, 0xFFE03131, 0xFF2F9E44];
 
 /// The presets a tool starts with.
 List<ToolPreset> defaultPresets(AnnotationTool tool) => switch (tool) {
