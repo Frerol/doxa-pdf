@@ -124,8 +124,8 @@ void main() {
     expect(find.byType(PresetStylePanel), findsNothing);
   });
 
-  testWidgets('FR-INK-009 a second tap opens the style panel, which edits the '
-      'preset in place', (tester) async {
+  testWidgets('FR-INK-009 a second tap on the preset opens the style panel, '
+      'which edits the preset in place', (tester) async {
     final tools = await _dock(tester);
     await tester.tap(_tool(AnnotationTool.pen));
     await tester.pumpAndSettle();
@@ -134,7 +134,7 @@ void main() {
     expect(tools.chosenIndex(AnnotationTool.pen), 2);
     expect(find.byType(PresetStylePanel), findsNothing);
 
-    // Tapping the chosen preset, or the active tool, opens its style.
+    // Tapping the chosen preset opens its style.
     await tester.tap(find.byKey(const ValueKey('preset-pen-2')));
     await tester.pumpAndSettle();
     expect(find.byType(PresetStylePanel), findsOneWidget);
@@ -162,9 +162,30 @@ void main() {
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     expect(_tint(tester, AnnotationTool.pen), Color(colour));
+  });
+
+  testWidgets('#280 a tap on the active tool leaves it; a long press opens '
+      'its style panel', (tester) async {
+    final tools = await _dock(tester);
+    await tester.tap(_tool(AnnotationTool.pen));
+    await tester.pumpAndSettle();
+    expect(tools.active, AnnotationTool.pen);
 
     await tester.tap(_tool(AnnotationTool.pen));
     await tester.pumpAndSettle();
+    expect(tools.active, isNull);
+    expect(find.byType(PresetStylePanel), findsNothing);
+
+    // A long press chooses the tool and opens its style, active or not.
+    await tester.longPress(_tool(AnnotationTool.underline));
+    await tester.pumpAndSettle();
+    expect(tools.active, AnnotationTool.underline);
+    expect(find.byType(PresetStylePanel), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await tester.longPress(_tool(AnnotationTool.underline));
+    await tester.pumpAndSettle();
+    expect(tools.active, AnnotationTool.underline);
     expect(find.byType(PresetStylePanel), findsOneWidget);
   });
 
