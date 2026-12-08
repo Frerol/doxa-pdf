@@ -451,6 +451,46 @@ void main() {
     expect(area.recorded, hasLength(1));
   });
 
+  test('quadDistance is 0 inside a quad and the distance to its nearest '
+      'edge outside, rotated or not', () {
+    final quad = PdfQuad.fromRect(const PdfRect(0, 0, 10, 5));
+    expect(quadDistance(quad, const PdfPoint(5, 2)), 0);
+    expect(quadDistance(quad, const PdfPoint(5, -3)), closeTo(3, 1e-9));
+    expect(quadDistance(quad, const PdfPoint(13, 9)), closeTo(5, 1e-9));
+    const diamond = PdfQuad(
+      PdfPoint(0, 5),
+      PdfPoint(5, 10),
+      PdfPoint(5, 0),
+      PdfPoint(10, 5),
+    );
+    // (1, 1) is 3/√2 off the edge from (0, 5) to (5, 0).
+    expect(
+      quadDistance(diamond, const PdfPoint(1, 1)),
+      closeTo(2.1213203435596424, 1e-9),
+    );
+  });
+
+  test('FR-MARK-005 markupAt picks the nearest markup within reach, the top '
+      'one when the tap is inside several', () {
+    TextMarkup markup(String id, PdfRect rect) => TextMarkup(
+      id: id,
+      pageIndex: 0,
+      kind: MarkupKind.underline,
+      quads: [PdfQuad.fromRect(rect)],
+    );
+    final upper = markup('upper', const PdfRect(0, 20, 100, 30));
+    final lower = markup('lower', const PdfRect(0, 0, 100, 10));
+    final over = markup('over', const PdfRect(0, 0, 50, 10));
+    // Between the lines, nearer the lower one.
+    expect(markupAt([upper, lower], const PdfPoint(50, 13), 8)?.id, 'lower');
+    expect(markupAt([upper, lower], const PdfPoint(50, 17), 8)?.id, 'upper');
+    // Out of reach.
+    expect(markupAt([upper, lower], const PdfPoint(50, -9), 8), isNull);
+    // Inside both: the last drawn is on top.
+    expect(markupAt([lower, over], const PdfPoint(20, 5), 8)?.id, 'over');
+    expect(markupAt([over, lower], const PdfPoint(20, 5), 8)?.id, 'lower');
+  });
+
   test('quadContains follows the quad, rotated or not', () {
     final quad = PdfQuad.fromRect(const PdfRect(0, 0, 10, 5));
     expect(quadContains(quad, const PdfPoint(5, 2)), isTrue);
