@@ -1072,6 +1072,15 @@
   "annotationUnsaved": "Unsaved changes",
   "annotationRestore": "Restore changes",
   "annotationDiscard": "Discard",
+  "readerMoreOptions": "More options",
+  "annotationSaved": "Saved",
+  "annotationCopySaved": "Copy saved",
+  "tabUnsaved": "{title}, unsaved changes",
+  "@tabUnsaved": {
+    "placeholders": {
+      "title": {"type": "String"}
+    }
+  },
   "annotationSave": "Save",
   "annotationRestorePrompt": "Restore the unsaved annotations in this PDF?",
   "annotationChangedPrompt": "This PDF changed since you edited it. Restore the changes that still fit?",

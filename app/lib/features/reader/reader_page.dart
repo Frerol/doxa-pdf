@@ -311,9 +311,7 @@ class _ReaderPageState extends State<ReaderPage> {
   /// Settings can change while the document is open (custom colours from
   /// the view options, keep screen on).
   void _onSettings() {
-    _controller?.annotationSession?.updateAutosave(
-      widget.settings!.value.annotationAutosave,
-    );
+    _controller?.annotationSession?.updateAutosave(_autosave);
     _controller
       ?..setFitMode(widget.settings!.value.fitMode)
       ..setZoomOutPastFit(widget.settings!.value.zoomOutPastFit);
@@ -540,6 +538,7 @@ class _ReaderPageState extends State<ReaderPage> {
     }
     try {
       final journal = await library.journalFor(id);
+      _documentAutosave = (await library.documentById(id))?.autosave;
       final identity =
           widget.openedIdentity ?? await documentIdentity(source.path);
       if (!mounted) return;
@@ -561,7 +560,7 @@ class _ReaderPageState extends State<ReaderPage> {
         strokeInProgress: () =>
             controller.liveStroke.value != null ||
             controller.eraserCursor.value != null,
-        autosave: widget.settings?.value.annotationAutosave ?? true,
+        autosave: _autosave,
         backups: OriginalBackupsScope.maybeOf(context),
         fileState: () => _fileState(location, android ? platform : null),
         onExternalChange: _onExternalChange,
@@ -722,6 +721,50 @@ class _ReaderPageState extends State<ReaderPage> {
       unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     }
     super.dispose();
+  }
+
+  /// This document's own autosave choice, null to follow the app's
+  /// setting (#279).
+  bool? _documentAutosave;
+
+  bool get _autosave =>
+      _documentAutosave ?? widget.settings?.value.annotationAutosave ?? true;
+
+  /// The ⋮ menu's and the Save button's actions (#279).
+  Future<void> _onSaveAction(
+    AnnotationSession session,
+    ReaderSaveAction action,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    void say(String text) =>
+        messenger.showSnackBar(SnackBar(content: Text(text)));
+    switch (action) {
+      case ReaderSaveAction.save:
+        // A failed save says why itself (onError, a changed file).
+        if (await session.save()) {
+          say(l10n.annotationSaved);
+        } else if (session.readOnly) {
+          say(l10n.annotationReadOnly);
+        }
+      case ReaderSaveAction.saveCopy:
+        try {
+          if (await session.saveCopy() != null) say(l10n.annotationCopySaved);
+        } on Object catch (error) {
+          debugPrint('Doxa: cannot save a copy: $error');
+          say(l10n.annotationSaveFailed);
+        }
+      case ReaderSaveAction.autosave:
+        final on = !session.autosave;
+        _documentAutosave = on;
+        session.updateAutosave(on);
+        if ((widget.library, widget.libraryId) case (
+          final library?,
+          final id?,
+        )) {
+          await library.setAutosave(id, on);
+        }
+    }
   }
 
   /// Follows a tapped link or outline entry (FR-VIEW-010).
@@ -977,6 +1020,18 @@ class _ReaderPageState extends State<ReaderPage> {
                       null => null,
                     },
                   ),
+                  if (controller.annotationSession case final session?)
+                    ReaderSaveActions(
+                      changes: Listenable.merge([
+                        session.historyChanges,
+                        session.saveChanges,
+                      ]),
+                      autosave: () => session.autosave,
+                      hasUnsavedChanges: () => session.hasUnsavedChanges,
+                      canSaveCopy: session.saf != null,
+                      onAction: (action) =>
+                          unawaited(_onSaveAction(session, action)),
+                    ),
                 ],
               ],
             ),

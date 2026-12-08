@@ -60,8 +60,28 @@ final class ReaderTab {
   final String? journalLocation;
   String? _openedIdentity;
   final Future<void> Function()? onUnavailable;
-  AnnotationSession? _editing;
+  AnnotationSession? _session;
   bool _closing = false;
+
+  AnnotationSession? get _editing => _session;
+  set _editing(AnnotationSession? session) {
+    if (identical(session, _session)) return;
+    _session?.historyChanges.removeListener(_saveState.notify);
+    _session?.saveChanges.removeListener(_saveState.notify);
+    _session = session;
+    session?.historyChanges.addListener(_saveState.notify);
+    session?.saveChanges.addListener(_saveState.notify);
+    // The reader attaches and detaches its session while the tree builds
+    // or unmounts: tell the tab row afterwards.
+    scheduleMicrotask(_saveState.notify);
+  }
+
+  /// Whether the tab has changes that only a save by hand writes (#279).
+  bool get needsSave => _session?.needsSave ?? false;
+
+  /// Notifies when [needsSave] may have changed.
+  Listenable get saveState => _saveState;
+  final _saveState = _Notifier();
 
   /// The first page, for the tab switcher on phones.
   final File? thumbnail;
@@ -170,7 +190,7 @@ final class ReaderTabs extends ChangeNotifier {
         if (session.autosave) {
           if (!await session.save() && !session.readOnly) return;
         } else {
-          final choice = await showDialog<bool>(
+          final choice = await showDialog<_CloseChoice>(
             context: context,
             builder: (context) => AlertDialog(
               title: Text(l10n.annotationUnsaved),
@@ -181,18 +201,39 @@ final class ReaderTabs extends ChangeNotifier {
                   child: Text(l10n.cancel),
                 ),
                 TextButton(
-                  onPressed: () => Navigator.pop(context, false),
+                  onPressed: () => Navigator.pop(context, _CloseChoice.discard),
                   child: Text(l10n.annotationDiscard),
                 ),
+                if (session.saf != null)
+                  TextButton(
+                    onPressed: () =>
+                        Navigator.pop(context, _CloseChoice.saveCopy),
+                    child: Text('${l10n.originalSaveCopy}…'),
+                  ),
                 FilledButton(
-                  onPressed: () => Navigator.pop(context, true),
+                  onPressed: () => Navigator.pop(context, _CloseChoice.save),
                   child: Text(l10n.annotationSave),
                 ),
               ],
             ),
           );
           if (choice == null) return;
-          if (choice) {
+          if (choice == _CloseChoice.saveCopy) {
+            // The changes go to the copy only; the original stays as it was
+            // and the tab closes once the copy is written (#279).
+            try {
+              if (await session.saveCopy() == null) return;
+            } on Object catch (error) {
+              debugPrint('Doxa: cannot save a copy: $error');
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(l10n.annotationSaveFailed)),
+                );
+              }
+              return;
+            }
+          }
+          if (choice == _CloseChoice.save) {
             if (!await session.save()) {
               if (session.readOnly && context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -504,6 +545,7 @@ class ReaderTabRow extends StatelessWidget implements PreferredSizeWidget {
                       ),
                       child: Row(
                         children: [
+                          _UnsavedDot(all[i]),
                           Expanded(
                             child: Text(
                               all[i].title,
@@ -681,13 +723,20 @@ class _TabCard extends StatelessWidget {
               ),
               Padding(
                 padding: const EdgeInsets.all(8),
-                child: Text(
-                  tab.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: active ? FontWeight.w600 : null,
-                  ),
+                child: Row(
+                  children: [
+                    _UnsavedDot(tab),
+                    Expanded(
+                      child: Text(
+                        tab.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: active ? FontWeight.w600 : null,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -696,4 +745,36 @@ class _TabCard extends StatelessWidget {
       ),
     );
   }
+}
+
+enum _CloseChoice { discard, saveCopy, save }
+
+final class _Notifier extends ChangeNotifier {
+  void notify() => notifyListeners();
+}
+
+/// The dot before a tab's title while it [ReaderTab.needsSave] (#279).
+class _UnsavedDot extends StatelessWidget {
+  const _UnsavedDot(this.tab);
+
+  final ReaderTab tab;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: tab.saveState,
+    builder: (context, _) => tab.needsSave
+        ? Semantics(
+            label: AppLocalizations.of(context).tabUnsaved(tab.title),
+            child: Padding(
+              key: const ValueKey('tab-unsaved'),
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: Icon(
+                Icons.circle,
+                size: 8,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+          )
+        : const SizedBox.shrink(),
+  );
 }

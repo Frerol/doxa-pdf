@@ -30,6 +30,7 @@ final class LibraryDocument {
       displayName = row.displayName,
       pageCount = row.pageCount,
       favorite = row.favorite,
+      autosave = row.autosave,
       lastOpenedAt = row.lastOpenedAt,
       state = (
         page: row.page,
@@ -48,6 +49,9 @@ final class LibraryDocument {
   final String displayName;
   final int pageCount;
   final bool favorite;
+
+  /// See [Documents.autosave].
+  final bool? autosave;
   final DateTime lastOpenedAt;
   final ReadingState state;
 
@@ -196,6 +200,13 @@ final class LibraryRepository implements PresetStore {
   Future<void> setFavorite(int id, bool favorite) =>
       (_db.update(_db.documents)..where((d) => d.id.equals(id))).write(
         DocumentsCompanion(favorite: Value(favorite)),
+      );
+
+  /// Whether document [id] saves its annotations on its own; null follows
+  /// the app's setting (#279).
+  Future<void> setAutosave(int id, bool? autosave) =>
+      (_db.update(_db.documents)..where((d) => d.id.equals(id))).write(
+        DocumentsCompanion(autosave: Value(autosave)),
       );
 
   /// Hides document [id] from recents (FR-FILE-004). Its reading state is

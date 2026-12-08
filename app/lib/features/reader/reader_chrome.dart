@@ -538,3 +538,74 @@ class _ReaderDocumentActionsState extends State<ReaderDocumentActions> {
     );
   }
 }
+
+/// What the reader's ⋮ menu does with the document's annotations (#279).
+enum ReaderSaveAction { save, saveCopy, autosave }
+
+/// The reader's save controls (FR-SAVE-001, FR-SAVE-005, #279): a Save
+/// button while changes wait for a save by hand, and the ⋮ menu with
+/// Save, Save a copy and this document's autosave switch.
+class ReaderSaveActions extends StatelessWidget {
+  const ReaderSaveActions({
+    super.key,
+    required this.changes,
+    required this.autosave,
+    required this.hasUnsavedChanges,
+    required this.canSaveCopy,
+    required this.onAction,
+  });
+
+  /// Notifies when [autosave] or [hasUnsavedChanges] may have changed.
+  final Listenable changes;
+  final bool Function() autosave;
+  final bool Function() hasUnsavedChanges;
+  final bool canSaveCopy;
+  final void Function(ReaderSaveAction action) onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return ListenableBuilder(
+      listenable: changes,
+      builder: (context, _) {
+        final on = autosave();
+        final unsaved = hasUnsavedChanges();
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!on && unsaved)
+              IconButton(
+                key: const ValueKey('reader-save'),
+                icon: const Icon(TablerIcons.deviceFloppy),
+                tooltip: l10n.annotationSave,
+                onPressed: () => onAction(ReaderSaveAction.save),
+              ),
+            PopupMenuButton<ReaderSaveAction>(
+              key: const ValueKey('reader-more'),
+              icon: const Icon(TablerIcons.dotsVertical),
+              tooltip: l10n.readerMoreOptions,
+              onSelected: onAction,
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: ReaderSaveAction.save,
+                  enabled: unsaved,
+                  child: Text(l10n.annotationSave),
+                ),
+                if (canSaveCopy)
+                  PopupMenuItem(
+                    value: ReaderSaveAction.saveCopy,
+                    child: Text('${l10n.originalSaveCopy}…'),
+                  ),
+                CheckedPopupMenuItem(
+                  value: ReaderSaveAction.autosave,
+                  checked: on,
+                  child: Text(l10n.annotationAutosave),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
