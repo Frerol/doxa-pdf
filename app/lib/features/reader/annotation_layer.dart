@@ -199,7 +199,7 @@ ui.Path markupPath(TextMarkup markup) {
       ])
         ui.Offset(p.x, p.y),
     ], true);
-    const line = 0.08;
+    const line = TextMarkup.defaultLineWeight;
     switch (markup.kind) {
       // An area highlight has the fixed corners its appearance has in
       // other readers (FR-MARK-009, ADR-0017).
@@ -208,11 +208,10 @@ ui.Path markupPath(TextMarkup markup) {
       case MarkupKind.highlight:
         _roundedHighlight(path, q);
       case MarkupKind.underline:
-        band(0, line);
+      case MarkupKind.squiggly:
+        _markupLine(path, q, markup);
       case MarkupKind.strikeOut:
         band(0.5 - line / 2, 0.5 + line / 2);
-      case MarkupKind.squiggly:
-        _squiggle(path, q, at, line);
     }
   }
   return path;
@@ -252,44 +251,70 @@ void _roundedHighlight(ui.Path path, PdfQuad q, {double? radius}) {
   path.close();
 }
 
-/// A zigzag band along the bottom of [q], one wave per half quad height.
-void _squiggle(
-  ui.Path path,
-  PdfQuad q,
-  PdfPoint Function(PdfPoint, PdfPoint, double) at,
-  double line,
-) {
-  final height = math.sqrt(
-    math.pow(q.p1.x - q.p3.x, 2) + math.pow(q.p1.y - q.p3.y, 2),
-  );
-  final length = math.sqrt(
-    math.pow(q.p4.x - q.p3.x, 2) + math.pow(q.p4.y - q.p3.y, 2),
-  );
-  if (height <= 0 || length <= 0) return;
-  final steps = math.max(2, (length / (height / 4)).round());
-  const amplitude = 0.12;
-  PdfPoint along(double t, double f) {
-    final bottom = PdfPoint(
-      q.p3.x + (q.p4.x - q.p3.x) * t,
-      q.p3.y + (q.p4.y - q.p3.y) * t,
-    );
-    final top = PdfPoint(
-      q.p1.x + (q.p2.x - q.p1.x) * t,
-      q.p1.y + (q.p2.y - q.p1.y) * t,
-    );
-    return at(bottom, top, f);
+/// Draws in quad-relative coordinates so every segment stays inside its quad.
+void _markupLine(ui.Path path, PdfQuad q, TextMarkup markup) {
+  ui.Offset offset(PdfPoint p) => ui.Offset(p.x, p.y);
+  final left = offset(q.p3), right = offset(q.p4);
+  final topLeft = offset(q.p1), topRight = offset(q.p2);
+  final height = (topLeft - left).distance;
+  final length = (right - left).distance;
+  if (!(height > 0 && length > 0 && height.isFinite && length.isFinite)) return;
+
+  ui.Offset at(double t, double f) {
+    final bottom = ui.Offset.lerp(left, right, t)!;
+    final top = ui.Offset.lerp(topLeft, topRight, t)!;
+    return ui.Offset.lerp(bottom, top, f)!;
   }
 
-  final lower = <ui.Offset>[];
-  final upper = <ui.Offset>[];
-  for (var i = 0; i <= steps; i++) {
-    final base = i.isEven ? 0.0 : amplitude;
-    final low = along(i / steps, base);
-    final high = along(i / steps, base + line);
-    lower.add(ui.Offset(low.x, low.y));
-    upper.add(ui.Offset(high.x, high.y));
+  final squiggly = markup.kind == MarkupKind.squiggly;
+  final steps = squiggly ? math.max(2, (length / (height / 4)).round()) : 1;
+  double base(double t) {
+    if (!squiggly) return 0;
+    final phase = (t * steps) % 2;
+    return 0.12 * (phase <= 1 ? phase : 2 - phase);
   }
-  path.addPolygon([...lower, ...upper.reversed], true);
+
+  final weight = markup.lineWeight;
+  void band(double from, double to) {
+    final positions = [
+      from,
+      for (var i = (from * steps).floor() + 1; i < to * steps; i++) i / steps,
+      to,
+    ];
+    path.addPolygon([
+      for (final t in positions) at(t, base(t)),
+      for (final t in positions.reversed) at(t, base(t) + weight),
+    ], true);
+  }
+
+  if (markup.lineStyle == InkLineStyle.solid) {
+    band(0, 1);
+    return;
+  }
+
+  final unit = weight * height / length;
+  final dotted = markup.lineStyle == InkLineStyle.dotted;
+  final mark = dotted ? unit : 3 * unit;
+  final period = mark + 2 * unit;
+  for (var from = 0.0; from < 1; from += period) {
+    final to = math.min(1.0, from + mark);
+    if (!dotted) {
+      band(from, to);
+      continue;
+    }
+    final centre = (from + to) / 2;
+    final radius = (to - from) / 2;
+    final verticalRadius = math.min(weight / 2, radius * length / height);
+    final middle = base(centre) + weight / 2;
+    // Map the circle into the quad's own frame, including its rotation.
+    path.addPolygon([
+      for (var i = 0; i < 16; i++)
+        at(
+          centre + radius * math.cos(i * math.pi / 8),
+          middle + verticalRadius * math.sin(i * math.pi / 8),
+        ),
+    ], true);
+  }
 }
 
 /// The filled outline of every stroke of [ink], in PDF user space, as one

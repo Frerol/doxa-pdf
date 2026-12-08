@@ -374,6 +374,16 @@ final class AnnotationWriter {
       if (markup.text case final text?) {
         _setString(annot, DoxaMarker.textKey, text);
       }
+      if (markup.lineStyle != InkLineStyle.solid) {
+        _setString(annot, DoxaMarker.lineStyleKey, markup.lineStyle.name);
+      }
+      if (markup.lineWeight != TextMarkup.defaultLineWeight) {
+        _setString(
+          annot,
+          DoxaMarker.lineWeightKey,
+          markup.lineWeight.toString(),
+        );
+      }
       if (markup.area) {
         _setString(annot, DoxaMarker.areaKey, '1');
         // Last: SetColor fails once an appearance exists (ADR-0008).
@@ -793,7 +803,10 @@ final class AnnotationWriter {
 
   static bool _sameGeometry(Annotation a, Annotation b) => switch ((a, b)) {
     (TextMarkup a, TextMarkup b) =>
-      a.kind == b.kind && _listEquals(a.quads, b.quads),
+      a.kind == b.kind &&
+          a.lineStyle == b.lineStyle &&
+          a.lineWeight == b.lineWeight &&
+          _listEquals(a.quads, b.quads),
     (InkAnnotation a, InkAnnotation b) =>
       a.width == b.width &&
           a.tool == b.tool &&

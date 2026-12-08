@@ -12,7 +12,7 @@ const markupTouchTolerance = 1.0;
 /// Adds [added], merged with the markups of [page] it overlaps or touches
 /// (FR-MARK-007).
 ///
-/// Only Doxa's own markups of the same kind, colour, opacity and author
+/// Only Doxa's own markups of the same kind, colour, opacity, author, line style and thickness
 /// merge, never area highlights, and never other apps' annotations.
 /// Merging is transitive: a new highlight that bridges two old ones takes
 /// both. The result undoes in one step: a [CommandGroup] that deletes the
@@ -72,6 +72,8 @@ AnnotationCommand addMergedMarkup(
     id: added.id,
     pageIndex: added.pageIndex,
     kind: added.kind,
+    lineStyle: added.lineStyle,
+    lineWeight: added.lineWeight,
     quads: lines,
     text: text,
     color: added.color,
@@ -92,6 +94,8 @@ bool _mergeable(TextMarkup m) => m.byDoxa && !m.area;
 
 bool _sameStyle(TextMarkup a, TextMarkup b) =>
     a.kind == b.kind &&
+    a.lineStyle == b.lineStyle &&
+    a.lineWeight == b.lineWeight &&
     a.color == b.color &&
     a.opacity == b.opacity &&
     a.author == b.author;

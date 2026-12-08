@@ -165,6 +165,87 @@ bool _isPage(({int r, int g, int b}) c) =>
     (c.r - 128).abs() < 8 && (c.g - 128).abs() < 8 && (c.b - 128).abs() < 8;
 
 void main() {
+  group('FR-MARK-014 underline and squiggly paths', () {
+    const bounds = Rect.fromLTWH(0, 0, 100, 10);
+    for (final kind in [MarkupKind.underline, MarkupKind.squiggly]) {
+      test(
+        'thickest ${kind.name} stays inside horizontal and rotated quads',
+        () {
+          for (final rotate in <Offset Function(Offset)>[
+            (p) => p,
+            (p) => Offset(-p.dy, p.dx),
+          ]) {
+            PdfPoint point(Offset p) {
+              final rotated = rotate(p);
+              return PdfPoint(rotated.dx, rotated.dy);
+            }
+
+            final quad = PdfQuad(
+              point(bounds.bottomLeft),
+              point(bounds.bottomRight),
+              point(bounds.topLeft),
+              point(bounds.topRight),
+            );
+            final quadPath = Path()
+              ..addPolygon([
+                for (final p in [quad.p3, quad.p4, quad.p2, quad.p1])
+                  Offset(p.x, p.y),
+              ], true);
+            for (final style in InkLineStyle.values) {
+              final markup = TextMarkup(
+                id: 'line',
+                pageIndex: 0,
+                kind: kind,
+                quads: [quad],
+                lineStyle: style,
+                lineWeight: 2,
+              );
+              final path = markupPath(markup);
+              expect(path.computeMetrics(), isNotEmpty);
+              expect(
+                Path.combine(
+                  PathOperation.difference,
+                  path,
+                  quadPath,
+                ).computeMetrics(),
+                isEmpty,
+              );
+              expect(path.contains(rotate(const Offset(0.5, 8))), isFalse);
+              expect(markup.lineWeight, TextMarkup.maxLineWeight);
+            }
+          }
+        },
+      );
+
+      // A squiggly is always solid.
+      if (kind.lineStyles.length > 1) {
+        test('dashed and dotted ${kind.name} alternate marks and gaps', () {
+          for (final style in [InkLineStyle.dashed, InkLineStyle.dotted]) {
+            const thickness = 2.0;
+            final path = markupPath(
+              TextMarkup(
+                id: 'line',
+                pageIndex: 0,
+                kind: kind,
+                quads: [PdfQuad.fromRect(const PdfRect(0, 0, 100, 10))],
+                lineStyle: style,
+                lineWeight: thickness / 10,
+              ),
+            );
+            final markLength = style == InkLineStyle.dashed
+                ? 3 * thickness
+                : thickness;
+            final centre = markLength / 2;
+            expect(path.contains(Offset(centre, thickness / 2)), isTrue);
+            for (var y = 0.5; y < 10; y += 0.5) {
+              expect(path.contains(Offset(markLength + thickness, y)), isFalse);
+            }
+          }
+        });
+      }
+    }
+  });
+
   group('ink tiles draw only the strokes crossing them (#175)', () {
     // Twice as large on screen, moved by (10, 20): a tile's document
     // units differ from PDF user space.

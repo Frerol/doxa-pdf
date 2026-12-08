@@ -1132,6 +1132,7 @@
   "toolStyleColour": "Colour",
   "toolStyleCustomColour": "Custom colour",
   "toolStyleRecentColours": "Recent colours",
+  "toolStyleLineThickness": "Line thickness",
   "toolStyleWidth": "Width",
   "toolStyleWidthValue": "{width} pt",
   "@toolStyleWidthValue": {

@@ -83,6 +83,7 @@ Android-only and becomes 1.0.0; desktop specifics land in M5 (Linux, 1.1.0) and 
 | FR-MARK-011 | Color labels: name palette colors (e.g. "Definition", "Exam"); labels are used for filtering and in exports. | M | M3 |
 | FR-MARK-012 | Create StrikeOut annotations from a text selection. | S | M7 |
 | FR-MARK-013 | Text-snapping pen and highlighter: a freehand stroke drawn over text (stylus or finger) is converted into a real text markup (highlight, underline or strikeout) on the glyphs it covers; strokes elsewhere stay ink. Can be toggled per tool. | M | M2 |
+| FR-MARK-014 | Line style (solid, dashed, dotted) and thickness for underline, and thickness for squiggly (always solid), in the tool's style and on an existing markup; shown by Doxa, other readers draw their usual line until #283. | M | M3 |
 
 ### 1.5 Pen & ink (INK), Tier 1
 | ID | Requirement | Pri | MS |

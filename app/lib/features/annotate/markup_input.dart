@@ -57,6 +57,8 @@ TextMarkup? markupOver(
     id: DoxaMarker.newId(),
     pageIndex: text.pageIndex,
     kind: kind,
+    lineStyle: preset.lineStyle,
+    lineWeight: preset.lineWeight,
     quads: selection.quads,
     text: selection.text,
     color: preset.colour & 0xFFFFFF,

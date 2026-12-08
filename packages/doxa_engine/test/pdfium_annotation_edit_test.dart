@@ -81,6 +81,84 @@ void main() {
   Matcher fails(EngineErrorKind kind) =>
       throwsA(isA<PdfEngineException>().having((e) => e.kind, 'kind', kind));
 
+  test(
+    'FR-MARK-014 saved text markup uses private keys only for custom lines',
+    () async {
+      final doc = await openCopy('annotations.pdf');
+      final plain = _markup(1);
+      final dashed = _markup(1).copyWith(
+        kind: MarkupKind.underline,
+        lineStyle: InkLineStyle.dashed,
+        lineWeight: 0.18,
+      );
+      final dotted = _markup(1).copyWith(
+        kind: MarkupKind.underline,
+        lineStyle: InkLineStyle.dotted,
+        lineWeight: 0.12,
+      );
+      await engine.addAnnotations(doc, [plain, dashed, dotted]);
+      final dir = Directory.systemTemp.createTempSync('doxa-markup-line-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final path = '${dir.path}/saved.pdf';
+      expect(await engine.save(doc, path), isA<Saved>());
+      final pdf = latin1.decode(File(path).readAsBytesSync());
+      final reopened =
+          (await engine.open(FileSource(path)) as DocumentOpened).handle;
+      addTearDown(() => engine.close(reopened));
+
+      for (final markup in [plain, dashed, dotted]) {
+        final read = await find<TextMarkup>(reopened, 1, markup.id);
+        expect(read.lineStyle, markup.lineStyle);
+        expect(read.lineWeight, markup.lineWeight);
+        final dictionary = RegExp('<<[^<>]*${markup.id}[^<>]*>>')
+            .stringMatch(pdf);
+        expect(dictionary, isNotNull);
+        expect(dictionary, isNot(contains('/AP')));
+        if (markup == plain) {
+          expect(dictionary, isNot(contains('/${DoxaMarker.lineStyleKey}')));
+          expect(dictionary, isNot(contains('/${DoxaMarker.lineWeightKey}')));
+        } else {
+          expect(dictionary, contains('/${DoxaMarker.lineStyleKey}'));
+          expect(dictionary, contains('/${DoxaMarker.lineWeightKey}'));
+        }
+      }
+    },
+  );
+
+  test(
+    'FR-MARK-014 saving edits preserves private keys on foreign markup',
+    () async {
+      final fixture = latin1.decode(
+        File(corpus('annotations.pdf')).readAsBytesSync(),
+      );
+      // Replace the optional /Type with an unknown key, keeping xref offsets.
+      final bytes = latin1.encode(
+        fixture.replaceFirst(
+          '/Type /Annot /Subtype /Underline',
+          '/Test (keep) /Subtype /Underline',
+        ),
+      );
+      final doc =
+          (await engine.open(MemorySource(bytes)) as DocumentOpened).handle;
+      addTearDown(() => engine.close(doc));
+      final foreign = (await engine.annotations(doc, 0))
+          .whereType<TextMarkup>()
+          .singleWhere(
+            (markup) => !markup.byDoxa && markup.kind == MarkupKind.underline,
+          );
+      await engine.updateAnnotation(doc, foreign.copyWith(contents: 'Edited'));
+      final dir = Directory.systemTemp.createTempSync('doxa-foreign-markup-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final path = '${dir.path}/saved.pdf';
+      expect(await engine.save(doc, path), isA<Saved>());
+      final pdf = latin1.decode(File(path).readAsBytesSync());
+      final dictionary = RegExp(r'<<[^<>]*/Subtype\s*/Underline[^<>]*>>')
+          .stringMatch(pdf);
+      expect(dictionary, matches(r'/Test\s*\(keep\)'));
+      expect(dictionary, matches(r'/Contents\s*\(Edited\)'));
+    },
+  );
+
   group('adding (FR-MARK-001, FR-MARK-010, FR-INK-001)', () {
     test('markup reads back with every value, on normal, rotated and cropped '
         'pages', () async {
