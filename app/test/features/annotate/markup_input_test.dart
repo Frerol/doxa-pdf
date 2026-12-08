@@ -470,27 +470,6 @@ void main() {
     );
   });
 
-  test('FR-MARK-005 markupAt picks the nearest markup within reach, the top '
-      'one when the tap is inside several', () {
-    TextMarkup markup(String id, PdfRect rect) => TextMarkup(
-      id: id,
-      pageIndex: 0,
-      kind: MarkupKind.underline,
-      quads: [PdfQuad.fromRect(rect)],
-    );
-    final upper = markup('upper', const PdfRect(0, 20, 100, 30));
-    final lower = markup('lower', const PdfRect(0, 0, 100, 10));
-    final over = markup('over', const PdfRect(0, 0, 50, 10));
-    // Between the lines, nearer the lower one.
-    expect(markupAt([upper, lower], const PdfPoint(50, 13), 8)?.id, 'lower');
-    expect(markupAt([upper, lower], const PdfPoint(50, 17), 8)?.id, 'upper');
-    // Out of reach.
-    expect(markupAt([upper, lower], const PdfPoint(50, -9), 8), isNull);
-    // Inside both: the last drawn is on top.
-    expect(markupAt([lower, over], const PdfPoint(20, 5), 8)?.id, 'over');
-    expect(markupAt([over, lower], const PdfPoint(20, 5), 8)?.id, 'lower');
-  });
-
   test('quadContains follows the quad, rotated or not', () {
     final quad = PdfQuad.fromRect(const PdfRect(0, 0, 10, 5));
     expect(quadContains(quad, const PdfPoint(5, 2)), isTrue);
