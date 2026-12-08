@@ -10,6 +10,7 @@ import 'package:doxa_pdf/features/annotate/annotation_tools.dart';
 import 'package:doxa_pdf/features/annotate/markup_input.dart';
 import 'package:doxa_pdf/features/annotate/pen_input.dart';
 import 'package:doxa_pdf/features/annotate/tool_input.dart';
+import 'package:doxa_pdf/features/reader/annotation_layer.dart';
 import 'package:doxa_pdf/features/reader/reader_controller.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -160,6 +161,52 @@ void main() {
     for (final p in points) {
       expect((p.x * 100).roundToDouble(), closeTo(p.x * 100, 1e-6));
       expect((p.y * 100).roundToDouble(), closeTo(p.y * 100, 1e-6));
+    }
+  });
+
+  testWidgets('FR-INK-003 the live stroke lies where the ink it becomes '
+      'lands, with every stabilisation', (tester) async {
+    final h = await penHarness(tester, blank);
+    // A long scribble: loops and a pressure that changes.
+    final scribble = [
+      for (var i = 0; i <= 600; i++)
+        PdfPoint(
+          60 + i * 0.4 + 20 * math.cos(i / 9),
+          300 + 25 * math.sin(i / 7),
+        ),
+    ];
+    for (final stabilisation in Stabilisation.values) {
+      h.tools.updatePreset(
+        AnnotationTool.pen,
+        h.tools.chosenIndex(AnnotationTool.pen),
+        h.tools
+            .preset(AnnotationTool.pen)!
+            .copyWith(stabilisation: stabilisation),
+      );
+      LiveStroke? live;
+      void keep() => live = h.reader.liveStroke.value ?? live;
+      h.reader.liveStroke.addListener(keep);
+      h.recorded.clear();
+      await stroke(
+        tester,
+        h,
+        scribble,
+        pressure: (i) => 0.3 + 0.5 * (i % 100) / 100,
+        at: Duration(seconds: 10 * (stabilisation.index + 1)),
+      );
+      h.reader.liveStroke.removeListener(keep);
+      final ink = inkOf(h.recorded.single).strokes.last;
+      final drawn = [for (final p in live!.points) InkSample(p.x, p.y, 0.5, 0)];
+      // Within the simplification and rounding of the stored stroke.
+      const reach = PenInput.tolerance + PenInput.precision;
+      for (final p in ink.points) {
+        expect(
+          distanceToPolyline(p.x, p.y, drawn),
+          lessThanOrEqualTo(reach),
+          reason: '$stabilisation',
+        );
+      }
+      expect(live!.points.first, ink.points.first);
     }
   });
 
@@ -369,6 +416,8 @@ void main() {
         PointerDeviceKind.stylus,
       )
       ..update(sampleAt(screenOf(h.reader, line.last), pressure: 0.5));
+    // The live stroke is built for the next frame.
+    await tester.pump();
     expect(h.reader.liveStroke.value, isNotNull);
     h.input.cancel();
     await tester.pump();

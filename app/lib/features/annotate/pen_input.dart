@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_ink/doxa_ink.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../reader/annotation_layer.dart';
 import '../reader/reader_controller.dart';
@@ -44,7 +45,7 @@ final class PenInput implements PageInput {
   AnnotationTool? _tool;
   ToolPreset? _preset;
   int? _page;
-  final _samples = <InkSample>[];
+  _Live? _live;
   Duration _start = Duration.zero, _last = Duration.zero;
 
   /// The ink the last stroke went into, which the next one may join.
@@ -77,8 +78,9 @@ final class PenInput implements PageInput {
     final page = layout.pageAt(point);
     if (!layout.pageRect(page).contains(point)) return;
     _tool = tool;
-    _preset = tools.preset(tool);
+    final preset = _preset = tools.preset(tool);
     _page = page;
+    _live = _Live(preset?.stabilisation.radius ?? 0);
     _start = sample.time;
     _add(sample);
   }
@@ -91,12 +93,13 @@ final class PenInput implements PageInput {
 
   @override
   void end() {
-    final page = _page, tool = _tool, preset = _preset;
-    final samples = List.of(_samples);
+    // The whole stroke shows until the ink that replaces it is drawn.
+    _publish();
+    final page = _page, tool = _tool, preset = _preset, samples = _live;
     final (start, end) = (_start, _last);
     final pressure = _hasPressure;
     _reset();
-    if (page == null || tool == null || preset == null || samples.isEmpty) {
+    if (page == null || tool == null || preset == null || samples == null) {
       _clearLive(null);
       return;
     }
@@ -104,7 +107,9 @@ final class PenInput implements PageInput {
     unawaited(() async {
       try {
         await reader.pageDetails(page);
-        final stroke = _stroke(page, preset, tool, samples, pressure);
+        final onPage = _onPage(page, samples);
+        if (onPage == null) return;
+        final stroke = _stroke(preset, tool, onPage, pressure);
         if (stroke == null) return;
         final command = _commit(tool, preset, page, stroke, start, end);
         final record = apply();
@@ -126,16 +131,44 @@ final class PenInput implements PageInput {
     final p = sample.position;
     final timeUs = sample.time.inMicroseconds;
     final pressure = sample.pressure ?? 0.5;
-    if (_samples.isNotEmpty &&
-        _samples.last.x == p.dx &&
-        _samples.last.y == p.dy) {
-      return;
-    }
-    _samples.add(InkSample(p.dx, p.dy, pressure, timeUs));
+    final live = _live!;
+    if (live.last == p) return;
+    live.last = p;
+    live.samples.add(InkSample(p.dx, p.dy, pressure, timeUs));
     _last = sample.time;
     _hasPressure = sample.pressure != null;
-    final page = _page!, preset = _preset!, tool = _tool!;
-    final stroke = _stroke(page, preset, tool, _samples, _hasPressure);
+    // A stylus reports several samples per frame: the live stroke is built
+    // once, for the frame that draws it.
+    _frameCallback ??= SchedulerBinding.instance.scheduleFrameCallback((_) {
+      _frameCallback = null;
+      _publish();
+    });
+  }
+
+  int? _frameCallback;
+
+  /// Shows the stroke so far as [ReaderController.liveStroke].
+  void _publish() {
+    if (_frameCallback case final id?) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(id);
+      _frameCallback = null;
+    }
+    final live = _live, page = _page, preset = _preset, tool = _tool;
+    if (live == null || page == null || preset == null || tool == null) {
+      return;
+    }
+    final onPage = _onPage(page, live);
+    if (onPage == null) return;
+    // Drawn as it comes, not yet thinned within [tolerance] nor rounded:
+    // that is far less than a pixel, and it would cost the whole stroke
+    // again on every sample (#282).
+    final stroke = _shape(
+      preset,
+      tool,
+      [for (final s in onPage) PdfPoint(s.x, s.y)],
+      [for (final s in onPage) s.pressure],
+      _hasPressure,
+    );
     if (stroke == null) return;
     reader.liveStroke.value = LiveStroke(
       pageIndex: page,
@@ -168,30 +201,41 @@ final class PenInput implements PageInput {
   /// Stored coordinates are rounded to this, in points (0.0035 mm).
   static const precision = 0.01;
 
-  /// [samples] (view positions) as a stroke in PDF user space of [page]:
-  /// smoothed, thinned to one sample per [sampleStep], simplified within
-  /// [tolerance], with pressures under the pen type, rounded to
-  /// [precision] and straightened as the preset says. Null when the page
-  /// is not laid out yet.
+  /// The samples of [live] (view positions, smoothed and thinned to one
+  /// per [sampleStep]) in PDF user space of [page]; each settled sample is
+  /// converted once. Null when the page is not laid out yet.
+  List<InkSample>? _onPage(int page, _Live live) {
+    InkSample? toUser(InkSample s) {
+      final user = reader.userPoint(page, reader.toDocument(Offset(s.x, s.y)));
+      return user == null
+          ? null
+          : InkSample(user.x, user.y, s.pressure, s.timeUs);
+    }
+
+    final samples = live.samples.samples;
+    final settled = live.samples.settled;
+    while (live.onPage.length < settled) {
+      final user = toUser(samples[live.onPage.length]);
+      if (user == null) return null;
+      live.onPage.add(user);
+    }
+    final result = [...live.onPage];
+    for (final s in samples.skip(settled)) {
+      final user = toUser(s);
+      if (user == null) return null;
+      result.add(user);
+    }
+    return result;
+  }
+
+  /// [onPage] as the stroke to store: simplified within [tolerance] and
+  /// rounded to [precision], shaped as the preset says ([_shape]).
   InkStroke? _stroke(
-    int page,
     ToolPreset preset,
     AnnotationTool tool,
-    List<InkSample> samples,
+    List<InkSample> onPage,
     bool hasPressure,
   ) {
-    final smoothed = resampleByDistance(
-      preset.stabilisation == Stabilisation.off
-          ? samples
-          : arcSmooth(samples, preset.stabilisation.radius),
-      sampleStep,
-    );
-    final onPage = <InkSample>[];
-    for (final s in smoothed) {
-      final user = reader.userPoint(page, reader.toDocument(Offset(s.x, s.y)));
-      if (user == null) return null;
-      onPage.add(InkSample(user.x, user.y, s.pressure, s.timeUs));
-    }
     double round(double v) => (v / precision).roundToDouble() * precision;
     final points = <PdfPoint>[];
     final pressures = <double>[];
@@ -199,8 +243,20 @@ final class PenInput implements PageInput {
       final user = PdfPoint(round(s.x), round(s.y));
       if (points.isNotEmpty && points.last == user) continue;
       points.add(user);
-      pressures.add(nibPressure(preset.nib, s.pressure));
+      pressures.add(s.pressure);
     }
+    return _shape(preset, tool, points, pressures, hasPressure);
+  }
+
+  /// [points] with their raw [pressures] as a stroke: pressures under the
+  /// pen type, and straightened as the preset says.
+  InkStroke? _shape(
+    ToolPreset preset,
+    AnnotationTool tool,
+    List<PdfPoint> points,
+    List<double> pressures,
+    bool hasPressure,
+  ) {
     if (points.isEmpty) return null;
     // Pressure off, a finger or a mouse, or the flat highlighter tip:
     // constant width (FR-INK-002, FR-INK-004).
@@ -208,7 +264,9 @@ final class PenInput implements PageInput {
         preset.pressure && hasPressure && tool != AnnotationTool.highlighterPen;
     final stroke = InkStroke(
       points,
-      pressures: withPressure ? pressures : null,
+      pressures: withPressure
+          ? [for (final p in pressures) nibPressure(preset.nib, p)]
+          : null,
     );
     if (!preset.straightLine) return stroke;
     return straightLineStroke(stroke.points, pressures: stroke.pressures);
@@ -280,10 +338,27 @@ final class PenInput implements PageInput {
   }
 
   void _reset() {
+    if (_frameCallback case final id?) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(id);
+      _frameCallback = null;
+    }
     _tool = null;
     _preset = null;
     _page = null;
-    _samples.clear();
+    _live = null;
     _hasPressure = false;
   }
+}
+
+/// The stroke being drawn: its samples smoothed and thinned as they come
+/// ([IncrementalStroke]), and those that have settled in PDF user space.
+final class _Live {
+  _Live(double radius)
+    : samples = IncrementalStroke(radius: radius, step: PenInput.sampleStep);
+
+  final IncrementalStroke samples;
+  final onPage = <InkSample>[];
+
+  /// The last view position, to skip a sample that has not moved.
+  Offset? last;
 }

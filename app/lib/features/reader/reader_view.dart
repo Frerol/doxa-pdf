@@ -238,12 +238,15 @@ class _ReaderViewState extends State<ReaderView>
     _inputPointer = event.pointer;
     _inputKind = kind;
     _ticker.stop();
+    widget.probe?.start(what: 'stroke');
     input.start(pageSample(event), kind);
   }
 
   void _onInputMove(PointerMoveEvent event) {
     if (event.pointer == _inputPointer) {
+      final watch = widget.probe == null ? null : (Stopwatch()..start());
       widget.input?.update(pageSample(event));
+      if (watch != null) widget.probe?.input(watch.elapsed);
     }
   }
 
@@ -262,6 +265,7 @@ class _ReaderViewState extends State<ReaderView>
     } else {
       widget.input?.end();
     }
+    widget.probe?.stop(_controller);
   }
 
   /// The selection handle within reach of [point]: true for the start one.

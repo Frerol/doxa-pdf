@@ -349,6 +349,9 @@ ui.Path inkPathWithin(InkAnnotation ink, Float64List toDocument, ui.Rect area) {
   return path;
 }
 
+/// The outline of each [LiveStroke], once worked out.
+final _livePaths = Expando<ui.Path>('live stroke path');
+
 /// The outlines of each stroke of an ink annotation and their bounds, in
 /// PDF user space (see [inkPathWithin]).
 final _strokeShapes = Expando<List<(ui.Path, ui.Rect)>>('stroke shapes');
@@ -455,8 +458,11 @@ final class LiveStroke {
   final double opacity;
   final InkLineStyle lineStyle;
 
-  /// The stroke's outline as the committed ink will draw it ([inkPath]).
-  ui.Path path() {
+  /// The stroke's outline as the committed ink will draw it ([inkPath]),
+  /// worked out once: the painter repaints for other layers too.
+  ui.Path path() => _livePaths[this] ??= _outline();
+
+  ui.Path _outline() {
     final path = ui.Path();
     if (points.isEmpty) return path;
     _addStroke(
