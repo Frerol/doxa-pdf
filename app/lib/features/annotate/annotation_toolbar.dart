@@ -497,8 +497,8 @@ class _ToolButton extends StatelessWidget {
   }
 
   void _tap(BuildContext context) {
-    // A tap on the active tool leaves it, so the pen selects (#280); a
-    // long press opens its options (maintainer decision 2026-12-08).
+    // A tap on the active tool leaves it; a long press opens its options
+    // (maintainer decision 2026-12-08, #280).
     tools.select(tools.active == tool ? null : tool);
   }
 

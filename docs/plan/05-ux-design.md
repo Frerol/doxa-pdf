@@ -42,8 +42,8 @@ Move opens Doxa's own folder picker: the library folders on the same storage, th
 
 The tools and their behaviour are in §7, "Annotation toolbar (maintainer decisions 2026-11-28)".
 
-- A long press on a tool opens its options (color palette, width, opacity, pressure); a tap on the active tool leaves it, so the pen
-  selects (maintainer decision 2026-12-08, #280). Tapping the active preset also opens its options.
+- A long press on a tool opens its options (color palette, width, opacity, pressure); a tap on the active tool leaves it
+  (maintainer decision 2026-12-08, #280). Tapping the active preset also opens its options.
 - Tool state is **sticky** until the user switches tools or presses Esc or the back gesture.
 - The current color appears as the tool's tint, so the state is visible at a glance.
 
