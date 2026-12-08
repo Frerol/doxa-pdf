@@ -9,7 +9,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'reader_controller.dart';
 
-/// Measures each pan, pinch or fling of the reader and logs one
+/// Measures each pan, pinch or fling of the reader, and each stroke of an
+/// annotation tool (pen, highlighter, eraser, lasso), and logs one
 /// `DOXA-PERF` line per interaction (read with `adb logcat -s flutter`),
 /// so frame budgets (NFR-PERF-003) and memory (NFR-PERF-006) can be checked
 /// on the reference tablet with a profile build.
@@ -31,7 +32,11 @@ final class FrameProbe {
   /// The last report, for tests.
   String? lastReport;
 
-  void start() {
+  /// What is measured, in the report: a gesture or a tool's stroke.
+  String _what = 'gesture';
+
+  void start({String what = 'gesture'}) {
+    _what = what;
     _reportTimer?.cancel();
     if (!_registered) {
       SchedulerBinding.instance.addTimingsCallback(_onTimings);
@@ -73,7 +78,7 @@ final class FrameProbe {
         times.isEmpty ? 0 : times[((times.length - 1) * p).round()];
     final overBudget = times.where((t) => t > budget.inMicroseconds).length;
     final over32 = times.where((t) => t > 32000).length;
-    return 'DOXA-PERF frames=${times.length} '
+    return 'DOXA-PERF $_what frames=${times.length} '
         'over${(budget.inMicroseconds / 1000).toStringAsFixed(1)}ms=$overBudget '
         'over32ms=$over32 p50=${percentile(.5) / 1000}ms '
         'p95=${percentile(.95) / 1000}ms blankFrames=$_blank/$_painted '
