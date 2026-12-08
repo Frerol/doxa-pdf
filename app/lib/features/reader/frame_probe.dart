@@ -43,9 +43,18 @@ final class FrameProbe {
       _registered = true;
     }
     _timings.clear();
+    _inputs.clear();
     _painted = 0;
     _blank = 0;
     _active = true;
+  }
+
+  /// The time each pointer move of a tool's stroke took to handle, in
+  /// microseconds: work outside frames that delays the next samples.
+  final _inputs = <int>[];
+
+  void input(Duration handled) {
+    if (_active) _inputs.add(handled.inMicroseconds);
   }
 
   void painted({required bool blank}) {
@@ -76,12 +85,21 @@ final class FrameProbe {
     final times = [for (final t in _timings) worst(t)]..sort();
     int percentile(double p) =>
         times.isEmpty ? 0 : times[((times.length - 1) * p).round()];
+    final inputs = [..._inputs]..sort();
+    final input = inputs.isEmpty
+        ? ''
+        : 'input=${inputs.length} '
+              'inputP95=${inputs[((inputs.length - 1) * .95).round()] / 1000}ms '
+              'inputMax=${inputs.last / 1000}ms '
+              'inputSum=${inputs.reduce((a, b) => a + b) ~/ 1000}ms ';
     final overBudget = times.where((t) => t > budget.inMicroseconds).length;
     final over32 = times.where((t) => t > 32000).length;
     return 'DOXA-PERF $_what frames=${times.length} '
         'over${(budget.inMicroseconds / 1000).toStringAsFixed(1)}ms=$overBudget '
         'over32ms=$over32 p50=${percentile(.5) / 1000}ms '
-        'p95=${percentile(.95) / 1000}ms blankFrames=$_blank/$_painted '
+        'p95=${percentile(.95) / 1000}ms '
+        'sum=${times.isEmpty ? 0 : times.reduce((a, b) => a + b) ~/ 1000}ms '
+        '${input}blankFrames=$_blank/$_painted '
         'zoom=${controller.zoom.toStringAsFixed(2)} '
         'cache=${controller.cache.bytes >> 20}MB/${controller.cache.length} '
         'rssNoGpu=${_rssMegabytes()}MB';

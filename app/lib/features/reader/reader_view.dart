@@ -244,7 +244,9 @@ class _ReaderViewState extends State<ReaderView>
 
   void _onInputMove(PointerMoveEvent event) {
     if (event.pointer == _inputPointer) {
+      final watch = widget.probe == null ? null : (Stopwatch()..start());
       widget.input?.update(pageSample(event));
+      if (watch != null) widget.probe?.input(watch.elapsed);
     }
   }
 
