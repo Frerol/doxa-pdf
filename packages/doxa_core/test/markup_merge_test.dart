@@ -51,14 +51,15 @@ void main() {
       final decoded =
           AnnotationJson.decode(AnnotationJson.encode(styled)) as TextMarkup;
       expect(decoded, styled);
-      final dotted = decoded.copyWith(lineStyle: InkLineStyle.dotted);
-      final squiggly = dotted.copyWith(kind: MarkupKind.squiggly);
-      expect(squiggly.lineStyle, InkLineStyle.dotted);
-      expect(squiggly.lineWeight, styled.lineWeight);
-      // A dashed wave reads poorly: a squiggly is solid or dotted.
+      // A broken wave reads poorly: a squiggly is always solid, and keeps
+      // the thickness.
       final wave = decoded.copyWith(kind: MarkupKind.squiggly);
       expect(wave.lineStyle, InkLineStyle.solid);
       expect(wave.lineWeight, styled.lineWeight);
+      expect(
+        wave.copyWith(lineStyle: InkLineStyle.dotted).lineStyle,
+        InkLineStyle.solid,
+      );
     },
   );
 

@@ -81,11 +81,10 @@ enum MarkupKind {
   /// Whether this markup supports a custom line style and thickness.
   bool get supportsLineStyle => this == underline || this == squiggly;
 
-  /// The line styles this markup can take: a dashed wave reads poorly, so
-  /// a squiggly is solid or dotted (#281).
+  /// The line styles this markup can take: a broken wave reads poorly, so
+  /// a squiggly is always solid and only its thickness changes (#281).
   List<InkLineStyle> get lineStyles => switch (this) {
     underline => InkLineStyle.values,
-    squiggly => const [InkLineStyle.solid, InkLineStyle.dotted],
     _ => const [InkLineStyle.solid],
   };
 

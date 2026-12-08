@@ -91,8 +91,11 @@ void main() {
         lineStyle: InkLineStyle.dashed,
         lineWeight: 0.18,
       );
-      final dotted = _markup(1)
-          .copyWith(lineStyle: InkLineStyle.dotted, lineWeight: 0.12);
+      final dotted = _markup(1).copyWith(
+        kind: MarkupKind.underline,
+        lineStyle: InkLineStyle.dotted,
+        lineWeight: 0.12,
+      );
       await engine.addAnnotations(doc, [plain, dashed, dotted]);
       final dir = Directory.systemTemp.createTempSync('doxa-markup-line-');
       addTearDown(() => dir.deleteSync(recursive: true));

@@ -660,17 +660,20 @@ List<Widget> markupLineControls(
   final l10n = AppLocalizations.of(context);
   final text = Theme.of(context).textTheme;
   return [
-    const SizedBox(height: 12),
-    Text(l10n.toolStyleLineStyle, style: text.labelLarge),
-    const SizedBox(height: 8),
-    lineStyleButton(
-      l10n,
-      styles: kind.lineStyles,
-      selected: kind.lineStyles.contains(lineStyle)
-          ? lineStyle
-          : InkLineStyle.solid,
-      onChanged: onLineStyle,
-    ),
+    // A squiggly has one line style: nothing to choose.
+    if (kind.lineStyles.length > 1) ...[
+      const SizedBox(height: 12),
+      Text(l10n.toolStyleLineStyle, style: text.labelLarge),
+      const SizedBox(height: 8),
+      lineStyleButton(
+        l10n,
+        styles: kind.lineStyles,
+        selected: kind.lineStyles.contains(lineStyle)
+            ? lineStyle
+            : InkLineStyle.solid,
+        onChanged: onLineStyle,
+      ),
+    ],
     const SizedBox(height: 12),
     Text(l10n.toolStyleLineThickness, style: text.labelLarge),
     const SizedBox(height: 8),

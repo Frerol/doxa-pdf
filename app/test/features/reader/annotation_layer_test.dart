@@ -217,34 +217,32 @@ void main() {
         },
       );
 
-      test('dashed and dotted ${kind.name} alternate marks and gaps', () {
-        for (final style in kind.lineStyles.where(
-          (style) => style != InkLineStyle.solid,
-        )) {
-          const thickness = 2.0;
-          final path = markupPath(
-            TextMarkup(
-              id: 'line',
-              pageIndex: 0,
-              kind: kind,
-              quads: [PdfQuad.fromRect(const PdfRect(0, 0, 100, 10))],
-              lineStyle: style,
-              lineWeight: thickness / 10,
-            ),
-          );
-          final markLength = style == InkLineStyle.dashed
-              ? 3 * thickness
-              : thickness;
-          final centre = markLength / 2;
-          final wave = kind == MarkupKind.squiggly
-              ? 1.2 * (centre <= 2.5 ? centre / 2.5 : (5 - centre) / 2.5)
-              : 0.0;
-          expect(path.contains(Offset(centre, wave + thickness / 2)), isTrue);
-          for (var y = 0.5; y < 10; y += 0.5) {
-            expect(path.contains(Offset(markLength + thickness, y)), isFalse);
+      // A squiggly is always solid.
+      if (kind.lineStyles.length > 1) {
+        test('dashed and dotted ${kind.name} alternate marks and gaps', () {
+          for (final style in [InkLineStyle.dashed, InkLineStyle.dotted]) {
+            const thickness = 2.0;
+            final path = markupPath(
+              TextMarkup(
+                id: 'line',
+                pageIndex: 0,
+                kind: kind,
+                quads: [PdfQuad.fromRect(const PdfRect(0, 0, 100, 10))],
+                lineStyle: style,
+                lineWeight: thickness / 10,
+              ),
+            );
+            final markLength = style == InkLineStyle.dashed
+                ? 3 * thickness
+                : thickness;
+            final centre = markLength / 2;
+            expect(path.contains(Offset(centre, thickness / 2)), isTrue);
+            for (var y = 0.5; y < 10; y += 0.5) {
+              expect(path.contains(Offset(markLength + thickness, y)), isFalse);
+            }
           }
-        }
-      });
+        });
+      }
     }
   });
 

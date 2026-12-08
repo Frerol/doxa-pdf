@@ -62,7 +62,7 @@ void main() {
   });
 
   testWidgets('FR-MARK-014 an applied underline changes its line style and '
-      'thickness; a squiggly is never dashed', (tester) async {
+      'thickness; a squiggly only its thickness', (tester) async {
     var markup = TextMarkup(
       id: 'markup',
       pageIndex: 0,
@@ -109,10 +109,10 @@ void main() {
     expect(markup.kind, MarkupKind.squiggly);
     expect(markup.lineStyle, InkLineStyle.solid);
     expect(markup.lineWeight, 0.18);
-    expect(segment('Dashed'), findsNothing);
-    await tester.tap(segment('Dotted'));
+    expect(find.byKey(const ValueKey('line-style')), findsNothing);
+    await tester.tap(find.text('5 %'));
     await tester.pumpAndSettle();
-    expect(markup.lineStyle, InkLineStyle.dotted);
+    expect(markup.lineWeight, 0.05);
   });
 
   for (final tool in [
