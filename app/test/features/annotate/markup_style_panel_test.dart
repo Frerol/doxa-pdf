@@ -61,6 +61,60 @@ void main() {
     expect(swatch(line), findsNothing);
   });
 
+  testWidgets('FR-MARK-014 an applied underline changes its line style and '
+      'thickness; a squiggly is never dashed', (tester) async {
+    var markup = TextMarkup(
+      id: 'markup',
+      pageIndex: 0,
+      kind: MarkupKind.underline,
+      quads: [PdfQuad.fromRect(const PdfRect(0, 0, 80, 20))],
+    );
+    final commands = <UpdateAnnotation>[];
+    await tester.pumpWidget(
+      _app(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showMarkupStylePanel(
+              context,
+              markup: () => markup,
+              apply: (command) async {
+                commands.add(command as UpdateAnnotation);
+                markup = command.after as TextMarkup;
+              },
+            ),
+            child: const Text('Edit'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    Finder segment(String label) => find.descendant(
+      of: find.byKey(const ValueKey('line-style')),
+      matching: find.text(label),
+    );
+
+    await tester.tap(segment('Dashed'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('18 %'));
+    await tester.pumpAndSettle();
+    expect(markup.lineStyle, InkLineStyle.dashed);
+    expect(markup.lineWeight, 0.18);
+    // Each change is its own undo step.
+    expect(commands, hasLength(2));
+    expect((commands.first.before as TextMarkup).lineStyle, InkLineStyle.solid);
+
+    await tester.tap(find.byTooltip('Squiggly underline'));
+    await tester.pumpAndSettle();
+    expect(markup.kind, MarkupKind.squiggly);
+    expect(markup.lineStyle, InkLineStyle.solid);
+    expect(markup.lineWeight, 0.18);
+    expect(segment('Dashed'), findsNothing);
+    await tester.tap(segment('Dotted'));
+    await tester.pumpAndSettle();
+    expect(markup.lineStyle, InkLineStyle.dotted);
+  });
+
   for (final tool in [
     AnnotationTool.smartHighlighter,
     AnnotationTool.highlighterPen,

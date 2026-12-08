@@ -81,6 +81,14 @@ enum MarkupKind {
   /// Whether this markup supports a custom line style and thickness.
   bool get supportsLineStyle => this == underline || this == squiggly;
 
+  /// The line styles this markup can take: a dashed wave reads poorly, so
+  /// a squiggly is solid or dotted (#281).
+  List<InkLineStyle> get lineStyles => switch (this) {
+    underline => InkLineStyle.values,
+    squiggly => const [InkLineStyle.solid, InkLineStyle.dotted],
+    _ => const [InkLineStyle.solid],
+  };
+
   /// The kind for a PDF `/Subtype` name, or null for any other subtype.
   static MarkupKind? fromSubtype(String subtype) {
     for (final kind in values) {
@@ -219,7 +227,9 @@ final class TextMarkup extends Annotation {
     super.byDoxa,
     PdfRect? rect,
   }) : assert(quads.isNotEmpty, 'A markup covers at least one quad'),
-       lineStyle = kind.supportsLineStyle ? lineStyle : InkLineStyle.solid,
+       lineStyle = kind.lineStyles.contains(lineStyle)
+           ? lineStyle
+           : InkLineStyle.solid,
        lineWeight = kind.supportsLineStyle
            ? normalizeLineWeight(lineWeight)
            : defaultLineWeight,

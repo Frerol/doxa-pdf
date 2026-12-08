@@ -174,7 +174,8 @@ class MarkupMenu extends StatelessWidget {
   }
 }
 
-/// The style panel of one markup (FR-MARK-008): type, colour and opacity.
+/// The style panel of one markup (FR-MARK-008): type, line style and
+/// thickness (FR-MARK-014), colour and opacity.
 /// Each change is one step to undo.
 Future<void> showMarkupStylePanel(
   BuildContext context, {
@@ -265,6 +266,17 @@ class _MarkupStylePanelState extends State<_MarkupStylePanel> {
             onSelectionChanged: (kinds) =>
                 _change((m) => m.copyWith(kind: kinds.single)),
           ),
+          if (markup.kind.supportsLineStyle && !markup.area)
+            ...markupLineControls(
+              context,
+              kind: markup.kind,
+              lineStyle: markup.lineStyle,
+              lineWeight: markup.lineWeight,
+              onLineStyle: (style) =>
+                  _change((m) => m.copyWith(lineStyle: style)),
+              onLineWeight: (weight) =>
+                  _change((m) => m.copyWith(lineWeight: weight)),
+            ),
           const SizedBox(height: 16),
           Text(l10n.toolStyleColour, style: text.labelLarge),
           const SizedBox(height: 8),

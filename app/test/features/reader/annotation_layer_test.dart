@@ -218,7 +218,9 @@ void main() {
       );
 
       test('dashed and dotted ${kind.name} alternate marks and gaps', () {
-        for (final style in [InkLineStyle.dashed, InkLineStyle.dotted]) {
+        for (final style in kind.lineStyles.where(
+          (style) => style != InkLineStyle.solid,
+        )) {
           const thickness = 2.0;
           final path = markupPath(
             TextMarkup(

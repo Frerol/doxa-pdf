@@ -84,26 +84,10 @@ class PresetStylePanel extends StatelessWidget {
     AppLocalizations l10n,
     ToolPreset preset,
     ValueChanged<ToolPreset> update,
-  ) => SegmentedButton<InkLineStyle>(
-    key: const ValueKey('line-style'),
-    showSelectedIcon: false,
-    segments: [
-      ButtonSegment(
-        value: InkLineStyle.solid,
-        label: _SegmentLabel(l10n.toolStyleLineSolid),
-      ),
-      ButtonSegment(
-        value: InkLineStyle.dashed,
-        label: _SegmentLabel(l10n.toolStyleLineDashed),
-      ),
-      ButtonSegment(
-        value: InkLineStyle.dotted,
-        label: _SegmentLabel(l10n.toolStyleLineDotted),
-      ),
-    ],
-    selected: {preset.lineStyle},
-    onSelectionChanged: (value) =>
-        update(preset.copyWith(lineStyle: value.single)),
+  ) => lineStyleButton(
+    l10n,
+    selected: preset.lineStyle,
+    onChanged: (style) => update(preset.copyWith(lineStyle: style)),
   );
 
   @override
@@ -251,35 +235,18 @@ class PresetStylePanel extends StatelessWidget {
                   onChanged: (value) => update(preset.copyWith(area: value)),
                 ),
               ],
-              if (markupKindOf(tool)?.supportsLineStyle ?? false) ...[
-                const SizedBox(height: 12),
-                Text(l10n.toolStyleLineStyle, style: text.labelLarge),
-                const SizedBox(height: 8),
-                _lineStyle(l10n, preset, update),
-                const SizedBox(height: 12),
-                Text(l10n.toolStyleLineThickness, style: text.labelLarge),
-                const SizedBox(height: 8),
-                SegmentedButton<double>(
-                  showSelectedIcon: false,
-                  emptySelectionAllowed: true,
-                  segments: [
-                    for (final weight in _markupWeights)
-                      ButtonSegment(
-                        value: weight,
-                        label: Text('${(weight * 100).round()} %'),
-                      ),
-                  ],
-                  selected: {
-                    if (_markupWeights.contains(preset.lineWeight))
-                      preset.lineWeight,
-                  },
-                  onSelectionChanged: (values) {
-                    if (values.isNotEmpty) {
-                      update(preset.copyWith(lineWeight: values.single));
-                    }
-                  },
+              if (markupKindOf(tool) case final kind?
+                  when kind.supportsLineStyle)
+                ...markupLineControls(
+                  context,
+                  kind: kind,
+                  lineStyle: preset.lineStyle,
+                  lineWeight: preset.lineWeight,
+                  onLineStyle: (style) =>
+                      update(preset.copyWith(lineStyle: style)),
+                  onLineWeight: (weight) =>
+                      update(preset.copyWith(lineWeight: weight)),
                 ),
-              ],
               if (tool.kind == ToolKind.pen)
                 ..._penSettings(context, preset, update),
               if (tool == AnnotationTool.eraser)
@@ -655,6 +622,77 @@ class PresetPreviewPainter extends CustomPainter {
 
 /// A segment's label on one line: a long word shrinks a little to fit
 /// rather than breaking in the middle.
+/// The line style choice of ink and of underline and squiggly markup,
+/// limited to [styles].
+Widget lineStyleButton(
+  AppLocalizations l10n, {
+  required InkLineStyle selected,
+  required ValueChanged<InkLineStyle> onChanged,
+  List<InkLineStyle> styles = InkLineStyle.values,
+}) => SegmentedButton<InkLineStyle>(
+  key: const ValueKey('line-style'),
+  showSelectedIcon: false,
+  segments: [
+    for (final style in styles)
+      ButtonSegment(
+        value: style,
+        label: _SegmentLabel(switch (style) {
+          InkLineStyle.solid => l10n.toolStyleLineSolid,
+          InkLineStyle.dashed => l10n.toolStyleLineDashed,
+          InkLineStyle.dotted => l10n.toolStyleLineDotted,
+        }),
+      ),
+  ],
+  selected: {selected},
+  onSelectionChanged: (value) => onChanged(value.single),
+);
+
+/// The line style and thickness of an underline or squiggly (FR-MARK-014),
+/// in a tool's style panel and in one markup's.
+List<Widget> markupLineControls(
+  BuildContext context, {
+  required MarkupKind kind,
+  required InkLineStyle lineStyle,
+  required double lineWeight,
+  required ValueChanged<InkLineStyle> onLineStyle,
+  required ValueChanged<double> onLineWeight,
+}) {
+  final l10n = AppLocalizations.of(context);
+  final text = Theme.of(context).textTheme;
+  return [
+    const SizedBox(height: 12),
+    Text(l10n.toolStyleLineStyle, style: text.labelLarge),
+    const SizedBox(height: 8),
+    lineStyleButton(
+      l10n,
+      styles: kind.lineStyles,
+      selected: kind.lineStyles.contains(lineStyle)
+          ? lineStyle
+          : InkLineStyle.solid,
+      onChanged: onLineStyle,
+    ),
+    const SizedBox(height: 12),
+    Text(l10n.toolStyleLineThickness, style: text.labelLarge),
+    const SizedBox(height: 8),
+    SegmentedButton<double>(
+      key: const ValueKey('line-weight'),
+      showSelectedIcon: false,
+      emptySelectionAllowed: true,
+      segments: [
+        for (final weight in _markupWeights)
+          ButtonSegment(
+            value: weight,
+            label: Text('${(weight * 100).round()} %'),
+          ),
+      ],
+      selected: {if (_markupWeights.contains(lineWeight)) lineWeight},
+      onSelectionChanged: (values) {
+        if (values.isNotEmpty) onLineWeight(values.single);
+      },
+    ),
+  ];
+}
+
 class _SegmentLabel extends StatelessWidget {
   const _SegmentLabel(this.text);
 
