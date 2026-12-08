@@ -27,9 +27,11 @@ abstract final class DoxaMarker {
   /// ink is drawn by the pen.
   static const toolKey = 'DoxaTool';
 
-  /// The private key with the [InkLineStyle] name of Doxa's ink. Without
-  /// it, ink is drawn solid.
+  /// The private key with Doxa's [InkLineStyle] name, absent for solid.
   static const lineStyleKey = 'DoxaLineStyle';
+
+  /// The private key with the markup thickness as a fraction of its line height.
+  static const lineWeightKey = 'DoxaLineWeight';
 
   /// The private key with the text a markup covers (FR-MARK-010). It is
   /// not `/Contents`, which other readers show as the note and which holds
@@ -75,6 +77,9 @@ enum MarkupKind {
 
   /// The PDF `/Subtype` name, without the slash.
   final String subtype;
+
+  /// Whether this markup supports a custom line style and thickness.
+  bool get supportsLineStyle => this == underline || this == squiggly;
 
   /// The kind for a PDF `/Subtype` name, or null for any other subtype.
   static MarkupKind? fromSubtype(String subtype) {
@@ -203,6 +208,8 @@ final class TextMarkup extends Annotation {
     required this.quads,
     this.text,
     this.area = false,
+    InkLineStyle lineStyle = InkLineStyle.solid,
+    double lineWeight = defaultLineWeight,
     super.color,
     super.opacity,
     super.author,
@@ -212,6 +219,10 @@ final class TextMarkup extends Annotation {
     super.byDoxa,
     PdfRect? rect,
   }) : assert(quads.isNotEmpty, 'A markup covers at least one quad'),
+       lineStyle = kind.supportsLineStyle ? lineStyle : InkLineStyle.solid,
+       lineWeight = kind.supportsLineStyle
+           ? normalizeLineWeight(lineWeight)
+           : defaultLineWeight,
        super(rect: rect ?? boundsOfQuads(quads));
 
   final MarkupKind kind;
@@ -228,6 +239,19 @@ final class TextMarkup extends Annotation {
   /// own appearance (ADR-0016), with corners of [areaCornerRadius].
   final bool area;
 
+  final InkLineStyle lineStyle;
+
+  /// The thickness of an underline or squiggly, relative to its quad height.
+  final double lineWeight;
+
+  static const defaultLineWeight = 0.08;
+  static const maxLineWeight = 0.25;
+
+  static double normalizeLineWeight(double weight) =>
+      weight.isFinite && weight > 0
+      ? weight.clamp(0.01, maxLineWeight)
+      : defaultLineWeight;
+
   /// The corner radius of an area highlight in PDF points, at most half
   /// its shorter side: about what a text highlight has on an ordinary
   /// line, and the same at any height (ADR-0017).
@@ -242,6 +266,8 @@ final class TextMarkup extends Annotation {
 
   TextMarkup copyWith({
     MarkupKind? kind,
+    InkLineStyle? lineStyle,
+    double? lineWeight,
     List<PdfQuad>? quads,
     String? text,
     int? color,
@@ -259,6 +285,8 @@ final class TextMarkup extends Annotation {
     rect: quads == null ? rect : null,
     text: text ?? this.text,
     area: area,
+    lineStyle: lineStyle ?? this.lineStyle,
+    lineWeight: lineWeight ?? this.lineWeight,
     color: color ?? this.color,
     opacity: opacity ?? this.opacity,
     author: author ?? this.author,
@@ -275,11 +303,20 @@ final class TextMarkup extends Annotation {
       kind == other.kind &&
       text == other.text &&
       area == other.area &&
+      lineStyle == other.lineStyle &&
+      lineWeight == other.lineWeight &&
       _listEquals(quads, other.quads);
 
   @override
-  int get hashCode =>
-      Object.hash(_baseHash, kind, text, area, Object.hashAll(quads));
+  int get hashCode => Object.hash(
+    _baseHash,
+    kind,
+    text,
+    area,
+    lineStyle,
+    lineWeight,
+    Object.hashAll(quads),
+  );
 }
 
 /// One stroke of an Ink annotation: its centreline and, when the stylus

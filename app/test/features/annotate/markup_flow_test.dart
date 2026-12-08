@@ -151,6 +151,43 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('FR-MARK-014 selection and stylus create styled underlines', (
+    tester,
+  ) async {
+    final (:session, :tools, engine: _) = await open(tester);
+    const tool = AnnotationTool.underline;
+    final preset = tools
+        .preset(tool)!
+        .copyWith(lineStyle: InkLineStyle.dashed, lineWeight: 0.18);
+    tools.updatePreset(tool, 0, preset);
+    await tester.pumpAndSettle();
+    await tester.longPressAt(charOnScreen(tester, 6));
+    await tester.pumpAndSettle();
+    await tester.tap(inSelectionBar('Underline'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('tool-underline')));
+    await tester.pumpAndSettle();
+    await dragOnView(
+      tester,
+      charOnScreen(tester, 15),
+      charOnScreen(tester, 18),
+    );
+
+    final created = markups(session);
+    expect(created, hasLength(2));
+    for (final markup in created) {
+      expect(markup.kind, MarkupKind.underline);
+      expect(markup.lineStyle, preset.lineStyle);
+      expect(markup.lineWeight, preset.lineWeight);
+    }
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('FR-MARK-003 a stylus drag marks and the tool stays active', (
     tester,
   ) async {

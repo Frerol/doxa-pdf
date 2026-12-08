@@ -8,13 +8,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 import '../../src/icons/tabler_icons.g.dart';
+import '../reader/annotation_layer.dart';
 import '../settings/colour_picker.dart';
 import 'annotation_toolbar.dart';
 import 'annotation_tools.dart';
+import 'markup_input.dart';
 
 /// The study palette for highlights, or colours for lines and handwriting.
 List<int> presetSwatchesFor({required bool highlights}) =>
     highlights ? _highlightSwatches : _lineSwatches;
+
+const _markupWeights = [0.05, TextMarkup.defaultLineWeight, 0.12, 0.18];
 
 final _highlightSwatches = List<int>.unmodifiable([
   for (final colour in StudyPalette.defaults().colors) colour.argb,
@@ -75,6 +79,32 @@ class PresetStylePanel extends StatelessWidget {
   final AnnotationTools tools;
   final AnnotationTool tool;
   final int index;
+
+  static Widget _lineStyle(
+    AppLocalizations l10n,
+    ToolPreset preset,
+    ValueChanged<ToolPreset> update,
+  ) => SegmentedButton<InkLineStyle>(
+    key: const ValueKey('line-style'),
+    showSelectedIcon: false,
+    segments: [
+      ButtonSegment(
+        value: InkLineStyle.solid,
+        label: _SegmentLabel(l10n.toolStyleLineSolid),
+      ),
+      ButtonSegment(
+        value: InkLineStyle.dashed,
+        label: _SegmentLabel(l10n.toolStyleLineDashed),
+      ),
+      ButtonSegment(
+        value: InkLineStyle.dotted,
+        label: _SegmentLabel(l10n.toolStyleLineDotted),
+      ),
+    ],
+    selected: {preset.lineStyle},
+    onSelectionChanged: (value) =>
+        update(preset.copyWith(lineStyle: value.single)),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -221,6 +251,35 @@ class PresetStylePanel extends StatelessWidget {
                   onChanged: (value) => update(preset.copyWith(area: value)),
                 ),
               ],
+              if (markupKindOf(tool)?.supportsLineStyle ?? false) ...[
+                const SizedBox(height: 12),
+                Text(l10n.toolStyleLineStyle, style: text.labelLarge),
+                const SizedBox(height: 8),
+                _lineStyle(l10n, preset, update),
+                const SizedBox(height: 12),
+                Text(l10n.toolStyleLineThickness, style: text.labelLarge),
+                const SizedBox(height: 8),
+                SegmentedButton<double>(
+                  showSelectedIcon: false,
+                  emptySelectionAllowed: true,
+                  segments: [
+                    for (final weight in _markupWeights)
+                      ButtonSegment(
+                        value: weight,
+                        label: Text('${(weight * 100).round()} %'),
+                      ),
+                  ],
+                  selected: {
+                    if (_markupWeights.contains(preset.lineWeight))
+                      preset.lineWeight,
+                  },
+                  onSelectionChanged: (values) {
+                    if (values.isNotEmpty) {
+                      update(preset.copyWith(lineWeight: values.single));
+                    }
+                  },
+                ),
+              ],
               if (tool.kind == ToolKind.pen)
                 ..._penSettings(context, preset, update),
               if (tool == AnnotationTool.eraser)
@@ -320,27 +379,7 @@ class PresetStylePanel extends StatelessWidget {
         ),
       ],
       label(l10n.toolStyleLineStyle),
-      SegmentedButton<InkLineStyle>(
-        key: const ValueKey('line-style'),
-        showSelectedIcon: false,
-        segments: [
-          ButtonSegment(
-            value: InkLineStyle.solid,
-            label: _SegmentLabel(l10n.toolStyleLineSolid),
-          ),
-          ButtonSegment(
-            value: InkLineStyle.dashed,
-            label: _SegmentLabel(l10n.toolStyleLineDashed),
-          ),
-          ButtonSegment(
-            value: InkLineStyle.dotted,
-            label: _SegmentLabel(l10n.toolStyleLineDotted),
-          ),
-        ],
-        selected: {preset.lineStyle},
-        onSelectionChanged: (value) =>
-            update(preset.copyWith(lineStyle: value.single)),
-      ),
+      _lineStyle(l10n, preset, update),
       const SizedBox(height: 8),
       SwitchListTile(
         key: const ValueKey('straight-line'),
@@ -523,16 +562,25 @@ class PresetPreviewPainter extends CustomPainter {
       );
     }
     painter.paint(canvas, origin);
-    final baseline =
-        origin.dy +
-        painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
     switch (tool) {
       case AnnotationTool.underline:
-        canvas.drawLine(
-          Offset(box.left, baseline + 3),
-          Offset(box.right, baseline + 3),
-          line,
+      case AnnotationTool.squiggly:
+        final preview = TextMarkup(
+          id: 'preset-preview',
+          pageIndex: 0,
+          kind: markupKindOf(tool)!,
+          quads: [
+            PdfQuad.fromRect(
+              PdfRect(box.left, -box.bottom, box.right, -box.top),
+            ),
+          ],
+          lineStyle: preset.lineStyle,
+          lineWeight: preset.lineWeight,
         );
+        canvas.save();
+        canvas.scale(1, -1);
+        canvas.drawPath(markupPath(preview), Paint()..color = colour);
+        canvas.restore();
       case AnnotationTool.strikeout:
         final middle = box.top + box.height * 0.55;
         canvas.drawLine(
@@ -540,12 +588,6 @@ class PresetPreviewPainter extends CustomPainter {
           Offset(box.right, middle),
           line,
         );
-      case AnnotationTool.squiggly:
-        final path = Path()..moveTo(box.left, baseline + 4);
-        for (var x = box.left, up = true; x < box.right; x += 4, up = !up) {
-          path.lineTo(x + 4, baseline + (up ? 1 : 5));
-        }
-        canvas.drawPath(path, line);
       default:
         break;
     }

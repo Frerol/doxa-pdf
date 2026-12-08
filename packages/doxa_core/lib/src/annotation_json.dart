@@ -24,11 +24,21 @@ abstract final class AnnotationJson {
     'flags': annotation.flags,
     'byDoxa': annotation.byDoxa,
     ...switch (annotation) {
-      TextMarkup(:final quads, :final text, :final area) => {
-        'quads': [for (final q in quads) ...q.toList()],
-        'text': ?text,
-        if (area) 'area': true,
-      },
+      TextMarkup(
+        :final quads,
+        :final text,
+        :final area,
+        :final lineStyle,
+        :final lineWeight,
+      ) =>
+        {
+          'quads': [for (final q in quads) ...q.toList()],
+          'text': ?text,
+          if (area) 'area': true,
+          if (lineStyle != InkLineStyle.solid) 'lineStyle': lineStyle.name,
+          if (lineWeight != TextMarkup.defaultLineWeight)
+            'lineWeight': lineWeight,
+        },
       InkAnnotation(
         :final strokes,
         :final width,
@@ -137,6 +147,15 @@ abstract final class AnnotationJson {
         ],
         text: _optional<String>(map, 'text'),
         area: _optional<bool>(map, 'area') ?? false,
+        lineStyle:
+            InkLineStyle.values.asNameMap()[_optional<String>(
+              map,
+              'lineStyle',
+            )] ??
+            InkLineStyle.solid,
+        lineWeight:
+            _optional<num>(map, 'lineWeight')?.toDouble() ??
+            TextMarkup.defaultLineWeight,
         color: color,
         opacity: opacity,
         author: author,

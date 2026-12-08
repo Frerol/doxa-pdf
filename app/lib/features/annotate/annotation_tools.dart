@@ -90,6 +90,7 @@ final class ToolPreset {
     this.pressure = true,
     this.nib = PenNib.ballpoint,
     this.lineStyle = InkLineStyle.solid,
+    this.lineWeight = TextMarkup.defaultLineWeight,
     this.straightLine = false,
     this.stabilisation = Stabilisation.off,
     this.eraserMode = EraserMode.partial,
@@ -113,8 +114,11 @@ final class ToolPreset {
   /// The pen type: how the width follows the pressure (pens only).
   final PenNib nib;
 
-  /// Solid, dashed or dotted ink (pens only).
+  /// Solid, dashed or dotted, for pens, underline and squiggly.
   final InkLineStyle lineStyle;
+
+  /// The thickness of an underline or squiggly relative to the text line.
+  final double lineWeight;
 
   /// Whether a stroke becomes a straight line from where it started to
   /// where it ended (pens; FR-INK-004 for the highlighter pen).
@@ -137,6 +141,7 @@ final class ToolPreset {
     'pressure',
     'nib',
     'lineStyle',
+    'lineWeight',
     'straightLine',
     'stabilisation',
     'eraserMode',
@@ -153,6 +158,7 @@ final class ToolPreset {
     bool? pressure,
     PenNib? nib,
     InkLineStyle? lineStyle,
+    double? lineWeight,
     bool? straightLine,
     Stabilisation? stabilisation,
     EraserMode? eraserMode,
@@ -165,6 +171,7 @@ final class ToolPreset {
     pressure: pressure ?? this.pressure,
     nib: nib ?? this.nib,
     lineStyle: lineStyle ?? this.lineStyle,
+    lineWeight: lineWeight ?? this.lineWeight,
     straightLine: straightLine ?? this.straightLine,
     stabilisation: stabilisation ?? this.stabilisation,
     eraserMode: eraserMode ?? this.eraserMode,
@@ -181,6 +188,7 @@ final class ToolPreset {
     'pressure': pressure,
     'nib': nib.name,
     'lineStyle': lineStyle.name,
+    'lineWeight': lineWeight,
     'straightLine': straightLine,
     'stabilisation': stabilisation.name,
     'eraserMode': eraserMode.name,
@@ -196,6 +204,7 @@ final class ToolPreset {
   }) {
     final colour = json['colour'];
     final width = json['width'];
+    final lineWeight = json['lineWeight'];
     final opacity = json['opacity'];
     final pressure = json['pressure'];
     final straightLine = json['straightLine'];
@@ -215,6 +224,9 @@ final class ToolPreset {
       nib: _named(PenNib.values, json['nib']) ?? fallback.nib,
       lineStyle:
           _named(InkLineStyle.values, json['lineStyle']) ?? fallback.lineStyle,
+      lineWeight: lineWeight is num && lineWeight.isFinite && lineWeight > 0
+          ? TextMarkup.normalizeLineWeight(lineWeight.toDouble())
+          : fallback.lineWeight,
       straightLine: straightLine is bool ? straightLine : fallback.straightLine,
       stabilisation:
           _named(Stabilisation.values, json['stabilisation']) ??
@@ -242,6 +254,7 @@ final class ToolPreset {
       pressure == other.pressure &&
       nib == other.nib &&
       lineStyle == other.lineStyle &&
+      lineWeight == other.lineWeight &&
       straightLine == other.straightLine &&
       stabilisation == other.stabilisation &&
       eraserMode == other.eraserMode &&
@@ -260,6 +273,7 @@ final class ToolPreset {
     pressure,
     nib,
     lineStyle,
+    lineWeight,
     straightLine,
     stabilisation,
     eraserMode,

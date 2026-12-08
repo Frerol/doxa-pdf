@@ -146,7 +146,13 @@ final class AnnotationReader {
       // Markup without valid quads cannot be drawn by Doxa: keep it as
       // what it is, for the review panel.
       if (quads.isEmpty) return other();
+      final styleName = byDoxa ? _string(annot, DoxaMarker.lineStyleKey) : null;
+      final weight = byDoxa ? _string(annot, DoxaMarker.lineWeightKey) : null;
       return TextMarkup(
+        lineStyle:
+            InkLineStyle.values.asNameMap()[styleName] ?? InkLineStyle.solid,
+        lineWeight:
+            double.tryParse(weight ?? '') ?? TextMarkup.defaultLineWeight,
         id: id,
         pageIndex: pageIndex,
         kind: kind,

@@ -40,6 +40,53 @@ Map<String, Annotation> apply(
 }
 
 void main() {
+  test(
+    'FR-MARK-014 markup line settings survive the journal and type changes',
+    () {
+      final styled = markup(
+        'styled',
+        [chars(0, 4)],
+        kind: MarkupKind.underline,
+      ).copyWith(lineStyle: InkLineStyle.dashed, lineWeight: 0.18);
+      final decoded =
+          AnnotationJson.decode(AnnotationJson.encode(styled)) as TextMarkup;
+      expect(decoded, styled);
+      final squiggly = decoded.copyWith(kind: MarkupKind.squiggly);
+      expect(squiggly.lineStyle, styled.lineStyle);
+      expect(squiggly.lineWeight, styled.lineWeight);
+    },
+  );
+
+  test(
+    'FR-MARK-014 overlapping markup merges only with the same line settings',
+    () {
+      final old = markup(
+        'old',
+        [chars(0, 4)],
+        kind: MarkupKind.underline,
+      ).copyWith(lineStyle: InkLineStyle.dashed, lineWeight: 0.18);
+      final added = markup(
+        'new',
+        [chars(2, 6)],
+        kind: old.kind,
+      ).copyWith(lineStyle: old.lineStyle, lineWeight: old.lineWeight);
+
+      for (final different in [
+        added.copyWith(lineStyle: InkLineStyle.dotted),
+        added.copyWith(lineWeight: 0.12),
+      ]) {
+        final page = apply(addMergedMarkup(different, [old]), [old]);
+        expect(page.keys, unorderedEquals([old.id, added.id]));
+      }
+      final merged =
+          apply(addMergedMarkup(added, [old]), [old]).values.single
+              as TextMarkup;
+      expect(merged.quads, [chars(0, 6)]);
+      expect(merged.lineStyle, added.lineStyle);
+      expect(merged.lineWeight, added.lineWeight);
+    },
+  );
+
   group('T-21 FR-MARK-007 addMergedMarkup', () {
     test('an overlapping highlight of the same colour merges into one', () {
       final old = markup('old', [chars(0, 6)], text: 'Doxa h', note: 'n1');

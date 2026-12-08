@@ -270,6 +270,7 @@
   "toolStyleColour": "Cor",
   "toolStyleCustomColour": "Cor personalizada",
   "toolStyleRecentColours": "Cores recentes",
+  "toolStyleLineThickness": "Espessura da linha",
   "toolStyleWidth": "Espessura",
   "toolStyleWidthValue": "{width} pt",
   "toolStyleOpacity": "Opacidade",
