@@ -286,6 +286,40 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('FR-MARK-005 a tap a few pixels off a markup still opens its '
+      'menu; a tap far from it does not', (tester) async {
+    await open(tester);
+    await tester.longPressAt(charOnScreen(tester, 6));
+    await tester.pumpAndSettle();
+    await tester.tap(inSelectionBar('Underline'));
+    await tester.pumpAndSettle();
+    final menu = find.byKey(const ValueKey('markup-menu'));
+    // The line's box runs from 700 to 712 pt; char 7's centre is 6 pt up.
+    final centre = charOnScreen(tester, 7);
+    final reader = tester
+        .widget<ReaderView>(find.byType(ReaderView))
+        .controller;
+    final ptOnScreen =
+        (reader.documentRect(0, const PdfRect(0, 0, 1, 1))!.width) *
+        reader.zoom;
+
+    Future<void> tapAt(Offset position) async {
+      await tester.tapAt(position);
+      await tester.pump(kDoubleTapTimeout);
+      await tester.pumpAndSettle();
+    }
+
+    // 6 pt from the centre is the box's edge; 8 px further is off it.
+    await tapAt(centre + Offset(0, 6 * ptOnScreen + 8));
+    expect(menu, findsOneWidget);
+    await tapAt(centre + const Offset(600, 0)); // closes the menu
+    expect(menu, findsNothing);
+
+    await tapAt(centre + Offset(0, 6 * ptOnScreen + 40));
+    expect(menu, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('FR-MARK-009 an area highlight\'s menu offers no other '
       'markup kind', (tester) async {
     final (:session, :tools, engine: _) = await open(tester);

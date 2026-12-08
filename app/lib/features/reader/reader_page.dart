@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
@@ -225,18 +226,27 @@ class _ReaderPageState extends State<ReaderPage> {
     final page = layout.pageAt(point);
     if (!layout.pageRect(page).contains(point)) return false;
     final user = c.userPoint(page, point);
-    if (user == null) return false;
-    final markups = c.annotations.drawn(page).whereType<TextMarkup>().toList();
-    // The last drawn is on top.
-    for (final markup in markups.reversed) {
-      if (markup.quads.any((quad) => quadContains(quad, user))) {
-        _selection?.clear();
-        setState(() => _tappedMarkup = (page: page, id: markup.id));
-        return true;
-      }
-    }
-    return false;
+    // One document unit further, to turn the reach on screen into PDF
+    // units: pages are scaled alike in both directions.
+    final beside = c.userPoint(page, point + const Offset(1, 0));
+    if (user == null || beside == null) return false;
+    final userPerDocument = math.sqrt(
+      math.pow(beside.x - user.x, 2) + math.pow(beside.y - user.y, 2),
+    );
+    final markup = markupAt(
+      c.annotations.drawn(page).whereType<TextMarkup>().toList(),
+      user,
+      _markupTapReach / c.zoom * userPerDocument,
+    );
+    if (markup == null) return false;
+    _selection?.clear();
+    setState(() => _tappedMarkup = (page: page, id: markup.id));
+    return true;
   }
+
+  /// How far from a markup, in logical pixels on screen, a finger's tap
+  /// still selects it: a fingertip lands a few pixels off.
+  static const _markupTapReach = 12.0;
 
   bool _searchOpen = false;
 

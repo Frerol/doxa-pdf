@@ -123,6 +123,46 @@ bool quadContains(PdfQuad quad, PdfPoint point) {
   return true;
 }
 
+/// How far from [quad] [point] is: 0 inside it, else the distance to its
+/// nearest edge.
+double quadDistance(PdfQuad quad, PdfPoint point) {
+  if (quadContains(quad, point)) return 0;
+  final corners = [quad.p1, quad.p2, quad.p4, quad.p3];
+  var nearest = double.infinity;
+  for (var i = 0; i < 4; i++) {
+    final a = corners[i], b = corners[(i + 1) % 4];
+    final (dx, dy) = (b.x - a.x, b.y - a.y);
+    final length2 = dx * dx + dy * dy;
+    final t = length2 == 0
+        ? 0.0
+        : (((point.x - a.x) * dx + (point.y - a.y) * dy) / length2).clamp(
+            0.0,
+            1.0,
+          );
+    final (ex, ey) = (a.x + dx * t - point.x, a.y + dy * t - point.y);
+    nearest = math.min(nearest, math.sqrt(ex * ex + ey * ey));
+  }
+  return nearest;
+}
+
+/// The markup a tap at [point] selects (FR-MARK-005): the nearest of
+/// [markups] within [reach], both in the same units; of markups at the same
+/// distance (the tap inside several), the last, which is drawn on top.
+TextMarkup? markupAt(List<TextMarkup> markups, PdfPoint point, double reach) {
+  TextMarkup? best;
+  var bestDistance = double.infinity;
+  for (final markup in markups.reversed) {
+    for (final quad in markup.quads) {
+      final distance = quadDistance(quad, point);
+      if (distance <= reach && distance < bestDistance) {
+        best = markup;
+        bestDistance = distance;
+      }
+    }
+  }
+  return best;
+}
+
 /// What a text markup tool does on the page (FR-MARK-003, FR-MARK-004,
 /// `docs/plan/05-ux-design.md` §7).
 ///
