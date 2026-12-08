@@ -135,6 +135,16 @@ Each point below is the target for alpha 1 unless it names a feature that is not
 - With the edge-tap option on, a tap within about the outer **10–15% of the screen width** turns to the previous or next page (or spread)
   and does not toggle the bars.
 
+**Save and close (FR-SAVE-001, FR-SAVE-003, FR-SAVE-005)**
+- The reader's **⋮** menu offers **Save** (enabled when there are unsaved changes), **Save a copy…** (Android), and a checked
+  **Autosave** item that shows and toggles the setting for this document. The library remembers the choice. A null choice follows
+  the global autosave setting.
+- While autosave is off and the document has unsaved changes, the app bar shows a **Save** button and a dot precedes the document
+  title in the tab row and the phone's tab grid. Saving writes the changes to the original and clears both indicators.
+- Closing a tab with unsaved changes while autosave is off asks whether to **Save**, **Discard**, or **Cancel**. On Android,
+  **Save a copy…** writes the edited PDF through the system picker, leaves the original untouched, discards the recovery journal
+  and closes the tab. Cancelling the picker keeps the tab open with its unsaved changes.
+
 **Page indicator, scrubber and history**
 - The **page indicator** sits at the top left of the page area, under the tab row: the page label, then the position and total, for
   example "iv (6 / 120)". In a spread it names the last visible page. At fit zoom in paged layouts it is a plain strip; when zoomed in or

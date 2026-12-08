@@ -25,6 +25,17 @@ void main() {
     return library.recordOpen(identity: identity, displayName: name, uri: uri);
   }
 
+  test(
+    '#279 FR-SAVE-001 a document autosave choice can return to the default',
+    () async {
+      final document = await open('a');
+      for (final choice in [false, true, null]) {
+        await library.setAutosave(document.id, choice);
+        expect((await library.documentById(document.id))!.autosave, choice);
+      }
+    },
+  );
+
   const state = (page: 41, x: 0.25, y: 0.5, zoom: 2.0, rightToLeft: true);
 
   group('reading state (FR-VIEW-006)', () {

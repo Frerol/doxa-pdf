@@ -87,6 +87,9 @@ final class FakePdfEngine implements PdfEngine {
 
   /// What the next saves return; [Saved] by default.
   SaveResult saveResult = const Saved(0);
+
+  /// Overrides [saveResult] with a save that can write to the test filesystem.
+  Future<SaveResult> Function(DocumentHandle document, String path)? saveFile;
   final _open = <int, FakeDocument>{};
 
   /// Annotations per open document and page, once changed.
@@ -194,6 +197,7 @@ final class FakePdfEngine implements PdfEngine {
   Future<SaveResult> save(DocumentHandle document, String path) async {
     _document(document);
     saveLog.add((document.id, path));
+    if (saveFile case final write?) return write(document, path);
     return saveResult;
   }
 
