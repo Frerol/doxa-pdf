@@ -1102,6 +1102,7 @@
     "description": "Annotation tool: free-hand translucent strokes, never snapped to text."
   },
   "toolEraser": "Eraser",
+  "toolSelect": "Select",
   "toolLasso": "Lasso",
   "lassoRotationSnap": "Snap rotation to 45°",
   "toolNote": "Note",

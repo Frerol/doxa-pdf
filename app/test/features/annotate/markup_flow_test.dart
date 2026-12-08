@@ -539,6 +539,39 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('#280 the select tool: a pen tap selects, a pen drag away '
+      'from the selection draws nothing, and the lasso keeps the '
+      'selection', (tester) async {
+    final (:session, :tools, :onScreen) = await openWithInk(tester);
+    final lassoMenu = find.byKey(const ValueKey('lasso-menu'));
+    await tester.tap(find.byKey(const ValueKey('tool-select')));
+    await tester.pumpAndSettle();
+    expect(tools.active, AnnotationTool.select);
+
+    await tapWith(
+      tester,
+      onScreen(150, 750) + const Offset(0, 6),
+      kind: PointerDeviceKind.stylus,
+    );
+    expect(lassoMenu, findsOneWidget);
+
+    // A drag that would be a lasso around the ink selects nothing new and
+    // leaves no mark.
+    await tapWith(tester, onScreen(400, 500), kind: PointerDeviceKind.stylus);
+    expect(lassoMenu, findsNothing);
+    await dragOnView(tester, onScreen(60, 730), onScreen(260, 775));
+    expect(lassoMenu, findsNothing);
+    expect(session.annotations.page(0), hasLength(1));
+
+    // Selected with the select tool, the ink stays selected in the lasso.
+    await tapWith(tester, onScreen(150, 750), kind: PointerDeviceKind.stylus);
+    expect(lassoMenu, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tool-lasso')));
+    await tester.pumpAndSettle();
+    expect(lassoMenu, findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('FR-INK-008 a finger tap clears the lasso selection, not the '
       'bars', (tester) async {
     final (:session, :tools, engine: _) = await open(tester);

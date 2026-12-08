@@ -38,7 +38,7 @@ Move opens Doxa's own folder picker: the library folders on the same storage, th
 | **Expanded** (large tablets, desktop) | Tabs row, annotation toolbar **fixed at the top**, a **side panel docked on the left** (bookmarks, contents, annotations) and a full-screen thumbnail grid (§7). |
 
 ### Annotation toolbar (all sizes)
-`[Smart highlighter] [Underline] [Strikeout] [Squiggly] [Pen] [Highlighter pen] [Eraser] [Lasso] [Note] [Text box] | [Undo] [Redo] | [Hide ⌃]`
+`[Smart highlighter] [Underline] [Strikeout] [Squiggly] [Pen] [Highlighter pen] [Eraser] [Select] [Lasso] [Note] [Text box] | [Undo] [Redo] | [Hide ⌃]`
 
 The tools and their behaviour are in §7, "Annotation toolbar (maintainer decisions 2026-11-28)".
 
@@ -223,7 +223,7 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
 - **Position:** the tool row sits under the app bar by default. On medium and expanded widths a handle at its end drags it to the **top,
   bottom, left or right** edge, with drop zones shown while dragging; on a side edge it becomes a vertical rail. The edge is remembered.
   Phones keep the row at the top (§7 "Phones").
-- **Tools, in order:** smart highlighter, underline, strikeout, squiggly, pen, highlighter pen, eraser, lasso, note, text box; then undo
+- **Tools, in order:** smart highlighter, underline, strikeout, squiggly, pen, highlighter pen, eraser, select, lasso, note, text box; then undo
   and redo; then a button that folds the row away. Every markup type is its own button, none hide in a submenu.
   - **A finger never annotates** (maintainer decision 2026-11-28): with any tool it scrolls, zooms and selects text, and the
     selection menu marks the text. The stylus (and the mouse on desktop) annotates, so there is no stylus-only switch.

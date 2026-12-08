@@ -138,6 +138,8 @@ class ToolGlyphPainter extends CustomPainter {
         if (outlined) _centred(canvas, TablerIcons.message, s, foreground);
       case AnnotationTool.eraser:
         _centred(canvas, TablerIcons.eraser, s, foreground);
+      case AnnotationTool.select:
+        _centred(canvas, TablerIcons.pointer, s, foreground);
       case AnnotationTool.lasso:
         _centred(canvas, TablerIcons.lasso, s, foreground);
     }

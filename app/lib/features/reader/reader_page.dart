@@ -166,7 +166,11 @@ class _ReaderPageState extends State<ReaderPage> {
   /// Records annotation commands, or null when the document cannot take
   /// them (still opening its editing instance, or read-only).
   void _onToolChanged() {
-    if (widget.tools?.active != AnnotationTool.lasso) _lasso?.clear();
+    // The select tool and the lasso share the selection (#280).
+    final active = widget.tools?.active;
+    if (active != AnnotationTool.lasso && active != AnnotationTool.select) {
+      _lasso?.clear();
+    }
   }
 
   void _showNoTextHint(AnnotationTools tools) {

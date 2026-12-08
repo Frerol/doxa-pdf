@@ -16,6 +16,8 @@ enum AnnotationTool {
   pen(ToolKind.pen),
   highlighterPen(ToolKind.pen),
   eraser(ToolKind.eraser),
+  // Selects with a tap, as the pen does with no tool (#280).
+  select(ToolKind.lasso),
   lasso(ToolKind.lasso),
   note(ToolKind.note);
 
@@ -34,7 +36,8 @@ enum AnnotationTool {
 
   bool get hasColour => kind != ToolKind.eraser && kind != ToolKind.lasso;
 
-  /// The lasso selects what is already there; it has nothing to preset.
+  /// The lasso and the select tool select what is already there; they
+  /// have nothing to preset.
   bool get hasPresets => kind != ToolKind.lasso;
 
   /// Whether the tool row offers the tool. The note tool waits for notes
@@ -298,7 +301,7 @@ List<ToolPreset> defaultPresets(AnnotationTool tool) => switch (tool) {
   AnnotationTool.note => [
     for (final colour in _highlights) ToolPreset(colour: colour),
   ],
-  AnnotationTool.lasso => const [],
+  AnnotationTool.select || AnnotationTool.lasso => const [],
 };
 
 /// Where presets are kept; `presets` table in the library database
