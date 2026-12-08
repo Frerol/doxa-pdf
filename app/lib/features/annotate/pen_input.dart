@@ -55,15 +55,16 @@ final class PenInput implements PageInput {
   /// (FR-INK-006).
   @override
   bool accepts(PointerDeviceKind kind) {
-    final tool = tools.active;
-    if (tool == null || tool.kind != ToolKind.pen || apply() == null) {
+    final tool = _activeTool;
+    if (tool.kind != ToolKind.pen || apply() == null) {
       return false;
     }
     return switch (kind) {
       PointerDeviceKind.stylus => true,
       // A finger never annotates: it scrolls, zooms and selects text
-      // (maintainer decision 2026-11-28). A mouse is the pen on desktop.
-      PointerDeviceKind.mouse => true,
+      // (maintainer decision 2026-11-28). A mouse is the pen on desktop
+      // once the pen is chosen; with no tool it pans.
+      PointerDeviceKind.mouse => tools.active != null,
       _ => false,
     };
   }
@@ -72,8 +73,8 @@ final class PenInput implements PageInput {
   void start(PageSample sample, PointerDeviceKind kind) {
     _reset();
     final layout = reader.layout;
-    final tool = tools.active;
-    if (layout == null || layout.pageCount == 0 || tool == null) return;
+    final tool = _activeTool;
+    if (layout == null || layout.pageCount == 0) return;
     final point = reader.toDocument(sample.position);
     final page = layout.pageAt(point);
     if (!layout.pageRect(page).contains(point)) return;
@@ -181,6 +182,10 @@ final class PenInput implements PageInput {
       lineStyle: preset.lineStyle,
     );
   }
+
+  /// The chosen tool; with none, the stylus writes with the pen (UX §7,
+  /// maintainer decision 2026-12-08, #280).
+  AnnotationTool get _activeTool => tools.active ?? AnnotationTool.pen;
 
   /// Whether the pointer reports pressure (a stylus).
   bool _hasPressure = false;

@@ -452,7 +452,11 @@ void main() {
     }
     expect(h.recorded, hasLength(1));
     expect(markups, isEmpty);
+    // With no tool the stylus still writes, with the pen (#280); the
+    // mouse pans and a finger never draws.
     h.tools.select(null);
-    expect(input.accepts(PointerDeviceKind.stylus), isFalse);
+    expect(input.accepts(PointerDeviceKind.stylus), isTrue);
+    expect(input.accepts(PointerDeviceKind.mouse), isFalse);
+    expect(input.accepts(PointerDeviceKind.touch), isFalse);
   });
 }
