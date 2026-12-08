@@ -257,20 +257,19 @@ void main() {
       await after.undo();
       expect(await after.engine.annotations(after.document, 0), isEmpty);
       expect(after.canUndo, isFalse);
+      // Back at the file's state: nothing is left to recover (#279).
+      expect(await recovered.journalFor(row.id), isNull);
       await after.redo();
       expect(await after.engine.annotations(after.document, 0), [
         first,
         second,
       ]);
+      // The log still replays onto the file as it is on disk.
       final journal = (await recovered.journalFor(row.id))!;
-      final commands = await recovered.journalCommands(journal);
-      expect(commands, hasLength(4));
       final replay = AnnotationStore();
-      for (final command in commands.take(3)) {
+      for (final command in await recovered.journalCommands(journal)) {
         replay.apply(command);
       }
-      expect(replay.page(0), isEmpty);
-      replay.apply(commands.last);
       expect(replay.page(0).values, [first, second]);
     },
   );
@@ -554,6 +553,26 @@ void main() {
     expect(document.identity, _before);
     expect(document.hasUnsavedChanges, isTrue);
     expect(await library.journalFor(row.id), isNotNull);
+  });
+
+  test('#279 undoing back to the saved state leaves nothing to save', () async {
+    final row = await _record(library, _source.path);
+    final engine = _ObservedEngine(_fake());
+    final session = await _session(library, row, engine, path: _source.path);
+    var notified = 0;
+    session.saveChanges.addListener(() => notified++);
+    await session.apply(AddAnnotations([_highlight(DoxaMarker.newId())]));
+    expect(session.needsSave, isTrue);
+    await session.undo();
+    expect(session.hasUnsavedChanges, isFalse);
+    expect(session.needsSave, isFalse);
+    expect(notified, greaterThan(1));
+    // Nothing is left to recover either.
+    expect(await library.journalFor(row.id), isNull);
+    await session.redo();
+    expect(session.needsSave, isTrue);
+    expect(await library.journalFor(row.id), isNotNull);
+    expect(engine.fake.saveLog, isEmpty);
   });
 
   test('FR-SAVE-001 waits for the quiet period and group closure', () async {

@@ -234,9 +234,28 @@ final class AnnotationSession implements ToolHistory {
       journalCommand: replacement == null ? _journalCommand(command) : command,
       replacement: replacement,
     ));
-    _pending = _pending.then((_) => _flushEdits()).catchError(onError);
+    _pending = _pending
+        .then((_) => _flushEdits())
+        .then((_) => _settleIfSaved())
+        .catchError(onError);
     _schedule();
     return _pending;
+  }
+
+  /// Undo or redo back to the last save leaves nothing to save or recover
+  /// (#279): the file already holds these annotations.
+  Future<void> _settleIfSaved() async {
+    if (_history.hasUnsavedChanges ||
+        _overwrite ||
+        _syncError != null ||
+        _unjournaled.isNotEmpty ||
+        _group != null) {
+      return;
+    }
+    await library.discardJournal(documentId);
+    _timer?.cancel();
+    _dirty = false;
+    _saveChanges.notify();
   }
 
   Future<void> _flushEdits() async {
