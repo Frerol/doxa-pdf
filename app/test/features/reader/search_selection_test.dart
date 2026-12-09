@@ -12,6 +12,7 @@ import 'package:doxa_pdf/features/reader/reader_view.dart';
 import 'package:doxa_pdf/features/reader/search_session.dart';
 import 'package:doxa_pdf/features/reader/text_selection.dart';
 import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -297,6 +298,49 @@ void main() {
       expect(find.text('Text copied.'), findsOneWidget);
       expect(find.text('Copy'), findsNothing);
     });
+
+    for (final byHandle in [false, true]) {
+      final gestureName = byHandle ? 'handle drag' : 'long-press drag';
+      testWidgets(
+        'FR-TEXT-004 hides the toolbar during a $gestureName (#293)',
+        (tester) async {
+          await show(tester);
+          final view = find.byType(ReaderView);
+          final origin = tester.getTopLeft(view);
+          final bar = find.byKey(const ValueKey('selection-bar'));
+          final magnifier = find.byKey(const ValueKey('selection-magnifier'));
+          final word = origin + charCentre(1);
+          final TestGesture gesture;
+          if (byHandle) {
+            await tester.longPressAt(word);
+            await settle(tester);
+            expect(bar, findsOneWidget);
+            final (_, end) = tester
+                .widget<ReaderView>(view)
+                .selection!
+                .handles()!;
+            gesture = await tester.startGesture(origin + end);
+          } else {
+            gesture = await tester.startGesture(word);
+            await tester.pump(kLongPressTimeout);
+            await settle(tester);
+          }
+
+          for (var i = 5; i <= 9; i++) {
+            await gesture.moveTo(origin + charCentre(i));
+            await tester.pump();
+          }
+          expect(magnifier, findsOneWidget);
+          expect(bar, findsNothing);
+
+          await gesture.up();
+          await tester.pump();
+          expect(magnifier, findsNothing);
+          expect(bar, findsOneWidget);
+          await settle(tester);
+        },
+      );
+    }
 
     testWidgets('Dictionary looks the selection up (FR-TEXT-008)', (
       tester,
