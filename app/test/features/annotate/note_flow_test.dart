@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import 'dart:io';
+
+import 'package:doxa_core/doxa_core.dart';
+import 'package:doxa_engine/doxa_engine.dart';
+import 'package:doxa_engine/testing.dart';
+import 'package:doxa_pdf/features/annotate/annotation_tools.dart';
+import 'package:doxa_pdf/features/library/library_database.dart';
+import 'package:doxa_pdf/features/library/library_repository.dart';
+import 'package:doxa_pdf/features/reader/annotation_session.dart';
+import 'package:doxa_pdf/features/reader/reader_controller.dart';
+import 'package:doxa_pdf/features/reader/reader_page.dart';
+import 'package:doxa_pdf/features/reader/reader_view.dart';
+import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
+import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
+import 'package:drift/native.dart';
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kDoubleTapTimeout;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../reader/test_images.dart';
+
+const _source = FileSource('book.pdf');
+const _identity = 'identity';
+
+void main() {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  late LibraryDatabase db;
+  late LibraryRepository library;
+
+  setUp(() async {
+    db = LibraryDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    await db.select(db.documents).get();
+    library = LibraryRepository(db);
+  });
+
+  tearDown(() => db.close());
+
+  /// The reader on one page whose text is "Doxa helps you study", with a
+  /// session that takes annotations.
+  Future<
+    ({AnnotationSession session, AnnotationTools tools, FakePdfEngine engine})
+  >
+  open(WidgetTester tester, {List<FakePage>? pages}) async {
+    tester.view
+      ..physicalSize = const Size(1280, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final row = (await tester.runAsync(
+      () => library.recordOpen(
+        identity: _identity,
+        uri: File(_source.path).absolute.uri.toString(),
+        displayName: 'Book.pdf',
+      ),
+    ))!;
+    final engine = FakePdfEngine({
+      _source.path: FakeDocument(
+        pages: pages ?? const [FakePage(text: 'Doxa helps you study')],
+      ),
+    });
+    final tools = AnnotationTools();
+    addTearDown(tools.dispose);
+    final decoder = await FakeDecoder.create(tester);
+    AnnotationSession? session;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: ReaderPage(
+          engine: Future.value(engine),
+          source: _source,
+          title: row.displayName,
+          decoder: decoder.call,
+          library: library,
+          libraryId: row.id,
+          journalLocation: row.uri,
+          openedIdentity: _identity,
+          tools: tools,
+          onAnnotationSession: (opened) => session = opened,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(session, isNotNull);
+    return (session: session!, tools: tools, engine: engine);
+  }
+
+  ReaderController readerOf(WidgetTester tester) =>
+      tester.widget<ReaderView>(find.byType(ReaderView)).controller;
+
+  /// Where [note]'s icon is on the screen.
+  Rect iconOnScreen(WidgetTester tester, TextNote note) {
+    final reader = readerOf(tester);
+    final box = reader.noteRect(note)!;
+    final origin = tester.getTopLeft(find.byType(ReaderView));
+    return Rect.fromPoints(
+      origin + (box.topLeft - reader.offset) * reader.zoom,
+      origin + (box.bottomRight - reader.offset) * reader.zoom,
+    );
+  }
+
+  List<TextNote> notes(AnnotationSession session) => [
+    ...session.annotations.page(0).values.whereType<TextNote>(),
+  ];
+
+  /// Lets the session's engine work finish.
+  Future<void> settle(WidgetTester tester) async {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> pickNoteTool(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('tool-note')));
+    await tester.pumpAndSettle();
+  }
+
+  Offset onPage(WidgetTester tester) =>
+      tester.getCenter(find.byType(ReaderView)) + const Offset(0, -100);
+
+  testWidgets('FR-NOTE-001 a stylus tap with the note tool places a note in '
+      "the preset's colour under the tap and opens its editor; the text is "
+      'one step to undo', (tester) async {
+    final (:session, :tools, engine: _) = await open(tester);
+    await pickNoteTool(tester);
+    final at = onPage(tester);
+    await tester.tapAt(at, kind: PointerDeviceKind.stylus);
+    await settle(tester);
+
+    final placed = notes(session).single;
+    expect(placed.byDoxa, isTrue);
+    expect(placed.color, tools.preset(AnnotationTool.note)!.colour & 0xFFFFFF);
+    expect(iconOnScreen(tester, placed).contains(at), isTrue);
+    expect(find.byKey(const ValueKey('note-editor')), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Check this proof');
+    await tester.tap(find.text('Done'));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('note-editor')), findsNothing);
+    expect(notes(session).single.contents, 'Check this proof');
+
+    await tester.runAsync(session.undo);
+    await tester.pumpAndSettle();
+    expect(notes(session).single.contents, isNot('Check this proof'));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-NOTE-001 a finger never places a note, and a drag of the '
+      'stylus places none', (tester) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    await pickNoteTool(tester);
+    final at = onPage(tester);
+    await tester.tapAt(at);
+    await settle(tester);
+    final gesture = await tester.startGesture(
+      at,
+      kind: PointerDeviceKind.stylus,
+    );
+    await gesture.moveBy(const Offset(80, 40));
+    await tester.pump();
+    await gesture.up();
+    await settle(tester);
+    expect(notes(session), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-NOTE-001 a tap on a note opens it with its text, with no '
+      'tool chosen; deleting it removes the note', (tester) async {
+    final (:session, :tools, engine: _) = await open(tester);
+    await pickNoteTool(tester);
+    await tester.tapAt(onPage(tester), kind: PointerDeviceKind.stylus);
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'Read again');
+    await tester.tap(find.text('Done'));
+    await settle(tester);
+    await pickNoteTool(tester);
+    expect(tools.active, isNull);
+
+    final note = notes(session).single;
+    await tester.tapAt(iconOnScreen(tester, note).center);
+    // A single tap: the page waits to see that no second one follows.
+    await tester.pump(kDoubleTapTimeout);
+    await settle(tester);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('note-editor')),
+        matching: find.text('Read again'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('Delete note'));
+    await settle(tester);
+    expect(notes(session), isEmpty);
+    expect(find.byKey(const ValueKey('note-editor')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-NOTE-001 a note keeps its size on screen and its corner on '
+      'the page at every zoom', (tester) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    await pickNoteTool(tester);
+    await tester.tapAt(onPage(tester), kind: PointerDeviceKind.stylus);
+    await settle(tester);
+    await tester.tap(find.text('Done'));
+    await settle(tester);
+    final note = notes(session).single;
+    final reader = readerOf(tester);
+    final before = iconOnScreen(tester, note);
+    final corner = reader
+        .documentRect(0, PdfRect(note.at.x, note.at.y, note.at.x, note.at.y))!
+        .topLeft;
+    reader.zoomTo(reader.zoom * 2);
+    await tester.pumpAndSettle();
+    final after = iconOnScreen(tester, note);
+    expect(after.size.width, closeTo(before.size.width, 0.01));
+    expect(reader.noteRect(note)!.topLeft, corner);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

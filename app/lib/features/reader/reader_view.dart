@@ -819,6 +819,11 @@ class ReaderPainter extends CustomPainter {
       }
       canvas.restore();
     }
+    // Sticky notes over everything else, the same size at every zoom.
+    for (final note in drawn.whereType<TextNote>()) {
+      final box = controller.noteRect(note);
+      if (box != null) paintNoteIcon(canvas, box, annotationColor(note));
+    }
   }
 
   void _draw(Canvas canvas, ui.Image image, Rect destination, Paint paint) {

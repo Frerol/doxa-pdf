@@ -1275,5 +1275,11 @@
     }
   },
   "fileChangedLater": "Later",
-  "fileOverwrite": "Overwrite"
+  "fileOverwrite": "Overwrite",
+  "noteHint": "Write a note",
+  "@noteHint": {
+    "description": "Placeholder of the sticky note editor (FR-NOTE-001)."
+  },
+  "noteDelete": "Delete note",
+  "noteDone": "Done"
 }

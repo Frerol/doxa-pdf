@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import 'dart:async';
+
+import 'package:doxa_core/doxa_core.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../l10n/gen/app_localizations.dart';
+import '../../src/icons/tabler_icons.g.dart';
+import '../reader/reader_controller.dart';
+import 'annotation_toolbar.dart';
+import 'markup_menu.dart';
+
+/// The editor of a sticky note (FR-NOTE-001): a card next to its icon on
+/// tablets, at the bottom on phones (docs/plan/05-ux-design.md §7). The
+/// text is written to the note as one step to undo when the editor
+/// closes; it closes by itself when the note is gone (deleted, undone).
+class NoteEditor extends StatefulWidget {
+  const NoteEditor({
+    super.key,
+    required this.reader,
+    required this.page,
+    required this.id,
+    required this.apply,
+    required this.onClose,
+    DateTime Function()? clock,
+  }) : clock = clock ?? DateTime.now;
+
+  final ReaderController reader;
+  final int page;
+  final String id;
+  final Future<void> Function(AnnotationCommand) apply;
+  final VoidCallback onClose;
+  final DateTime Function() clock;
+
+  @override
+  State<NoteEditor> createState() => _NoteEditorState();
+}
+
+class _NoteEditorState extends State<NoteEditor> {
+  late final _text = TextEditingController(text: _note?.contents ?? '');
+  bool _closed = false;
+
+  TextNote? get _note =>
+      switch (widget.reader.annotations.page(widget.page)[widget.id]) {
+        final TextNote note => note,
+        _ => null,
+      };
+
+  @override
+  void dispose() {
+    _commit();
+    _text.dispose();
+    super.dispose();
+  }
+
+  /// Writes the text to the note when it changed.
+  void _commit() {
+    if (_closed) return;
+    _closed = true;
+    final note = _note;
+    if (note == null || _text.text == (note.contents ?? '')) return;
+    unawaited(
+      widget.apply(
+        UpdateAnnotation(
+          before: note,
+          after: note.copyWith(contents: _text.text, modified: widget.clock()),
+        ),
+      ),
+    );
+  }
+
+  void _close() {
+    _commit();
+    widget.onClose();
+  }
+
+  void _delete(TextNote note) {
+    _closed = true;
+    widget.onClose();
+    unawaited(widget.apply(DeleteAnnotations([note])));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final reader = widget.reader;
+    return ListenableBuilder(
+      listenable: reader.repaint,
+      builder: (context, _) {
+        final note = _note;
+        final box = note == null ? null : reader.noteRect(note);
+        if (note == null || box == null) return const SizedBox.shrink();
+        final colours = Theme.of(context).colorScheme;
+        final card = Material(
+          key: const ValueKey('note-editor'),
+          elevation: 4,
+          borderRadius: BorderRadius.circular(16),
+          color: colours.surfaceContainerHigh,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: _text,
+                    autofocus: (note.contents ?? '').isEmpty,
+                    minLines: 3,
+                    maxLines: 8,
+                    keyboardType: TextInputType.multiline,
+                    decoration: InputDecoration(
+                      hintText: l10n.noteHint,
+                      border: InputBorder.none,
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(TablerIcons.trash),
+                        tooltip: l10n.noteDelete,
+                        onPressed: () => _delete(note),
+                      ),
+                      const Spacer(),
+                      TextButton(onPressed: _close, child: Text(l10n.noteDone)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        final padding = MediaQuery.paddingOf(context);
+        if (MediaQuery.sizeOf(context).width < compactToolbarWidth) {
+          final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+          return Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                8,
+                0,
+                8,
+                8 + (keyboard > padding.bottom ? keyboard : padding.bottom),
+              ),
+              child: card,
+            ),
+          );
+        }
+        final screen = Rect.fromPoints(
+          (box.topLeft - reader.offset) * reader.zoom,
+          (box.bottomRight - reader.offset) * reader.zoom,
+        );
+        return CustomSingleChildLayout(
+          delegate: FloatingBarLayout(screen, padding),
+          child: SizedBox(width: 360, child: card),
+        );
+      },
+    );
+  }
+}

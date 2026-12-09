@@ -554,6 +554,19 @@ final class ReaderController {
     ).shift(pageRect.topLeft);
   }
 
+  /// Where [note]'s icon is drawn, in document units: from the note's
+  /// top-left corner, upright and the same size on screen at every zoom
+  /// (FR-NOTE-001, `/NoZoom` and `/NoRotate`). Null until its page's
+  /// details have loaded.
+  Rect? noteRect(TextNote note) {
+    final at = note.at;
+    final corner = documentRect(
+      note.pageIndex,
+      PdfRect(at.x, at.y, at.x, at.y),
+    )?.topLeft;
+    return corner == null ? null : corner & Size.square(noteIconSize / zoom);
+  }
+
   /// The matrix from PDF user space of [page] to document units, or null
   /// until the page's details have loaded.
   Float64List? userToDocument(int page) {

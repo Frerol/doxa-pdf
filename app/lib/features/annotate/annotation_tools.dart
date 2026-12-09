@@ -40,11 +40,6 @@ enum AnnotationTool {
   /// have nothing to preset.
   bool get hasPresets => kind != ToolKind.lasso;
 
-  /// Whether the tool row offers the tool. The note tool waits for notes
-  /// in alpha 3 (#209): it is kept, with its glyph and presets, so it only
-  /// has to be offered again.
-  bool get offered => this != note;
-
   /// The width range of the style panel's slider, in PDF points.
   ({double min, double max}) get widthRange => switch (this) {
     smartHighlighter || highlighterPen => (min: 4, max: 40),
