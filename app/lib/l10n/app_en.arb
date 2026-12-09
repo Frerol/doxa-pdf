@@ -131,6 +131,28 @@
   "@navigationPanel": {
     "description": "Tooltip of the button that opens the outline and thumbnails panel."
   },
+  "bookmarksTab": "Bookmarks",
+  "bookmarksEmpty": "No bookmarks yet.",
+  "bookmarkAdd": "Add bookmark",
+  "bookmarkRemove": "Remove bookmark",
+  "bookmarkNameTitle": "Name bookmark",
+  "bookmarkOptionalName": "Name (optional)",
+  "bookmarkSave": "Save",
+  "bookmarkActions": "Bookmark actions",
+  "bookmarkRename": "Rename",
+  "bookmarkDelete": "Delete",
+  "bookmarkMarked": "Bookmarked",
+  "bookmarkWriteFailed": "Could not update the bookmark.",
+  "bookmarksLoadFailed": "Could not load bookmarks.",
+  "bookmarkPageLabel": "Page {label}",
+  "@bookmarkPageLabel": {
+    "description": "Page label in a bookmark row.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "outlineTab": "Contents",
   "outlineSearch": "Search contents",
   "outlineExpandAll": "Expand all",
