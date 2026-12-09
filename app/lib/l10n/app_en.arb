@@ -508,6 +508,19 @@
   "@removeFromRecents": {
     "description": "Hides a document from the Recents tab; its reading state is kept."
   },
+  "removeRecentUnsaved": "This document has unsaved changes. Save or discard them first to remove it from Recents.",
+  "@removeRecentUnsaved": {
+    "description": "Shown when unsaved changes keep a document in Recents."
+  },
+  "removeRecentSelectionUnsaved": "{count, plural, =1{1 document has unsaved changes. Save or discard them first to remove it from Recents.} other{{count} documents have unsaved changes. Save or discard them first to remove these documents from Recents.}}",
+  "@removeRecentSelectionUnsaved": {
+    "description": "Shown when unsaved changes keep selected documents in Recents after a bulk removal.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "libraryCannotReopen": "This document can no longer be opened from here. Open it again with Open file.",
   "@libraryCannotReopen": {
     "description": "Shown when a recent document's file or access permission is gone."

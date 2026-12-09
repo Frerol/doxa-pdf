@@ -250,12 +250,12 @@ final class DocumentActions {
       DocumentFileError.failed => l10n.fileActionFailed,
     });
   }
+}
 
-  void _show(BuildContext context, String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
+void _show(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
 }
 
 /// Asks for a new file name; pops it, already checked by [renameTarget].
@@ -528,7 +528,11 @@ class DocumentRowActions extends StatelessWidget {
       case _ToggleFavorite():
         unawaited(library?.setFavorite(document.id, !document.favorite));
       case _RemoveFromRecents():
-        unawaited(library?.removeFromRecents(document.id));
+        if (document.hasUnsavedChanges) {
+          _show(context, AppLocalizations.of(context).removeRecentUnsaved);
+        } else {
+          unawaited(library?.removeFromRecents(document.id));
+        }
       case _OnFile(:final action):
         unawaited(
           runFileAction(
