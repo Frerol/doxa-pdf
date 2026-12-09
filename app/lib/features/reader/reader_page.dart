@@ -1490,10 +1490,13 @@ class _SelectionBar extends StatelessWidget {
       valueListenable: selection.selection,
       builder: (context, selected, _) {
         if (selected == null) return const SizedBox.shrink();
-        // Only this small bar rebuilds while the view moves.
+        // Keep the toolbar out of the magnifier's way during a drag (#293).
         return ListenableBuilder(
-          listenable: reader.repaint,
+          listenable: Listenable.merge([reader.repaint, selection.dragPoint]),
           builder: (context, _) {
+            if (selection.dragPoint.value != null) {
+              return const SizedBox.shrink();
+            }
             final bounds = selection.bounds();
             if (bounds == null) return const SizedBox.shrink();
             final scope = DictionaryScope.maybeOf(context);
