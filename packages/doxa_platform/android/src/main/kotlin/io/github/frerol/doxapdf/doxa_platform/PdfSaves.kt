@@ -3,13 +3,18 @@
 package io.github.frerol.doxapdf.doxa_platform
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract.Document
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.system.ErrnoException
 import android.system.OsConstants
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.InputStream
 import java.security.DigestInputStream
 import java.security.MessageDigest
@@ -65,27 +70,23 @@ internal class PdfSaves(private val context: Context) {
 
     /**
      * The size and last change of [uri], or null when the provider no longer
-     * has it (FR-FILE-008). A lost grant fails with permissionLost.
+     * has it (FR-FILE-008). An unavailable query fails the probe.
+     * A lost grant fails with permissionLost.
      */
     fun documentState(uri: String, callback: (Result<PlatformDocumentState?>) -> Unit) =
         perform(callback) {
-            val projection = arrayOf(Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)
             try {
-                resolver.query(contentUri(uri), projection, null, null, null)?.use { cursor ->
+                // Providers expose different metadata columns for the same file.
+                val cursor = resolver.query(contentUri(uri), null, null, null, null)
+                    ?: throw FlutterError("failed")
+                cursor.use {
                     if (!cursor.moveToFirst()) return@use null
-                    fun long(column: String): Long {
+                    documentStateFromColumns { column ->
                         val index = cursor.getColumnIndex(column)
-                        return if (index < 0 || cursor.isNull(index)) -1 else cursor.getLong(index)
+                        if (index < 0) null else cursor.getString(index)?.toLongOrNull()
                     }
-                    PlatformDocumentState(
-                        size = long(Document.COLUMN_SIZE),
-                        lastModified = long(Document.COLUMN_LAST_MODIFIED),
-                    )
                 }
-            } catch (_: java.io.FileNotFoundException) {
-                null
-            } catch (_: IllegalArgumentException) {
-                // Some providers reject a query for a document they deleted.
+            } catch (_: FileNotFoundException) {
                 null
             }
         }
@@ -94,17 +95,29 @@ internal class PdfSaves(private val context: Context) {
         worker.shutdown()
     }
 
-    private fun writeRestriction(uri: Uri): String? {
-        if (resolver.persistedUriPermissions.none {
-                it.isWritePermission && grantCovers(it.uri.toString(), uri.toString())
-            }
-        ) return "permissionLost"
+    private fun writeRestriction(uri: Uri): String? = writeRestrictionFor(
+        persistedWrite = resolver.persistedUriPermissions.any {
+            it.isWritePermission && grantCovers(it.uri.toString(), uri.toString())
+        },
+        temporaryWrite = {
+            context.checkCallingOrSelfUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) ==
+                PackageManager.PERMISSION_GRANTED
+        },
+        flags = { documentFlags(uri) },
+        opensForWrite = { opensForWrite(uri) },
+    )
 
-        val flags = resolver.query(uri, arrayOf(Document.COLUMN_FLAGS), null, null, null)?.use { cursor ->
+    /**
+     * The DocumentsContract flags of [uri], or null when its provider has
+     * none: MediaStore rejects a query for the flags column (#291).
+     */
+    private fun documentFlags(uri: Uri): Int? = try {
+        resolver.query(uri, null, null, null, null)?.use { cursor ->
             val column = cursor.getColumnIndex(Document.COLUMN_FLAGS)
-            if (cursor.moveToFirst() && column >= 0) cursor.getInt(column) else null
+            if (cursor.moveToFirst() && column >= 0 && !cursor.isNull(column)) cursor.getInt(column) else null
         }
-        return writeVerdict(flags) { opensForWrite(uri) }
+    } catch (_: IllegalArgumentException) {
+        null
     }
 
     /** Opens [uri] with "rw", which neither truncates nor writes, and closes it. */
@@ -145,6 +158,15 @@ internal class PdfSaves(private val context: Context) {
     }
 }
 
+/** Reads the available metadata for an existing row (FR-FILE-008). */
+internal fun documentStateFromColumns(readLong: (String) -> Long?): PlatformDocumentState =
+    PlatformDocumentState(
+        size = readLong(OpenableColumns.SIZE) ?: -1,
+        lastModified = readLong(Document.COLUMN_LAST_MODIFIED)
+            ?: readLong(MediaStore.MediaColumns.DATE_MODIFIED)?.let { it * 1_000 }
+            ?: -1,
+    )
+
 /**
  * Null when a document with these [flags] (null when the provider gave
  * none) can be written, else "readOnly". Some providers write documents
@@ -152,6 +174,21 @@ internal class PdfSaves(private val context: Context) {
  * Recent and Documents roots, on Android 16), so a missing flag is
  * checked with [opensForWrite].
  */
+/**
+ * Null when the document can be written, else why not. Another app's
+ * "Open with" grants write access only while the grant lasts, without a
+ * persistable grant (#291): it counts as long as it does.
+ */
+internal fun writeRestrictionFor(
+    persistedWrite: Boolean,
+    temporaryWrite: () -> Boolean,
+    flags: () -> Int?,
+    opensForWrite: () -> Boolean,
+): String? {
+    if (!persistedWrite && !temporaryWrite()) return "permissionLost"
+    return writeVerdict(flags(), opensForWrite)
+}
+
 internal fun writeVerdict(flags: Int?, opensForWrite: () -> Boolean): String? = when {
     flags != null && flags and Document.FLAG_SUPPORTS_WRITE != 0 -> null
     opensForWrite() -> null
