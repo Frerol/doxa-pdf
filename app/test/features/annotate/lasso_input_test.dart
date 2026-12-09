@@ -130,7 +130,7 @@ void main() {
   ) async {
     final l = await _setUp(tester);
     await _drag(tester, l, _around);
-    final before = l.lasso.selection.value!.annotations.single;
+    final before = l.lasso.selection.value!.annotations.single as InkAnnotation;
     await _drag(
       tester,
       l,
@@ -158,7 +158,7 @@ void main() {
     final l = await _setUp(tester);
     await _drag(tester, l, _around);
     final selection = l.lasso.selection.value!;
-    final before = selection.annotations.single;
+    final before = selection.annotations.single as InkAnnotation;
     final [corner, _, opposite, _] = selection.box;
     // Pull the corner away from the opposite one, doubling the diagonal.
     final far = PdfPoint(
@@ -190,7 +190,7 @@ void main() {
         if (!snap) l.h.tools.lassoRotationSnap = false;
         await _drag(tester, l, _around);
         final selection = l.lasso.selection.value!;
-        final before = selection.annotations.single;
+        final before = selection.annotations.single as InkAnnotation;
         final corners = [
           for (final p in selection.box) screenOf(l.h.reader, p),
         ];
@@ -235,7 +235,8 @@ void main() {
       'after a free turn', (tester) async {
     final l = await _setUp(tester);
     await _drag(tester, l, _around);
-    final original = l.lasso.selection.value!.annotations.single;
+    final original =
+        l.lasso.selection.value!.annotations.single as InkAnnotation;
 
     /// Turns the selection by [degrees] with its rotation handle.
     Future<void> turn(double degrees) async {
@@ -268,7 +269,7 @@ void main() {
     await turn(25);
     l.h.tools.lassoRotationSnap = true;
     await turn(22);
-    final after = l.lasso.selection.value!.annotations.single;
+    final after = l.lasso.selection.value!.annotations.single as InkAnnotation;
     final a = original.strokes.single.points, b = after.strokes.single.points;
     final was = math.atan2(a[1].y - a[0].y, a[1].x - a[0].x);
     final now = math.atan2(b[1].y - b[0].y, b[1].x - b[0].x);

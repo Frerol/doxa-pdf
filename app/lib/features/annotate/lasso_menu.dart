@@ -234,7 +234,7 @@ class PasteMenu extends StatelessWidget {
     );
   }
 
-  /// The copied ink, new and centred on [target], then selected.
+  /// The copied ink and notes, new and centred on [target], then selected.
   void _paste(PasteTarget target) {
     final copied = tools.clipboard;
     lasso.pasteAt.value = null;
@@ -251,26 +251,36 @@ class PasteMenu extends StatelessWidget {
       target.point.y - (bottom + top) / 2,
     );
     final now = DateTime.now();
-    final pasted = [
-      for (final a in copied)
-        (transformAnnotation(a, move) as InkAnnotation).copyWith(modified: now),
-    ];
     final added = [
-      for (final a in pasted)
-        InkAnnotation(
-          id: DoxaMarker.newId(),
-          pageIndex: target.page,
-          strokes: a.strokes,
-          width: a.width,
-          tool: a.tool,
-          lineStyle: a.lineStyle,
-          color: a.color,
-          opacity: a.opacity,
-          author: tools.author,
-          modified: now,
-          byDoxa: true,
-        ),
-    ];
+      for (final a in copied)
+        switch (transformAnnotation(a, move)) {
+          final InkAnnotation a => InkAnnotation(
+            id: DoxaMarker.newId(),
+            pageIndex: target.page,
+            strokes: a.strokes,
+            width: a.width,
+            tool: a.tool,
+            lineStyle: a.lineStyle,
+            color: a.color,
+            opacity: a.opacity,
+            author: tools.author,
+            modified: now,
+            byDoxa: true,
+          ),
+          final TextNote a => TextNote(
+            id: DoxaMarker.newId(),
+            pageIndex: target.page,
+            at: a.at,
+            color: a.color,
+            opacity: a.opacity,
+            contents: a.contents,
+            author: tools.author,
+            modified: now,
+            byDoxa: true,
+          ),
+          _ => null,
+        },
+    ].nonNulls.toList();
     unawaited(
       apply(AddAnnotations(added))
           .then((_) => lasso.select(target.page, added)),
@@ -278,14 +288,14 @@ class PasteMenu extends StatelessWidget {
   }
 }
 
-/// Recolours the selected ink and sets its width (§7, "Lasso").
+/// Recolours the selection and sets the width of its ink (§7, "Lasso").
 Future<void> showLassoStylePanel(
   BuildContext context, {
   required LassoInput lasso,
   required Future<void> Function(AnnotationCommand) apply,
 }) {
   final l10n = AppLocalizations.of(context);
-  Future<void> change(InkAnnotation Function(InkAnnotation) edit) async {
+  Future<void> change(Annotation Function(Annotation) edit) async {
     final selection = lasso.selection.value;
     if (selection == null) return;
     final after = [for (final a in selection.annotations) edit(a)];
@@ -304,9 +314,9 @@ Future<void> showLassoStylePanel(
       final selection = lasso.selection.value;
       if (selection == null) return const SizedBox.shrink();
       final first = selection.annotations.first;
-      final highlights = selection.annotations.every(
-        (a) => a.tool == InkTool.highlighter,
-      );
+      final inks = selection.annotations.whereType<InkAnnotation>().toList();
+      // Notes take the highlighter colours, as their presets do.
+      final highlights = inks.every((a) => a.tool == InkTool.highlighter);
       final colour = 0xFF000000 | (first.color ?? 0);
       return SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
@@ -328,8 +338,17 @@ Future<void> showLassoStylePanel(
                 for (final swatch in presetSwatchesFor(highlights: highlights))
                   InkResponse(
                     key: ValueKey('lasso-swatch-$swatch'),
-                    onTap: () =>
-                        change((a) => a.copyWith(color: swatch & 0xFFFFFF)),
+                    onTap: () => change(
+                      (a) => switch (a) {
+                        final InkAnnotation a => a.copyWith(
+                          color: swatch & 0xFFFFFF,
+                        ),
+                        final TextNote a => a.copyWith(
+                          color: swatch & 0xFFFFFF,
+                        ),
+                        _ => a,
+                      },
+                    ),
                     radius: 22,
                     child: Container(
                       width: 36,
@@ -348,17 +367,21 @@ Future<void> showLassoStylePanel(
                   ),
               ],
             ),
-            const SizedBox(height: 16),
-            Text(l10n.toolStyleWidth),
-            _WidthSlider(
-              initial: first.width,
-              range:
-                  (highlights
-                          ? AnnotationTool.highlighterPen
-                          : AnnotationTool.pen)
-                      .widthRange,
-              onChanged: (width) => change((a) => a.copyWith(width: width)),
-            ),
+            if (inks.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(l10n.toolStyleWidth),
+              _WidthSlider(
+                initial: inks.first.width,
+                range:
+                    (highlights
+                            ? AnnotationTool.highlighterPen
+                            : AnnotationTool.pen)
+                        .widthRange,
+                onChanged: (width) => change(
+                  (a) => a is InkAnnotation ? a.copyWith(width: width) : a,
+                ),
+              ),
+            ],
           ],
         ),
       );

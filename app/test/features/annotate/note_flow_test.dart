@@ -123,6 +123,23 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// A stylus stroke through [points], in small steps.
+  Future<void> stylusThrough(WidgetTester tester, List<Offset> points) async {
+    final gesture = await tester.startGesture(
+      points.first,
+      kind: PointerDeviceKind.stylus,
+    );
+    for (final (i, to) in points.indexed.skip(1)) {
+      final from = points[i - 1];
+      for (var step = 1; step <= 6; step++) {
+        await gesture.moveTo(Offset.lerp(from, to, step / 6)!);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+  }
+
   Future<void> pickNoteTool(WidgetTester tester) async {
     await tester.tap(find.byKey(const ValueKey('tool-note')));
     await tester.pumpAndSettle();
@@ -223,6 +240,45 @@ void main() {
     await tester.runAsync(session.undo);
     await tester.pumpAndSettle();
     expect(notes(session).single.color, before);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-NOTE-001 FR-INK-008 the lasso selects a note and moves '
+      'it, one step to undo', (tester) async {
+    final (:session, :tools, engine: _) = await open(tester);
+    await pickNoteTool(tester);
+    await tester.tapAt(onPage(tester), kind: PointerDeviceKind.stylus);
+    await settle(tester);
+    await tester.tap(find.text('Done'));
+    await settle(tester);
+    final note = notes(session).single;
+    final icon = iconOnScreen(tester, note);
+
+    await tester.tap(find.byKey(const ValueKey('tool-lasso')));
+    await tester.pumpAndSettle();
+    final loop = icon.inflate(30);
+    await stylusThrough(tester, [
+      loop.topLeft,
+      loop.topRight,
+      loop.bottomRight,
+      loop.bottomLeft,
+      loop.topLeft,
+    ]);
+    expect(find.byKey(const ValueKey('lasso-menu')), findsOneWidget);
+
+    await stylusThrough(tester, [
+      icon.center,
+      icon.center + const Offset(120, 60),
+    ]);
+    await settle(tester);
+    final moved = iconOnScreen(tester, notes(session).single);
+    expect(moved.center.dx, closeTo(icon.center.dx + 120, 1));
+    expect(moved.center.dy, closeTo(icon.center.dy + 60, 1));
+    expect(moved.size.width, closeTo(icon.size.width, 0.01));
+
+    await tester.runAsync(session.undo);
+    await tester.pumpAndSettle();
+    expect(notes(session).single.at, note.at);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

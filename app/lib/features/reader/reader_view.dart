@@ -942,6 +942,15 @@ class LiveStrokePainter extends CustomPainter {
         }
       }
       canvas.restore();
+      for (final note in lasso.moving.whereType<TextNote>()) {
+        final box = controller.noteRect(note);
+        if (box == null) continue;
+        paintNoteIcon(
+          canvas,
+          (box.topLeft - offset) * controller.zoom & box.size * controller.zoom,
+          annotationColor(note),
+        );
+      }
     }
     final line = Paint()
       ..style = PaintingStyle.stroke
