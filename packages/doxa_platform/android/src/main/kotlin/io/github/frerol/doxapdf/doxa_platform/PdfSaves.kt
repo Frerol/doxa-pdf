@@ -7,9 +7,12 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract.Document
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.system.ErrnoException
 import android.system.OsConstants
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.InputStream
 import java.security.DigestInputStream
 import java.security.MessageDigest
@@ -65,27 +68,23 @@ internal class PdfSaves(private val context: Context) {
 
     /**
      * The size and last change of [uri], or null when the provider no longer
-     * has it (FR-FILE-008). A lost grant fails with permissionLost.
+     * has it (FR-FILE-008). An unavailable query fails the probe.
+     * A lost grant fails with permissionLost.
      */
     fun documentState(uri: String, callback: (Result<PlatformDocumentState?>) -> Unit) =
         perform(callback) {
-            val projection = arrayOf(Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)
             try {
-                resolver.query(contentUri(uri), projection, null, null, null)?.use { cursor ->
+                // Providers expose different metadata columns for the same file.
+                val cursor = resolver.query(contentUri(uri), null, null, null, null)
+                    ?: throw FlutterError("failed")
+                cursor.use {
                     if (!cursor.moveToFirst()) return@use null
-                    fun long(column: String): Long {
+                    documentStateFromColumns { column ->
                         val index = cursor.getColumnIndex(column)
-                        return if (index < 0 || cursor.isNull(index)) -1 else cursor.getLong(index)
+                        if (index < 0) null else cursor.getString(index)?.toLongOrNull()
                     }
-                    PlatformDocumentState(
-                        size = long(Document.COLUMN_SIZE),
-                        lastModified = long(Document.COLUMN_LAST_MODIFIED),
-                    )
                 }
-            } catch (_: java.io.FileNotFoundException) {
-                null
-            } catch (_: IllegalArgumentException) {
-                // Some providers reject a query for a document they deleted.
+            } catch (_: FileNotFoundException) {
                 null
             }
         }
@@ -144,6 +143,15 @@ internal class PdfSaves(private val context: Context) {
         }
     }
 }
+
+/** Reads the available metadata for an existing row (FR-FILE-008). */
+internal fun documentStateFromColumns(readLong: (String) -> Long?): PlatformDocumentState =
+    PlatformDocumentState(
+        size = readLong(OpenableColumns.SIZE) ?: -1,
+        lastModified = readLong(Document.COLUMN_LAST_MODIFIED)
+            ?: readLong(MediaStore.MediaColumns.DATE_MODIFIED)?.let { it * 1_000 }
+            ?: -1,
+    )
 
 /**
  * Null when a document with these [flags] (null when the provider gave
