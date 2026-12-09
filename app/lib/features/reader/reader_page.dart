@@ -205,6 +205,9 @@ class _ReaderPageState extends State<ReaderPage> {
   /// The sticky note whose editor is open (FR-NOTE-001).
   ({int page, String id})? _openNote;
 
+  /// The note tool's input, which also places notes on a finger tap.
+  NoteInput? _notes;
+
   void _showNote(TextNote note) {
     if (!mounted) return;
     _selection?.clear();
@@ -282,6 +285,10 @@ class _ReaderPageState extends State<ReaderPage> {
     if (noteAt(c, position) case final note?) {
       _showNote(note);
       return true;
+    }
+    // The note tool places a note under a finger tap (FR-NOTE-001).
+    if (widget.tools?.active?.kind == ToolKind.note) {
+      return _notes?.placeAt(position) ?? false;
     }
     final layout = c.layout;
     if (layout == null) return false;
@@ -438,7 +445,7 @@ class _ReaderPageState extends State<ReaderPage> {
           tools: tools,
           apply: () => _recorder(controller),
         ),
-        NoteInput(
+        _notes = NoteInput(
           reader: controller,
           tools: tools,
           apply: () => _recorder(controller),

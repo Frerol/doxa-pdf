@@ -28,10 +28,14 @@ TextNote? noteAt(ReaderController reader, Offset position) {
   return null;
 }
 
-/// The note tool (FR-NOTE-001): a stylus tap (or a mouse click) places a
-/// sticky note in the preset's colour, centred on the tap, and [onPlaced]
-/// opens its editor. A tap on a note already there opens that note
-/// instead ([onNote]). A drag places nothing.
+/// The note tool (FR-NOTE-001): a tap places a sticky note in the preset's
+/// colour, centred on the tap, and [onPlaced] opens its editor. A tap on a
+/// note already there opens that note instead ([onNote]). A drag places
+/// nothing.
+///
+/// It takes the stylus and the mouse. A finger tap comes through the page's
+/// tap ([placeAt]), so a finger drag still scrolls (maintainer decision
+/// 2026-12-09: the note tool is a finger tool too).
 final class NoteInput implements PageInput {
   NoteInput({
     required this.reader,
@@ -89,10 +93,17 @@ final class NoteInput implements PageInput {
       onNote(note);
       return;
     }
+    placeAt(position);
+  }
+
+  /// Places a note centred on [position] (view coordinates); whether there
+  /// was a page there to take it.
+  bool placeAt(Offset position) {
     final note = _noteAt(position);
     final record = apply();
-    if (note == null || record == null) return;
+    if (note == null || record == null) return false;
     unawaited(record(AddAnnotations([note])).then((_) => onPlaced(note)));
+    return true;
   }
 
   @override

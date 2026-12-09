@@ -9,6 +9,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../src/icons/tabler_icons.g.dart';
 import '../reader/reader_controller.dart';
 import 'annotation_toolbar.dart';
+import 'lasso_menu.dart';
 import 'markup_menu.dart';
 import 'preset_style_panel.dart';
 
@@ -100,9 +101,12 @@ class _NoteEditorState extends State<NoteEditor> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final reader = widget.reader;
-    return ListenableBuilder(
-      listenable: reader.repaint,
-      builder: (context, _) {
+    // FollowView, not a ListenableBuilder: the reader notifies while it
+    // is laid out when the keyboard resizes it, and a rebuild then would
+    // leave the editor stuck on screen.
+    return FollowView(
+      view: reader.repaint,
+      builder: (context) {
         final note = _note;
         final box = note == null ? null : reader.noteRect(note);
         if (note == null || box == null) return const SizedBox.shrink();

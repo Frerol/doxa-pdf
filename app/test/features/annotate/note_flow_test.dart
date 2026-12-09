@@ -175,22 +175,49 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('FR-NOTE-001 a finger never places a note, and a drag of the '
-      'stylus places none', (tester) async {
+  testWidgets('FR-NOTE-001 the editor keeps working while the keyboard '
+      'resizes the reader', (tester) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    await pickNoteTool(tester);
+    await tester.tapAt(onPage(tester), kind: PointerDeviceKind.stylus);
+    await settle(tester);
+    // The keyboard opens: the reader shrinks while it is laid out.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 400);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Typed');
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('note-editor')),
+        matching: find.text('Typed'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Done'));
+    await settle(tester);
+    expect(notes(session).single.contents, 'Typed');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-NOTE-001 a finger tap with the note tool places a note, '
+      'and a finger drag scrolls without placing one', (tester) async {
     final (:session, tools: _, engine: _) = await open(tester);
     await pickNoteTool(tester);
     final at = onPage(tester);
-    await tester.tapAt(at);
-    await settle(tester);
-    final gesture = await tester.startGesture(
-      at,
-      kind: PointerDeviceKind.stylus,
-    );
-    await gesture.moveBy(const Offset(80, 40));
-    await tester.pump();
-    await gesture.up();
+    final reader = readerOf(tester);
+    final offset = reader.offset;
+    await tester.dragFrom(at, const Offset(0, -150));
     await settle(tester);
     expect(notes(session), isEmpty);
+    expect(reader.offset, isNot(offset));
+
+    await tester.tapAt(at);
+    // A single tap: the page waits to see that no second one follows.
+    await tester.pump(kDoubleTapTimeout);
+    await settle(tester);
+    final placed = notes(session).single;
+    expect(iconOnScreen(tester, placed).contains(at), isTrue);
+    expect(find.byKey(const ValueKey('note-editor')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
