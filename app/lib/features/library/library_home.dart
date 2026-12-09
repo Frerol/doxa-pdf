@@ -701,8 +701,16 @@ class _LibraryHomeState extends State<LibraryHome> {
           icon: const Icon(TablerIcons.playlistX),
           tooltip: l10n.removeFromRecents,
           onPressed: () => _onSelected((documents) async {
+            var unsavedCount = 0;
             for (final d in documents) {
-              await library.removeFromRecents(d.id);
+              if (d.hasUnsavedChanges) {
+                unsavedCount++;
+              } else {
+                await library.removeFromRecents(d.id);
+              }
+            }
+            if (unsavedCount > 0) {
+              _showMessage(l10n.removeRecentSelectionUnsaved(unsavedCount));
             }
           }),
         ),

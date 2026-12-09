@@ -120,6 +120,8 @@
   "addToFavorites": "Adicionar aos favoritos",
   "removeFromFavorites": "Remover dos favoritos",
   "removeFromRecents": "Remover dos recentes",
+  "removeRecentUnsaved": "Este documento tem alterações não salvas. Salve ou descarte as alterações antes de removê-lo dos Recentes.",
+  "removeRecentSelectionUnsaved": "{count, plural, =1{1 documento tem alterações não salvas. Salve ou descarte as alterações antes de removê-lo dos Recentes.} other{{count} documentos têm alterações não salvas. Salve ou descarte as alterações antes de removê-los dos Recentes.}}",
   "libraryCannotReopen": "Não é mais possível abrir este documento daqui. Abra-o de novo com Abrir arquivo.",
   "libraryFolders": "Pastas",
   "addFolder": "Adicionar pasta",

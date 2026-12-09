@@ -19,7 +19,7 @@ import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
 import 'package:doxa_pdf/src/doxa_app.dart';
 import 'package:doxa_platform/doxa_platform.dart';
 import 'package:doxa_platform/doxa_platform_platform_interface.dart';
-import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/drift.dart' show DatabaseConnection, Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -276,6 +276,34 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> seedRecent(int id, String name, {bool unsaved = false}) async {
+    final picked = pdf(id, name);
+    final row = await library.recordOpen(
+      identity: 'id:${picked.path}',
+      displayName: picked.displayName,
+      uri: picked.uri,
+    );
+    if (!unsaved) return;
+    await library.appendJournal(
+      JournalSessionsCompanion.insert(
+        documentId: Value(row.id),
+        baseIdentity: row.identity,
+        location: journalLocationOf(picked.uri),
+        displayName: row.displayName,
+        startedAt: now,
+      ),
+      AddAnnotations([
+        TextMarkup(
+          id: 'pending-highlight',
+          pageIndex: 0,
+          kind: MarkupKind.highlight,
+          quads: [PdfQuad.fromRect(const PdfRect(10, 10, 20, 20))],
+          byDoxa: true,
+        ),
+      ]),
+    );
+  }
+
   group('recents (FR-FILE-004, FR-BOOK-002)', () {
     testWidgets('an opened document is listed with its progress', (
       tester,
@@ -315,6 +343,28 @@ void main() {
       await backHome(tester);
       await seeAll(tester, 'favorites');
       expect(find.text('Calculus.pdf'), findsOneWidget);
+    });
+
+    testWidgets('#298 removing a document with unsaved changes shows a hint', (
+      tester,
+    ) async {
+      await tester.runAsync(() => seedRecent(1, 'Calculus.pdf', unsaved: true));
+      await launch(tester);
+      await seeAll(tester, 'recents');
+
+      await tester.tap(find.byTooltip('Show menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove from recents'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Calculus.pdf'), findsOneWidget);
+      expect(
+        find.text(
+          'This document has unsaved changes. '
+          'Save or discard them first to remove it from Recents.',
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('the name filter ignores case and accents', (tester) async {
@@ -960,6 +1010,38 @@ void main() {
       expect(find.text('Physics.pdf'), findsNothing);
       expect(files.calls, isEmpty);
     });
+
+    testWidgets(
+      '#298 removing a mixed selection explains why unsaved documents stay',
+      (tester) async {
+        await tester.runAsync(() async {
+          await seedRecent(1, 'Calculus.pdf', unsaved: true);
+          await seedRecent(2, 'Physics.pdf', unsaved: true);
+          await seedRecent(3, 'Algebra.pdf');
+        });
+        await launch(tester);
+        await seeAll(tester, 'recents');
+
+        await tester.longPress(find.text('Calculus.pdf'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Physics.pdf'));
+        await tester.tap(find.text('Algebra.pdf'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Remove from recents'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Calculus.pdf'), findsOneWidget);
+        expect(find.text('Physics.pdf'), findsOneWidget);
+        expect(find.text('Algebra.pdf'), findsNothing);
+        expect(
+          find.text(
+            '2 documents have unsaved changes. '
+            'Save or discard them first to remove these documents from Recents.',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('PDFs selected in a folder move together to one folder', (
       tester,
