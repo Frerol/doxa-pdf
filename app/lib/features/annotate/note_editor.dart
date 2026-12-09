@@ -10,6 +10,7 @@ import '../../src/icons/tabler_icons.g.dart';
 import '../reader/reader_controller.dart';
 import 'annotation_toolbar.dart';
 import 'markup_menu.dart';
+import 'preset_style_panel.dart';
 
 /// The editor of a sticky note (FR-NOTE-001): a card next to its icon on
 /// tablets, at the bottom on phones (docs/plan/05-ux-design.md §7). The
@@ -75,6 +76,20 @@ class _NoteEditorState extends State<NoteEditor> {
     widget.onClose();
   }
 
+  /// Gives the note [colour] (ARGB), one step to undo.
+  void _recolour(TextNote note, int colour) {
+    final rgb = colour & 0xFFFFFF;
+    if (note.color == rgb) return;
+    unawaited(
+      widget.apply(
+        UpdateAnnotation(
+          before: note,
+          after: note.copyWith(color: rgb, modified: widget.clock()),
+        ),
+      ),
+    );
+  }
+
   void _delete(TextNote note) {
     _closed = true;
     widget.onClose();
@@ -114,6 +129,14 @@ class _NoteEditorState extends State<NoteEditor> {
                     decoration: InputDecoration(
                       hintText: l10n.noteHint,
                       border: InputBorder.none,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8, bottom: 8),
+                    child: ColourSwatches(
+                      colours: presetSwatchesFor(highlights: true),
+                      selected: 0xFF000000 | (note.color ?? 0),
+                      onPick: (colour) => _recolour(note, colour),
                     ),
                   ),
                   Row(

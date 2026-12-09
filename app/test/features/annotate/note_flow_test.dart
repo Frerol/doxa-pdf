@@ -6,6 +6,7 @@ import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
 import 'package:doxa_engine/testing.dart';
 import 'package:doxa_pdf/features/annotate/annotation_tools.dart';
+import 'package:doxa_pdf/features/annotate/preset_style_panel.dart';
 import 'package:doxa_pdf/features/library/library_database.dart';
 import 'package:doxa_pdf/features/library/library_repository.dart';
 import 'package:doxa_pdf/features/reader/annotation_session.dart';
@@ -204,6 +205,24 @@ void main() {
     await settle(tester);
     expect(notes(session), isEmpty);
     expect(find.byKey(const ValueKey('note-editor')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-NOTE-001 a colour picked in the editor recolours the note, '
+      'one step to undo', (tester) async {
+    final (:session, :tools, engine: _) = await open(tester);
+    await pickNoteTool(tester);
+    await tester.tapAt(onPage(tester), kind: PointerDeviceKind.stylus);
+    await settle(tester);
+    final before = notes(session).single.color!;
+    final other = presetSwatchesFor(highlights: true)
+        .firstWhere((c) => c & 0xFFFFFF != before);
+    await tester.tap(find.byKey(ValueKey('swatch-$other')));
+    await settle(tester);
+    expect(notes(session).single.color, other & 0xFFFFFF);
+    await tester.runAsync(session.undo);
+    await tester.pumpAndSettle();
+    expect(notes(session).single.color, before);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
