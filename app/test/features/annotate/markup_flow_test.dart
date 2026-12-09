@@ -9,6 +9,7 @@ import 'package:doxa_pdf/features/annotate/annotation_tools.dart';
 import 'package:doxa_pdf/features/library/library_database.dart';
 import 'package:doxa_pdf/features/library/library_repository.dart';
 import 'package:doxa_pdf/features/reader/annotation_session.dart';
+import 'package:doxa_pdf/features/reader/reader_controller.dart';
 import 'package:doxa_pdf/features/reader/reader_page.dart';
 import 'package:doxa_pdf/features/reader/reader_view.dart';
 import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
@@ -184,6 +185,33 @@ void main() {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 300)),
     );
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-MARK-013 a tool picked after the reader opened previews '
+      'the words while the stylus drags (#226)', (tester) async {
+    final (session: _, :tools, engine: _) = await open(tester);
+    expect(tools.active, isNull);
+    await tester.tap(find.byKey(const ValueKey('tool-smartHighlighter')));
+    await tester.pumpAndSettle();
+    final gesture = await tester.startGesture(
+      charOnScreen(tester, 1),
+      kind: PointerDeviceKind.stylus,
+    );
+    for (var i = 2; i <= 12; i++) {
+      await gesture.moveTo(charOnScreen(tester, i));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.pumpAndSettle();
+    final view = tester.widget<ReaderView>(find.byType(ReaderView));
+    // The preview is drawn only in a colour: none meant no preview.
+    expect(view.controller.highlights(HighlightLayer.draft, 0), isNotEmpty);
+    expect(
+      view.draftColor?.withValues(alpha: 1),
+      tools.preset(AnnotationTool.smartHighlighter)!.color.withValues(alpha: 1),
+    );
+    await gesture.up();
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
   });

@@ -1147,27 +1147,35 @@ class _ReaderPageState extends State<ReaderPage> {
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: ReaderView(
-                    controller: c,
-                    probe: _probe,
-                    onLink: _follow,
-                    onTap: _onPageTap,
-                    selection: _selection,
-                    input: _input,
-                    draftColor: _draftColor(),
-                    onAnnotationTap: widget.tools == null
-                        ? null
-                        : (position) => _selectAt(c, position),
-                    colorFilter: pageColorFilter(
-                      colorMode,
-                      background:
-                          settings?.customBackground ?? defaultCustomBackground,
-                      text: settings?.customText ?? defaultCustomText,
-                    ),
-                    sheetColor: sheetColor(
-                      colorMode,
-                      background:
-                          settings?.customBackground ?? defaultCustomBackground,
+                  // The preview colour follows the tool and its preset: a
+                  // tool picked after the page last built must show its
+                  // preview too (#226).
+                  child: ListenableBuilder(
+                    listenable: widget.tools ?? Listenable.merge(const []),
+                    builder: (context, _) => ReaderView(
+                      controller: c,
+                      probe: _probe,
+                      onLink: _follow,
+                      onTap: _onPageTap,
+                      selection: _selection,
+                      input: _input,
+                      draftColor: _draftColor(),
+                      onAnnotationTap: widget.tools == null
+                          ? null
+                          : (position) => _selectAt(c, position),
+                      colorFilter: pageColorFilter(
+                        colorMode,
+                        background:
+                            settings?.customBackground ??
+                            defaultCustomBackground,
+                        text: settings?.customText ?? defaultCustomText,
+                      ),
+                      sheetColor: sheetColor(
+                        colorMode,
+                        background:
+                            settings?.customBackground ??
+                            defaultCustomBackground,
+                      ),
                     ),
                   ),
                 ),
