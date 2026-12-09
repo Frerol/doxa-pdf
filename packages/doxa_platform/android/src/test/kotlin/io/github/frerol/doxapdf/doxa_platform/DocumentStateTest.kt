@@ -36,4 +36,37 @@ internal class DocumentStateTest {
             documentStateFromColumns(columns::get),
         )
     }
+
+    @Test
+    fun temporaryWriteGrantFromAnotherAppAllowsSaving() {
+        // "Open with" from a file manager: a MediaStore URI with a write grant
+        // that is not persistable, and no DocumentsContract flags.
+        assertEquals(
+            null,
+            writeRestrictionFor(
+                persistedWrite = false,
+                temporaryWrite = { true },
+                flags = { null },
+                opensForWrite = { true },
+            ),
+        )
+        assertEquals(
+            "permissionLost",
+            writeRestrictionFor(
+                persistedWrite = false,
+                temporaryWrite = { false },
+                flags = { null },
+                opensForWrite = { true },
+            ),
+        )
+        assertEquals(
+            "readOnly",
+            writeRestrictionFor(
+                persistedWrite = false,
+                temporaryWrite = { true },
+                flags = { null },
+                opensForWrite = { false },
+            ),
+        )
+    }
 }

@@ -3,6 +3,8 @@
 package io.github.frerol.doxapdf.doxa_platform
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -93,17 +95,29 @@ internal class PdfSaves(private val context: Context) {
         worker.shutdown()
     }
 
-    private fun writeRestriction(uri: Uri): String? {
-        if (resolver.persistedUriPermissions.none {
-                it.isWritePermission && grantCovers(it.uri.toString(), uri.toString())
-            }
-        ) return "permissionLost"
+    private fun writeRestriction(uri: Uri): String? = writeRestrictionFor(
+        persistedWrite = resolver.persistedUriPermissions.any {
+            it.isWritePermission && grantCovers(it.uri.toString(), uri.toString())
+        },
+        temporaryWrite = {
+            context.checkCallingOrSelfUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) ==
+                PackageManager.PERMISSION_GRANTED
+        },
+        flags = { documentFlags(uri) },
+        opensForWrite = { opensForWrite(uri) },
+    )
 
-        val flags = resolver.query(uri, arrayOf(Document.COLUMN_FLAGS), null, null, null)?.use { cursor ->
+    /**
+     * The DocumentsContract flags of [uri], or null when its provider has
+     * none: MediaStore rejects a query for the flags column (#291).
+     */
+    private fun documentFlags(uri: Uri): Int? = try {
+        resolver.query(uri, null, null, null, null)?.use { cursor ->
             val column = cursor.getColumnIndex(Document.COLUMN_FLAGS)
-            if (cursor.moveToFirst() && column >= 0) cursor.getInt(column) else null
+            if (cursor.moveToFirst() && column >= 0 && !cursor.isNull(column)) cursor.getInt(column) else null
         }
-        return writeVerdict(flags) { opensForWrite(uri) }
+    } catch (_: IllegalArgumentException) {
+        null
     }
 
     /** Opens [uri] with "rw", which neither truncates nor writes, and closes it. */
@@ -160,6 +174,21 @@ internal fun documentStateFromColumns(readLong: (String) -> Long?): PlatformDocu
  * Recent and Documents roots, on Android 16), so a missing flag is
  * checked with [opensForWrite].
  */
+/**
+ * Null when the document can be written, else why not. Another app's
+ * "Open with" grants write access only while the grant lasts, without a
+ * persistable grant (#291): it counts as long as it does.
+ */
+internal fun writeRestrictionFor(
+    persistedWrite: Boolean,
+    temporaryWrite: () -> Boolean,
+    flags: () -> Int?,
+    opensForWrite: () -> Boolean,
+): String? {
+    if (!persistedWrite && !temporaryWrite()) return "permissionLost"
+    return writeVerdict(flags(), opensForWrite)
+}
+
 internal fun writeVerdict(flags: Int?, opensForWrite: () -> Boolean): String? = when {
     flags != null && flags and Document.FLAG_SUPPORTS_WRITE != 0 -> null
     opensForWrite() -> null
