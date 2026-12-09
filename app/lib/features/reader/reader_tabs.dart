@@ -63,6 +63,21 @@ final class ReaderTab {
   AnnotationSession? _session;
   bool _closing = false;
 
+  /// The document and session its last reader left open (#292).
+  KeptDocument? _kept;
+
+  /// Closes the kept document, if any.
+  void _closeKept() {
+    final kept = _kept;
+    _kept = null;
+    if (kept == null) return;
+    unawaited(
+      kept.close().catchError((Object error) {
+        debugPrint('Doxa: cannot close $title: $error');
+      }),
+    );
+  }
+
   AnnotationSession? get _editing => _session;
   set _editing(AnnotationSession? session) {
     if (identical(session, _session)) return;
@@ -172,6 +187,7 @@ final class ReaderTabs extends ChangeNotifier {
       _active--;
     }
     notifyListeners();
+    tab._closeKept();
     _release(tab);
   }
 
@@ -274,7 +290,10 @@ final class ReaderTabs extends ChangeNotifier {
   /// that showed the tabs are going away too.
   @override
   void dispose() {
-    _tabs.forEach(_release);
+    for (final tab in _tabs) {
+      tab._closeKept();
+      _release(tab);
+    }
     _tabs.clear();
     _active = -1;
     super.dispose();
@@ -436,6 +455,7 @@ class _ReaderWorkspaceState extends State<ReaderWorkspace> {
       tab._idle = idle.future;
       return idle;
     });
+    final tabs = widget.tabs;
     return ReaderPage(
       // One page per loaded tab, keyed across tab switches.
       key: ObjectKey(tab),
@@ -448,7 +468,18 @@ class _ReaderWorkspaceState extends State<ReaderWorkspace> {
       libraryId: tab.libraryId,
       journalLocation: tab.journalLocation,
       openedIdentity: tab._openedIdentity,
+      kept: tab._kept,
+      // The workspace goes away when the library is shown; edited tabs
+      // keep their document until they are shown again (#292).
+      onKeep: (kept) {
+        tab
+          .._closeKept()
+          .._kept = kept;
+        // Closed meanwhile.
+        if (!tabs.tabs.contains(tab)) tab._closeKept();
+      },
       onAnnotationSession: (session) {
+        if (session != null) tab._kept = null;
         if (session == null) {
           tab._openedIdentity =
               tab._editing?.baseIdentity ?? tab._openedIdentity;

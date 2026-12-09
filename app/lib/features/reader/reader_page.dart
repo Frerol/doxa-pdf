@@ -71,6 +71,32 @@ typedef DocumentOpenedListener = void Function(
   DocumentInfo info,
 );
 
+/// A document kept open with its annotation session after its reader went
+/// away, so a tab keeps its edits and undo history while the library is
+/// shown (#292). The tab's next reader takes it back; [close] gives it up.
+final class KeptDocument {
+  KeptDocument._(this._controller, this._host, this._autosave, this._close);
+
+  final ReaderController _controller;
+  final _SessionHost _host;
+  final bool? _autosave;
+  final Future<void> Function() _close;
+  bool _taken = false;
+
+  /// Closes the document and its session, unless a reader took it back.
+  Future<void> close() async {
+    if (_taken) return;
+    _taken = true;
+    await _close();
+  }
+}
+
+/// The reader an annotation session reports to; none while its document
+/// is kept (#292).
+final class _SessionHost {
+  _ReaderPageState? state;
+}
+
 /// Opens a document and shows it in the reader (issues #47, #48, #52).
 class ReaderPage extends StatefulWidget {
   const ReaderPage({
@@ -95,6 +121,8 @@ class ReaderPage extends StatefulWidget {
     this.journalLocation,
     this.openedIdentity,
     this.onAnnotationSession,
+    this.kept,
+    this.onKeep,
     this.active = true,
     this.tools,
   });
@@ -139,6 +167,15 @@ class ReaderPage extends StatefulWidget {
   final String? journalLocation;
   final String? openedIdentity;
   final ValueChanged<AnnotationSession?>? onAnnotationSession;
+
+  /// The document a previous reader of this tab kept (#292), shown
+  /// instead of opening [source] again.
+  final KeptDocument? kept;
+
+  /// Takes the document when the reader goes away while its session has
+  /// edits that only a save, undo or redo reaches (#292). Without it, the
+  /// document is closed.
+  final ValueChanged<KeptDocument>? onKeep;
   final bool active;
 
   /// The annotation tool row (§7, "Annotation toolbar"); none when null.
@@ -303,7 +340,8 @@ class _ReaderPageState extends State<ReaderPage> {
       // Another app may have changed the file meanwhile (FR-FILE-008).
       onResume: () => unawaited(_checkFile()),
     );
-    _opening = _open();
+    final kept = widget.kept;
+    _opening = kept != null && !kept._taken ? _takeBack(kept) : _open();
     widget.settings?.addListener(_onSettings);
     _applyKeepScreenOn();
   }
@@ -355,6 +393,76 @@ class _ReaderPageState extends State<ReaderPage> {
     _showBars(!_barsShown);
   }
 
+  /// Shows [controller]'s document: its page listener, search, selection
+  /// and tool input.
+  void _show(ReaderController controller) {
+    controller.page.addListener(_scheduleSave);
+    _controller = controller;
+    _search = SearchSession(controller);
+    _selection = TextSelectionController(controller);
+    if (widget.tools case final tools?) {
+      _input = ToolInput([
+        EraserInput(
+          reader: controller,
+          tools: tools,
+          apply: () => _recorder(controller),
+        ),
+        MarkupInput(
+          reader: controller,
+          tools: tools,
+          apply: () => _recorder(controller),
+          onNoText: (_) => _showNoTextHint(tools),
+        ),
+        PenInput(
+          reader: controller,
+          tools: tools,
+          apply: () => _recorder(controller),
+        ),
+        _lasso = LassoInput(
+          reader: controller,
+          tools: tools,
+          apply: () => _recorder(controller),
+          onTap: (position) => _selectAt(controller, position),
+        ),
+      ]);
+      // Another tool leaves the lasso's selection behind.
+      tools.addListener(_onToolChanged);
+    }
+  }
+
+  /// Shows the document a previous reader of this tab kept, with its
+  /// session and undo history, without asking to restore anything (#292).
+  Future<void> _takeBack(KeptDocument kept) async {
+    kept._taken = true;
+    final controller = kept._controller;
+    final session = controller.annotationSession!;
+    _host = kept._host..state = this;
+    _documentAutosave = kept._autosave;
+    // Called from initState: nothing is built yet, so no setState.
+    _engine = controller.engine;
+    final settings = widget.settings?.value;
+    if (settings != null) {
+      controller
+        ..setFitMode(settings.fitMode)
+        ..setZoomOutPastFit(settings.zoomOutPastFit);
+    }
+    _show(controller);
+    session.updateAutosave(_autosave);
+    widget.onAnnotationSession?.call(session);
+    // The file may have changed while the document was kept.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => unawaited(_checkFile()),
+    );
+  }
+
+  /// Where the annotation session reports errors and outside changes.
+  _SessionHost? _host;
+
+  /// Whether the session has edits that closing the document would leave
+  /// only in the journal (#292).
+  static bool _worthKeeping(AnnotationSession session) =>
+      session.hasUnsavedChanges || session.canUndo || session.canRedo;
+
   Future<void> _open([String? password]) async {
     OpenResult result;
     PdfEngine engine;
@@ -392,39 +500,8 @@ class _ReaderPageState extends State<ReaderPage> {
             zoomOutPastFit: settings.zoomOutPastFit,
             initialPosition: widget.initialPosition,
           );
-          controller.page.addListener(_scheduleSave);
           widget.onOpened?.call(engine, handle, info);
-          _controller = controller;
-          _search = SearchSession(controller);
-          _selection = TextSelectionController(controller);
-          if (widget.tools case final tools?) {
-            _input = ToolInput([
-              EraserInput(
-                reader: controller,
-                tools: tools,
-                apply: () => _recorder(controller),
-              ),
-              MarkupInput(
-                reader: controller,
-                tools: tools,
-                apply: () => _recorder(controller),
-                onNoText: (_) => _showNoTextHint(tools),
-              ),
-              PenInput(
-                reader: controller,
-                tools: tools,
-                apply: () => _recorder(controller),
-              ),
-              _lasso = LassoInput(
-                reader: controller,
-                tools: tools,
-                apply: () => _recorder(controller),
-                onTap: (position) => _selectAt(controller, position),
-              ),
-            ]);
-            // Another tool leaves the lasso's selection behind.
-            tools.addListener(_onToolChanged);
-          }
+          _show(controller);
         case PasswordRequired():
           _failure = _Failure.password;
         case WrongPassword():
@@ -472,6 +549,13 @@ class _ReaderPageState extends State<ReaderPage> {
     } else {
       _onExternalChange(change);
     }
+  }
+
+  void _showSaveFailed() {
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(l10n.annotationSaveFailed)));
   }
 
   /// Tells that another app changed or removed the file, and offers what
@@ -544,6 +628,7 @@ class _ReaderPageState extends State<ReaderPage> {
       if (!mounted) return;
       final android = Uri.tryParse(location)?.scheme == 'content';
       final platform = DoxaPlatform();
+      final host = _host = _SessionHost()..state = this;
       final session = AnnotationSession(
         library: library,
         documentId: id,
@@ -563,18 +648,14 @@ class _ReaderPageState extends State<ReaderPage> {
         autosave: _autosave,
         backups: OriginalBackupsScope.maybeOf(context),
         fileState: () => _fileState(location, android ? platform : null),
-        onExternalChange: _onExternalChange,
+        onExternalChange: (change) => host.state?._onExternalChange(change),
         backupOriginals: () => widget.settings?.value.backupOriginals ?? false,
         saf: android ? platform.pdfSaves : null,
         cacheDirectory: android
             ? platform.downloadConditions.cacheDirectory
             : null,
-        onError: (_) {
-          if (!mounted) return;
-          final l10n = AppLocalizations.of(context);
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(l10n.annotationSaveFailed)));
-        },
+        // Through the host: the session can outlive this reader (#292).
+        onError: (_) => host.state?._showSaveFailed(),
       );
       if (journal != null) {
         final l10n = AppLocalizations.of(context);
@@ -707,13 +788,33 @@ class _ReaderPageState extends State<ReaderPage> {
     _search?.dispose();
     _selection?.dispose();
     final controller = _controller;
-    widget.onAnnotationSession?.call(null);
-    controller?.dispose();
-    unawaited(
-      _closeSource(controller).catchError((Object error) {
-        debugPrint('Doxa: cannot close ${widget.title}: $error');
-      }),
-    );
+    final session = controller?.annotationSession;
+    final keep = widget.onKeep;
+    if (controller != null &&
+        session != null &&
+        keep != null &&
+        _worthKeeping(session)) {
+      // The tab keeps the document, its session and undo history (#292).
+      _host?.state = null;
+      controller.page.removeListener(_scheduleSave);
+      controller.cache.clear();
+      keep(
+        KeptDocument._(controller, _host!, _documentAutosave, () {
+          controller.liveStroke.removeListener(session.onStrokeChanged);
+          controller.eraserCursor.removeListener(session.onStrokeChanged);
+          controller.dispose();
+          return _closeSource(controller);
+        }),
+      );
+    } else {
+      widget.onAnnotationSession?.call(null);
+      controller?.dispose();
+      unawaited(
+        _closeSource(controller).catchError((Object error) {
+          debugPrint('Doxa: cannot close ${widget.title}: $error');
+        }),
+      );
+    }
     _probe?.dispose();
     widget.settings?.removeListener(_onSettings);
     if (_keptScreenOn) unawaited(widget.keepScreenOn(false));
