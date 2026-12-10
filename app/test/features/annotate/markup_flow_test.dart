@@ -310,6 +310,73 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('FR-MARK-006 a markup\'s end handle extends it onto the next '
+      'line and back, in one undo step each', (tester) async {
+    // Two lines, "Doxa helps you" over "study hard now", 10 x 12 pt chars.
+    const first = 'Doxa helps you', second = 'study hard now';
+    final boxes = <PdfRect?>[
+      for (var c = 0; c < first.length; c++)
+        PdfRect(72.0 + c * 10, 700, 82.0 + c * 10, 712),
+      null,
+      for (var c = 0; c < second.length; c++)
+        PdfRect(72.0 + c * 10, 680, 82.0 + c * 10, 692),
+    ];
+    final (:session, tools: _, engine: _) = await open(
+      tester,
+      pages: [FakePage(text: '$first\n$second', charBoxes: boxes)],
+    );
+    Offset onScreen(int line, int c) {
+      final view = find.byType(ReaderView);
+      final reader = tester.widget<ReaderView>(view).controller;
+      final x = 77.0 + c * 10, y = line == 0 ? 706.0 : 686.0;
+      final rect = reader.documentRect(0, PdfRect(x, y, x, y))!;
+      return tester.getTopLeft(view) +
+          (rect.topLeft - reader.offset) * reader.zoom;
+    }
+
+    Future<void> dragEnd(int line, int c) async {
+      final handle = find.byKey(const ValueKey('markup-end'));
+      expect(handle, findsOneWidget);
+      final from = tester.getCenter(handle);
+      final gesture = await tester.startGesture(from);
+      // A handle hangs below the text; the finger follows the line above.
+      final target = onScreen(line, c) + const Offset(0, 12);
+      for (var i = 1; i <= 10; i++) {
+        await gesture.moveTo(Offset.lerp(from, target, i / 10)!);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    await tester.longPressAt(onScreen(0, 6));
+    await tester.pumpAndSettle();
+    await tester.tap(inSelectionBar('Highlight'));
+    await tester.pumpAndSettle();
+    expect(markups(session).single.text, 'helps');
+    await tester.tapAt(onScreen(0, 7));
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+
+    // Onto the next line, to the end of "hard": the markup covers both
+    // lines, in reading order.
+    await dragEnd(1, 9);
+    final extended = markups(session).single;
+    expect(extended.quads, hasLength(2));
+    expect(extended.text, startsWith('helps you'));
+    expect(extended.text, endsWith('study hard'));
+
+    // Back onto the first line.
+    await dragEnd(0, 12);
+    expect(markups(session).single.quads, hasLength(1));
+    expect(markups(session).single.text, 'helps you');
+
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(markups(session).single, extended);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('FR-MARK-005 tapping a markup opens its menu: change the type, '
       'undo, delete', (tester) async {
     final (:session, tools: _, engine: _) = await open(tester);
