@@ -177,15 +177,18 @@ class _AnnotationReviewPanelState extends State<AnnotationReviewPanel> {
     return showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-        child: ColourSwatches(
-          colours: presetSwatchesFor(highlights: highlights),
-          selected: first == null ? 0 : 0xFF000000 | first,
-          onPick: (argb) {
-            Navigator.of(context).pop();
-            unawaited(_recolour(selection, argb));
-          },
+      // Clear of the system's navigation bar, as the other style sheets.
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: ColourSwatches(
+            colours: presetSwatchesFor(highlights: highlights),
+            selected: first == null ? 0 : 0xFF000000 | first,
+            onPick: (argb) {
+              Navigator.of(context).pop();
+              unawaited(_recolour(selection, argb));
+            },
+          ),
         ),
       ),
     );

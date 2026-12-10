@@ -382,4 +382,34 @@ void main() {
     expect(stored(session, _underline), _underline);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('FR-ANNO-003 the colour sheet stays clear of the system\'s '
+      'navigation bar', (tester) async {
+    await open(tester);
+    const bar = 48.0;
+    tester.view
+      ..padding = const FakeViewPadding(bottom: bar)
+      ..viewPadding = const FakeViewPadding(bottom: bar);
+    await tester.pumpAndSettle();
+    await tester.longPress(find.byKey(const ValueKey('review-row-hl')));
+    await tester.pumpAndSettle();
+    await tester.tap(inBar('Colour'));
+    await tester.pumpAndSettle();
+    final swatches = find.byWidgetPredicate(
+      (w) => switch (w.key) {
+        ValueKey<String>(:final value) => value.startsWith('swatch-'),
+        _ => false,
+      },
+    );
+    expect(swatches, findsWidgets);
+    final screen =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    for (final swatch in swatches.evaluate()) {
+      expect(
+        tester.getRect(find.byWidget(swatch.widget)).bottom,
+        lessThanOrEqualTo(screen - bar),
+      );
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }
