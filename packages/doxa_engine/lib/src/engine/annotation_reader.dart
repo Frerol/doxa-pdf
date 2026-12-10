@@ -172,7 +172,15 @@ final class AnnotationReader {
     if (subtype == FPDF_ANNOT_INK) {
       final paths = _inkPaths(annot);
       if (paths.isEmpty) return other();
-      final pressures = byDoxa ? _pressures(annot) : null;
+      final shape =
+          byDoxa &&
+              paths.length == 1 &&
+              paths.single.length == 2 &&
+              _pdf.FPDFAnnot_GetInkListCount(annot) == 1 &&
+              paths.single.every((p) => p.x.isFinite && p.y.isFinite)
+          ? InkShape.values.asNameMap()[_string(annot, DoxaMarker.shapeKey)]
+          : null;
+      final pressures = byDoxa && shape == null ? _pressures(annot) : null;
       final strokes = [
         for (final (i, points) in paths.indexed)
           InkStroke(
@@ -187,6 +195,7 @@ final class AnnotationReader {
       ];
       final styleName = byDoxa ? _string(annot, DoxaMarker.lineStyleKey) : null;
       return InkAnnotation(
+        shape: shape,
         lineStyle: InkLineStyle.values.firstWhere(
           (style) => style.name == styleName,
           orElse: () => InkLineStyle.solid,

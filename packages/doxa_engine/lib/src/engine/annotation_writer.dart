@@ -498,7 +498,19 @@ final class AnnotationWriter {
           calloc.free(points);
         }
       }
-      _setRect(annot, ink.rect);
+      final shape = ink.shape;
+      _setRect(
+        annot,
+        shape == InkShape.arrow
+            ? ink.rect.union(
+                InkAnnotation.boundsOfStrokes(
+                  ink.strokes,
+                  ink.width,
+                  shape: shape,
+                ),
+              )
+            : ink.rect,
+      );
       // Every dictionary value first: SetBorder deletes an existing
       // appearance, and SetColor fails once one exists (ADR-0008).
       _check(
@@ -510,7 +522,9 @@ final class AnnotationWriter {
       _setCommon(annot, ink);
       _setString(annot, DoxaMarker.toolKey, ink.tool.name);
       _setString(annot, DoxaMarker.lineStyleKey, ink.lineStyle.name);
-      if (ink.strokes.any((s) => s.pressures != null)) {
+      if (shape != null) {
+        _setString(annot, DoxaMarker.shapeKey, shape.name);
+      } else if (ink.strokes.any((s) => s.pressures != null)) {
         _setString(
           annot,
           DoxaMarker.pressureKey,
@@ -518,6 +532,37 @@ final class AnnotationWriter {
             for (final s in ink.strokes) s.pressures ?? const <double>[],
           ]),
         );
+      }
+      if (shape == InkShape.arrow) {
+        final points = ink.strokes.single.points;
+        if (arrowHead(points.first, points.last, ink.width) case final head?) {
+          final shaft = [points.first, head.shaftEnd];
+          final dotted = ink.lineStyle == InkLineStyle.dotted;
+          // A dot's round cap must fit behind the tip even on a short arrow.
+          final dotLimit = math.sqrt(
+            math.pow(head.tip.x - head.shaftEnd.x, 2) +
+                math.pow(head.tip.y - head.shaftEnd.y, 2),
+          );
+          final shaftWidth = dotted
+              ? math.min(ink.width, 2 * dotLimit)
+              : ink.width;
+          final pieces = splitStroke(
+            shaft,
+            [shaftWidth, shaftWidth],
+            ink.lineStyle,
+            ink.width,
+          );
+          _appendInkPath(annot, ink, color, [
+            [head.tip, head.right, head.left],
+            for (final piece in pieces)
+              // Single-point outlines wind in the opposite direction.
+              if (dotted)
+                strokeOutline(piece.points, piece.widths).reversed
+              else
+                strokeOutline(piece.points, piece.widths, roundCaps: false),
+          ]);
+          return;
+        }
       }
       for (final stroke in ink.strokes) {
         final pieces = splitStroke(
@@ -527,10 +572,15 @@ final class AnnotationWriter {
           ink.width,
         );
         for (final piece in pieces) {
-          final path = _outlinePath(piece, ink, color);
-          final appended = _pdf.FPDFAnnot_AppendObject(annot, path) != 0;
-          if (!appended) _pdf.FPDFPageObj_Destroy(path);
-          _check(appended, 'AppendObject');
+          _appendInkPath(annot, ink, color, [
+            strokeOutline(
+              piece.points,
+              piece.widths,
+              roundCaps:
+                  ink.tool == InkTool.pen ||
+                  ink.lineStyle == InkLineStyle.dotted,
+            ),
+          ]);
         }
       }
     } finally {
@@ -702,44 +752,67 @@ final class AnnotationWriter {
     }
   }
 
-  /// A stroke piece's variable-width outline as a filled path; Multiply for
-  /// the highlighter pen (FR-INK-004).
-  Pointer<fpdf_pageobject_t__> _outlinePath(
-    StrokePiece piece,
+  /// Fills the outlines together so overlapping parts of an arrow use the
+  /// same opacity as the rest of the shape.
+  void _appendInkPath(
+    _Annot annot,
     InkAnnotation ink,
     int color,
+    List<Iterable<PdfPoint>> outlines,
   ) {
-    final outline = strokeOutline(
-      piece.points,
-      piece.widths,
-      roundCaps:
-          ink.tool == InkTool.pen || ink.lineStyle == InkLineStyle.dotted,
-    );
     // Rounded to 0.01 pt (0.0035 mm): more digits only make the file heavy.
     double round(double v) => (v * 100).roundToDouble() / 100;
-    final path = _pdf.FPDFPageObj_CreateNewPath(
-      round(outline.first.x),
-      round(outline.first.y),
-    );
+    final first = outlines.first.first;
+    final path = _pdf.FPDFPageObj_CreateNewPath(round(first.x), round(first.y));
     _check(path != nullptr, 'CreateNewPath');
-    for (final p in outline.skip(1)) {
-      _pdf.FPDFPath_LineTo(path, round(p.x), round(p.y));
+    var appended = false;
+    try {
+      for (final (index, outline) in outlines.indexed) {
+        if (index > 0) {
+          final start = outline.first;
+          _check(
+            _pdf.FPDFPath_MoveTo(path, round(start.x), round(start.y)) != 0,
+            'Path_MoveTo',
+          );
+        }
+        for (final p in outline.skip(1)) {
+          _check(
+            _pdf.FPDFPath_LineTo(path, round(p.x), round(p.y)) != 0,
+            'Path_LineTo',
+          );
+        }
+        _check(_pdf.FPDFPath_Close(path) != 0, 'Path_Close');
+      }
+      _check(
+        _pdf.FPDFPath_SetDrawMode(path, FPDF_FILLMODE_WINDING, 0) != 0,
+        'Path_SetDrawMode',
+      );
+      _check(
+        _pdf.FPDFPageObj_SetFillColor(
+              path,
+              color >> 16 & 0xFF,
+              color >> 8 & 0xFF,
+              color & 0xFF,
+              ink.shape == null
+                  ? 255
+                  : (ink.opacity.clamp(0.0, 1.0) * 255).round(),
+            ) !=
+            0,
+        'PageObj_SetFillColor',
+      );
+      if (ink.tool == InkTool.highlighter) {
+        final mode = 'Multiply'.toNativeUtf8().cast<Char>();
+        try {
+          _pdf.FPDFPageObj_SetBlendMode(path, mode);
+        } finally {
+          calloc.free(mode);
+        }
+      }
+      appended = _pdf.FPDFAnnot_AppendObject(annot, path) != 0;
+      _check(appended, 'AppendObject');
+    } finally {
+      if (!appended) _pdf.FPDFPageObj_Destroy(path);
     }
-    _pdf.FPDFPath_Close(path);
-    _pdf.FPDFPath_SetDrawMode(path, FPDF_FILLMODE_WINDING, 0);
-    _pdf.FPDFPageObj_SetFillColor(
-      path,
-      color >> 16 & 0xFF,
-      color >> 8 & 0xFF,
-      color & 0xFF,
-      255,
-    );
-    if (ink.tool == InkTool.highlighter) {
-      final mode = 'Multiply'.toNativeUtf8().cast<Char>();
-      _pdf.FPDFPageObj_SetBlendMode(path, mode);
-      calloc.free(mode);
-    }
-    return path;
   }
 
   /// Patches the keys of another app's annotation that [wanted] changes.
@@ -810,6 +883,7 @@ final class AnnotationWriter {
     (InkAnnotation a, InkAnnotation b) =>
       a.width == b.width &&
           a.tool == b.tool &&
+          a.shape == b.shape &&
           a.lineStyle == b.lineStyle &&
           _listEquals(a.strokes, b.strokes),
     (TextNote a, TextNote b) => a.rect == b.rect,

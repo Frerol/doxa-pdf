@@ -56,6 +56,11 @@ String? _inflate(Uint8List bytes, int start) {
   }
 }
 
+/// Matches the outer annotation dictionary, including its nested /AP.
+String? _inkDictionary(String pdf, String id) => RegExp(
+  '<<(?:(?:<<[^<>]*>>)|[^<>])*?/NM\\s*\\(${RegExp.escape(id)}\\)[^<>]*>>',
+).stringMatch(pdf);
+
 void main() {
   late PdfiumEngine engine;
 
@@ -511,6 +516,167 @@ void main() {
       );
       expect(await engine.annotations(doc, 0), before);
     });
+  });
+
+  test('FR-NOTE-004 lines and arrows retain their geometry and appearance '
+      'after a save and after an arrow edit', () async {
+    final doc = await openCopy('annotations.pdf');
+    final line = InkAnnotation(
+      id: DoxaMarker.newId(),
+      pageIndex: 0,
+      width: 3,
+      strokes: [
+        InkStroke(const [PdfPoint(72, 120), PdfPoint(192, 120)]),
+      ],
+      shape: InkShape.line,
+      lineStyle: InkLineStyle.dashed,
+      color: 0xFF0000,
+      opacity: 0.6,
+      byDoxa: true,
+    );
+    final arrow = InkAnnotation(
+      id: DoxaMarker.newId(),
+      pageIndex: 0,
+      width: 4,
+      strokes: [
+        InkStroke(const [PdfPoint(72, 240), PdfPoint(192, 240)]),
+      ],
+      shape: InkShape.arrow,
+      color: 0x0000FF,
+      opacity: 0.4,
+      byDoxa: true,
+    );
+    await engine.addAnnotations(doc, [line, arrow]);
+    final dir = Directory.systemTemp.createTempSync('doxa-ink-shapes-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+
+    Future<DocumentHandle> verifySave(
+      DocumentHandle document,
+      String name,
+      InkAnnotation expectedArrow,
+    ) async {
+      final path = '${dir.path}/$name.pdf';
+      expect(await engine.save(document, path), isA<Saved>());
+      final reopened =
+          (await engine.open(FileSource(path)) as DocumentOpened).handle;
+      addTearDown(() => engine.close(reopened));
+      final bytes = File(path).readAsBytesSync();
+      final pdf = latin1.decode(bytes);
+      final streams = _streams(bytes);
+      for (final expected in [line, expectedArrow]) {
+        final read = await find<InkAnnotation>(reopened, 0, expected.id);
+        expect(read.shape, expected.shape);
+        expect(read.strokes, expected.strokes);
+        expect(read.width, expected.width);
+        expect(read.color, expected.color);
+        expect(read.opacity, closeTo(expected.opacity, 1 / 255));
+        expect(read.lineStyle, expected.lineStyle);
+        final dictionary = _inkDictionary(pdf, expected.id);
+        expect(dictionary, isNotNull);
+        expect(dictionary, contains('/DoxaShape'));
+        expect(dictionary, isNot(contains('/DoxaPressure')));
+      }
+
+      final [tail, tip] = expectedArrow.strokes.single.points;
+      final head = arrowHead(tail, tip, expectedArrow.width)!;
+      final appearance = streams.singleWhere(
+        (stream) => stream.contains('${tip.x.toInt()} ${tip.y.toInt()} m'),
+      );
+      expect(
+        appearance,
+        contains(expectedArrow.color == arrow.color ? '0 0 1 rg' : '0 1 0 rg'),
+      );
+      expect(appearance, matches(r'/\w+\s+gs\b'));
+      final fillAlphas = RegExp(r'/ca\s*([0-9.]+)')
+          .allMatches(pdf)
+          .map((match) => double.parse(match[1]!));
+      expect(fillAlphas, contains(closeTo(expectedArrow.opacity, 1 / 255)));
+      // The tip and both base corners form a closed, filled triangle.
+      final triangle = [
+        '${tip.x.toInt()} ${tip.y.toInt()} m',
+        '${head.right.x.toInt()} ${head.right.y.toInt()} l',
+        '${head.left.x.toInt()} ${head.left.y.toInt()} l',
+      ].join(r'\s+');
+      expect(
+        appearance,
+        matches(
+          '$triangle'
+          r'\s+h',
+        ),
+      );
+      expect(appearance, matches(r'\bf\b'));
+      return reopened;
+    }
+
+    final reopened = await verifySave(doc, 'original', arrow);
+    final stored = await find<InkAnnotation>(reopened, 0, arrow.id);
+    final edited = (translateAnnotation(stored, 10, 20) as InkAnnotation)
+        .copyWith(color: 0x00FF00, width: 6, lineStyle: InkLineStyle.dotted);
+    await engine.updateAnnotation(reopened, edited);
+    await verifySave(reopened, 'edited', edited);
+  });
+
+  test('FR-NOTE-004 ignores unknown and malformed shape markers and '
+      'preserves a foreign ink marker on save', () async {
+    final doc = await openCopy('annotations.pdf');
+    InkAnnotation arrow(double y) => InkAnnotation(
+      id: DoxaMarker.newId(),
+      pageIndex: 0,
+      width: 4,
+      strokes: [
+        InkStroke([PdfPoint(72, y), PdfPoint(192, y)]),
+      ],
+      shape: InkShape.arrow,
+      byDoxa: true,
+    );
+    final unknown = arrow(120), malformed = arrow(240), foreign = arrow(360);
+    await engine.addAnnotations(doc, [unknown, malformed, foreign]);
+    final dir = Directory.systemTemp.createTempSync('doxa-invalid-shapes-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/shapes.pdf';
+    expect(await engine.save(doc, path), isA<Saved>());
+    var pdf = latin1.decode(File(path).readAsBytesSync());
+    void patch(InkAnnotation ink, String Function(String) edit) {
+      final dictionary = _inkDictionary(pdf, ink.id)!;
+      final changed = edit(dictionary);
+      expect(changed, isNot(dictionary));
+      // Keep the xref offsets valid.
+      expect(changed.length, dictionary.length);
+      pdf = pdf.replaceFirst(dictionary, changed);
+    }
+
+    patch(unknown, (dict) => dict.replaceFirst('(arrow)', '(other)'));
+    patch(
+      malformed,
+      (dict) => dict.replaceFirstMapped(
+        RegExp(r'(/InkList\s*\[\[\s*72\s+240)(\s+192\s+240)(\s*\]\])'),
+        (m) => '${m[1]}${' ' * m[2]!.length}${m[3]}',
+      ),
+    );
+    patch(foreign, (dict) => dict.replaceFirst('/DoxaVersion', '/TestVersion'));
+    final altered = (await engine.open(
+      MemorySource(latin1.encode(pdf)),
+    ) as DocumentOpened).handle;
+    addTearDown(() => engine.close(altered));
+    for (final ink in [unknown, malformed, foreign]) {
+      final read = await find<InkAnnotation>(altered, 0, ink.id);
+      expect(read.shape, isNull);
+      expect(read.byDoxa, ink != foreign);
+      expect(read.strokes.single.points.length, ink == malformed ? 1 : 2);
+    }
+
+    final foreignInk = await find<InkAnnotation>(altered, 0, foreign.id);
+    await engine.updateAnnotation(
+      altered,
+      foreignInk.copyWith(contents: 'Reviewed'),
+    );
+    final preserved = '${dir.path}/preserved.pdf';
+    expect(await engine.save(altered, preserved), isA<Saved>());
+    final saved = latin1.decode(File(preserved).readAsBytesSync());
+    final dictionary = _inkDictionary(saved, foreign.id);
+    expect(dictionary, matches(r'/DoxaShape\s*\(arrow\)'));
+    expect(dictionary, matches(r'/TestVersion\s*\(1\)'));
+    expect(dictionary, matches(r'/Contents\s*\(Reviewed\)'));
   });
 
   test('FR-INK-001 changing only the line style survives a save', () async {

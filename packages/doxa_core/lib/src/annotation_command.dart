@@ -485,6 +485,7 @@ Annotation translateAnnotation(Annotation annotation, double dx, double dy) {
       ],
       width: a.width,
       tool: a.tool,
+      shape: a.shape,
       lineStyle: a.lineStyle,
       color: a.color,
       opacity: a.opacity,
