@@ -63,8 +63,8 @@ String markupLabel(AppLocalizations l10n, MarkupKind kind) => switch (kind) {
 
 /// The menu of a tapped markup (FR-MARK-005): change its type, write its
 /// note (FR-NOTE-002), change its style (FR-MARK-008), lock it
-/// (FR-ANNO-008) or delete it. A locked markup's menu shows a padlock and
-/// offers only to unlock it and to read its note. It follows the markup while the view moves
+/// (FR-ANNO-008) or delete it. A locked markup's menu offers only to
+/// unlock it and to read its note. It follows the markup while the view moves
 /// and closes when the markup is gone (deleted, or undone).
 class MarkupMenu extends StatelessWidget {
   const MarkupMenu({
@@ -126,7 +126,6 @@ class MarkupMenu extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: markup.isLocked
                   ? [
-                      const LockedBadge(),
                       if (hasMarkupNote(markup))
                         IconButton(
                           icon: const Icon(TablerIcons.dotsCircleHorizontal),

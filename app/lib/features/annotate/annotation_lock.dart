@@ -49,23 +49,6 @@ AnnotationCommand? lockCommand(
   return changes.length == 1 ? changes.single : CommandGroup(changes);
 }
 
-/// The padlock a locked annotation shows in its menu
-/// (`05-ux-design.md` §7, "Lock").
-class LockedBadge extends StatelessWidget {
-  const LockedBadge({super.key});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 8),
-    child: Icon(
-      TablerIcons.lock,
-      size: 20,
-      semanticLabel: AppLocalizations.of(context).annotationLocked,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    ),
-  );
-}
-
 /// The menu of a tapped locked ink annotation (FR-ANNO-008): the lasso
 /// never selects it, so this is where it is unlocked. It follows the ink
 /// while the view moves and closes once the ink is unlocked or gone.
@@ -115,7 +98,6 @@ class LockedInkMenu extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const LockedBadge(),
                   IconButton(
                     icon: const Icon(TablerIcons.lockOpen),
                     tooltip: l10n.annotationUnlock,

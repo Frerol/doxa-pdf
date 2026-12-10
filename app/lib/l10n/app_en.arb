@@ -1308,9 +1308,5 @@
   "@annotationLock": {
     "description": "Locks an annotation against moving, restyling and deleting (FR-ANNO-008)."
   },
-  "annotationUnlock": "Unlock",
-  "annotationLocked": "Locked",
-  "@annotationLocked": {
-    "description": "Label of the padlock shown in a locked annotation's menu (FR-ANNO-008)."
-  }
+  "annotationUnlock": "Unlock"
 }

@@ -346,6 +346,5 @@
   "noteDelete": "Excluir nota",
   "noteDone": "Concluir",
   "annotationLock": "Bloquear",
-  "annotationUnlock": "Desbloquear",
-  "annotationLocked": "Bloqueada"
+  "annotationUnlock": "Desbloquear"
 }

@@ -584,10 +584,8 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('FR-ANNO-008 a markup locked from its menu shows a padlock, '
-      'offers only to unlock it, and each change is one undo step', (
-    tester,
-  ) async {
+  testWidgets('FR-ANNO-008 a markup locked from its menu offers only to '
+      'unlock it, and each change is one undo step', (tester) async {
     final (:session, tools: _, engine: _) = await open(tester);
     await tester.longPressAt(charOnScreen(tester, 6));
     await tester.pumpAndSettle();
@@ -609,7 +607,7 @@ void main() {
     await tester.tap(inMenu(menu, 'Lock'));
     await tester.pumpAndSettle();
     expect(markups(session).single.isLocked, isTrue);
-    expect(find.bySemanticsLabel('Locked'), findsOneWidget);
+    expect(inMenu(menu, 'Unlock'), findsOneWidget);
     for (final gone in ['Delete', 'Style', 'Squiggly underline', 'Lock']) {
       expect(inMenu(menu, gone), findsNothing, reason: gone);
     }

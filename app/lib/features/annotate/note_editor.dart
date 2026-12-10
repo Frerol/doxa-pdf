@@ -22,8 +22,8 @@ import 'preset_style_panel.dart';
 ///
 /// A sticky note's colour is picked here; a markup keeps its colour in its
 /// own menu, and deleting its note leaves the markup. A locked note, or
-/// the note of a locked markup, is read only: the editor shows a padlock
-/// and offers to unlock it (FR-ANNO-008).
+/// the note of a locked markup, is read only, and the editor offers to
+/// unlock it; a sticky note is also locked here (FR-ANNO-008).
 class NoteEditor extends StatefulWidget {
   const NoteEditor({
     super.key,
@@ -111,8 +111,15 @@ class _NoteEditorState extends State<NoteEditor> {
     );
   }
 
-  void _unlock(Annotation note) {
-    final command = lockCommand([note], locked: false, now: widget.clock());
+  /// Locks or unlocks [note], one step to undo. Text typed so far is
+  /// written first, as locking makes the note read only.
+  void _setLocked(Annotation note, {required bool locked}) {
+    var current = note;
+    if (locked && _text.text != (note.contents ?? '')) {
+      current = _withContents(note, _text.text, widget.clock());
+      unawaited(widget.apply(UpdateAnnotation(before: note, after: current)));
+    }
+    final command = lockCommand([current], locked: locked, now: widget.clock());
     if (command != null) unawaited(widget.apply(command));
   }
 
@@ -185,19 +192,26 @@ class _NoteEditorState extends State<NoteEditor> {
                     ),
                   Row(
                     children: [
-                      if (note.isLocked) ...[
-                        const LockedBadge(),
+                      if (note.isLocked)
                         IconButton(
                           icon: const Icon(TablerIcons.lockOpen),
                           tooltip: l10n.annotationUnlock,
-                          onPressed: () => _unlock(note),
-                        ),
-                      ] else
+                          onPressed: () => _setLocked(note, locked: false),
+                        )
+                      else ...[
+                        // A markup is locked from its own menu.
+                        if (note is TextNote)
+                          IconButton(
+                            icon: const Icon(TablerIcons.lock),
+                            tooltip: l10n.annotationLock,
+                            onPressed: () => _setLocked(note, locked: true),
+                          ),
                         IconButton(
                           icon: const Icon(TablerIcons.trash),
                           tooltip: l10n.noteDelete,
                           onPressed: () => _delete(note),
                         ),
+                      ],
                       const Spacer(),
                       TextButton(onPressed: _close, child: Text(l10n.noteDone)),
                     ],

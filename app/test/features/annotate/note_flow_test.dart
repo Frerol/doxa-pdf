@@ -253,8 +253,30 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('FR-ANNO-008 a locked note opens read only, with a padlock '
-      'and Unlock', (tester) async {
+  testWidgets('FR-ANNO-008 the editor locks its note with the text typed '
+      'so far; the lock is one undo step', (tester) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    await pickNoteTool(tester);
+    await tester.tapAt(onPage(tester), kind: PointerDeviceKind.stylus);
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'Keep');
+    await tester.tap(find.byTooltip('Lock'));
+    await settle(tester);
+    expect(notes(session).single.isLocked, isTrue);
+    expect(notes(session).single.contents, 'Keep');
+    expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isTrue);
+    expect(find.byTooltip('Delete note'), findsNothing);
+
+    await tester.tap(find.byTooltip('Undo'));
+    await settle(tester);
+    expect(notes(session).single.isLocked, isFalse);
+    expect(notes(session).single.contents, 'Keep');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-ANNO-008 a locked note opens read only, with Unlock', (
+    tester,
+  ) async {
     final (:session, tools: _, engine: _) = await open(tester);
     await tester.runAsync(
       () => session.apply(
@@ -277,7 +299,7 @@ void main() {
     final editor = find.byKey(const ValueKey('note-editor'));
     expect(editor, findsOneWidget);
     expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isTrue);
-    expect(find.bySemanticsLabel('Locked'), findsOneWidget);
+    expect(find.byTooltip('Unlock'), findsOneWidget);
     expect(find.byTooltip('Delete note'), findsNothing);
 
     await tester.tap(find.byTooltip('Unlock'));

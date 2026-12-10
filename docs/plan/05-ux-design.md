@@ -320,8 +320,13 @@ Every answer to #228's questionnaire was its recommended option, except where th
 - **Colour labels (FR-MARK-011):** edited in Settings › Annotations › "Colour labels" and by a long press on a swatch in a style panel; the
   label shows under the swatch.
 - **Show or hide all annotations (FR-ANNO-004):** in View options.
-- **Lock (FR-ANNO-008):** "Lock" in the markup menu, the lasso menu and the panel; a locked annotation shows a small padlock in its menu and
-  looks the same on the page.
+- **Lock (FR-ANNO-008):** "Lock" in the markup menu, the lasso menu and the panel; a locked annotation looks the same on the page.
+  Maintainer decisions after trying it on the tablet (2026-12-10, #243):
+  - A locked annotation's menu offers **Unlock** (an open padlock) and nothing that changes it; no closed padlock besides, as Unlock already
+    says it is locked. A locked markup's menu also opens its note, read only.
+  - The lasso and the eraser skip locked ink, so a **tap on locked ink** opens a small menu with Unlock.
+  - A **sticky note** is locked from its own editor too; a locked note opens read only, with Unlock in place of Delete.
+  - The lock is the PDF `/F` Locked bit: a request to other readers, not a protection. Some ignore it (Acrobat for Android, tried 2026-12-10).
 
 **Navigation and output**
 - **Bookmarks (FR-BOOK-001):** a ribbon button in the reader's app bar, filled on a bookmarked page; a long press names the bookmark.
