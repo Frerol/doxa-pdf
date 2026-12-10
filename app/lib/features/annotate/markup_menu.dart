@@ -11,6 +11,7 @@ import '../../src/icons/tabler_icons.g.dart';
 import '../reader/annotation_layer.dart';
 import '../reader/reader_controller.dart';
 import '../settings/colour_picker.dart';
+import 'annotation_lock.dart';
 import 'annotation_toolbar.dart';
 import 'lasso_menu.dart';
 import 'markup_input.dart';
@@ -61,7 +62,9 @@ String markupLabel(AppLocalizations l10n, MarkupKind kind) => switch (kind) {
 };
 
 /// The menu of a tapped markup (FR-MARK-005): change its type, write its
-/// note (FR-NOTE-002), change its style (FR-MARK-008), or delete it. It follows the markup while the view moves
+/// note (FR-NOTE-002), change its style (FR-MARK-008), lock it
+/// (FR-ANNO-008) or delete it. A locked markup's menu offers only to
+/// unlock it and to read its note. It follows the markup while the view moves
 /// and closes when the markup is gone (deleted, or undone).
 class MarkupMenu extends StatelessWidget {
   const MarkupMenu({
@@ -72,7 +75,8 @@ class MarkupMenu extends StatelessWidget {
     required this.apply,
     required this.onClose,
     required this.onNote,
-  });
+    DateTime Function()? clock,
+  }) : clock = clock ?? DateTime.now;
 
   final ReaderController reader;
   final int page;
@@ -82,6 +86,12 @@ class MarkupMenu extends StatelessWidget {
 
   /// Opens the markup's note in the note editor (FR-NOTE-002).
   final VoidCallback onNote;
+  final DateTime Function() clock;
+
+  void _lock(TextMarkup markup, {required bool locked}) {
+    final command = lockCommand([markup], locked: locked, now: clock());
+    if (command != null) unawaited(apply(command));
+  }
 
   TextMarkup? get _markup => switch (reader.annotations.page(page)[id]) {
     final TextMarkup markup => markup,
@@ -114,68 +124,96 @@ class MarkupMenu extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Row(
               mainAxisSize: MainAxisSize.min,
-              children: [
-                // An area highlight covers no words to underline.
-                for (final kind in MarkupKind.values)
-                  if (!markup.area || kind == markup.kind)
-                    IconButton(
-                      icon: ToolGlyph(
-                        tool: markupToolOf(kind),
-                        colour: annotationColor(markup).withValues(alpha: 1),
-                        background: markup.kind == kind
-                            ? colours.secondaryContainer
-                            : colours.surfaceContainerHigh,
+              children: markup.isLocked
+                  ? [
+                      if (hasMarkupNote(markup))
+                        IconButton(
+                          icon: const Icon(TablerIcons.dotsCircleHorizontal),
+                          tooltip: l10n.toolNote,
+                          onPressed: onNote,
+                        ),
+                      IconButton(
+                        icon: const Icon(TablerIcons.lockOpen),
+                        tooltip: l10n.annotationUnlock,
+                        onPressed: () => _lock(markup, locked: false),
                       ),
-                      tooltip: markupLabel(l10n, kind),
-                      isSelected: markup.kind == kind,
-                      style: IconButton.styleFrom(
-                        backgroundColor: markup.kind == kind
-                            ? colours.secondaryContainer
-                            : null,
+                      IconButton(
+                        icon: const Icon(TablerIcons.x),
+                        tooltip: l10n.selectionClose,
+                        onPressed: onClose,
                       ),
-                      onPressed: markup.kind == kind
-                          ? null
-                          : () => unawaited(
-                              apply(
-                                UpdateAnnotation(
-                                  before: markup,
-                                  after: markup.copyWith(kind: kind),
-                                ),
-                              ),
+                    ]
+                  : [
+                      // An area highlight covers no words to underline.
+                      for (final kind in MarkupKind.values)
+                        if (!markup.area || kind == markup.kind)
+                          IconButton(
+                            icon: ToolGlyph(
+                              tool: markupToolOf(kind),
+                              colour: annotationColor(markup)
+                                  .withValues(alpha: 1),
+                              background: markup.kind == kind
+                                  ? colours.secondaryContainer
+                                  : colours.surfaceContainerHigh,
                             ),
-                    ),
-                const SizedBox(height: 28, child: VerticalDivider(width: 9)),
-                IconButton(
-                  // The mark a markup with a note shows on the page.
-                  icon: const Icon(TablerIcons.dotsCircleHorizontal),
-                  tooltip: l10n.toolNote,
-                  onPressed: onNote,
-                ),
-                IconButton(
-                  icon: const Icon(TablerIcons.palette),
-                  tooltip: l10n.toolStyle,
-                  onPressed: () => unawaited(
-                    showMarkupStylePanel(
-                      context,
-                      markup: () => _markup,
-                      apply: apply,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(TablerIcons.trash),
-                  tooltip: l10n.markupDelete,
-                  onPressed: () {
-                    onClose();
-                    unawaited(apply(DeleteAnnotations([markup])));
-                  },
-                ),
-                IconButton(
-                  icon: const Icon(TablerIcons.x),
-                  tooltip: l10n.selectionClose,
-                  onPressed: onClose,
-                ),
-              ],
+                            tooltip: markupLabel(l10n, kind),
+                            isSelected: markup.kind == kind,
+                            style: IconButton.styleFrom(
+                              backgroundColor: markup.kind == kind
+                                  ? colours.secondaryContainer
+                                  : null,
+                            ),
+                            onPressed: markup.kind == kind
+                                ? null
+                                : () => unawaited(
+                                    apply(
+                                      UpdateAnnotation(
+                                        before: markup,
+                                        after: markup.copyWith(kind: kind),
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                      const SizedBox(
+                        height: 28,
+                        child: VerticalDivider(width: 9),
+                      ),
+                      IconButton(
+                        // The mark a markup with a note shows on the page.
+                        icon: const Icon(TablerIcons.dotsCircleHorizontal),
+                        tooltip: l10n.toolNote,
+                        onPressed: onNote,
+                      ),
+                      IconButton(
+                        icon: const Icon(TablerIcons.palette),
+                        tooltip: l10n.toolStyle,
+                        onPressed: () => unawaited(
+                          showMarkupStylePanel(
+                            context,
+                            markup: () => _markup,
+                            apply: apply,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(TablerIcons.lock),
+                        tooltip: l10n.annotationLock,
+                        onPressed: () => _lock(markup, locked: true),
+                      ),
+                      IconButton(
+                        icon: const Icon(TablerIcons.trash),
+                        tooltip: l10n.markupDelete,
+                        onPressed: () {
+                          onClose();
+                          unawaited(apply(DeleteAnnotations([markup])));
+                        },
+                      ),
+                      IconButton(
+                        icon: const Icon(TablerIcons.x),
+                        tooltip: l10n.selectionClose,
+                        onPressed: onClose,
+                      ),
+                    ],
             ),
           ),
         );

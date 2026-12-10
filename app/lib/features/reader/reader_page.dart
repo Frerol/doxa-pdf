@@ -16,6 +16,7 @@ import '../../src/doxa_theme.dart';
 import '../../src/icons/dictionary_icon.dart';
 import '../../src/icons/tabler_icons.g.dart';
 import '../annotate/annotation_at.dart';
+import '../annotate/annotation_lock.dart';
 import '../annotate/annotation_toolbar.dart';
 import '../annotate/annotation_tools.dart';
 import '../annotate/eraser_input.dart';
@@ -208,6 +209,9 @@ class _ReaderPageState extends State<ReaderPage> {
   /// (FR-NOTE-002), is open in the note editor.
   ({int page, String id})? _openNote;
 
+  /// The locked ink whose menu is open, to unlock it (FR-ANNO-008).
+  ({int page, String id})? _lockedInk;
+
   /// The note tool's input, which also places notes on a finger tap.
   NoteInput? _notes;
 
@@ -217,7 +221,7 @@ class _ReaderPageState extends State<ReaderPage> {
     _selection?.clear();
     _lasso?.clear();
     setState(() {
-      _tappedMarkup = null;
+      _tappedMarkup = _lockedInk = null;
       _openNote = (page: note.pageIndex, id: note.id);
     });
   }
@@ -282,8 +286,8 @@ class _ReaderPageState extends State<ReaderPage> {
   /// sticky note, or on the bubble of a markup's note, opens that note
   /// (FR-NOTE-001, FR-NOTE-002).
   Future<bool> _selectAt(ReaderController c, Offset position) async {
-    if (_tappedMarkup != null || _openNote != null) {
-      setState(() => _tappedMarkup = _openNote = null);
+    if (_tappedMarkup != null || _openNote != null || _lockedInk != null) {
+      setState(() => _tappedMarkup = _openNote = _lockedInk = null);
       return true;
     }
     if (_recorder(c) == null) return false;
@@ -301,6 +305,12 @@ class _ReaderPageState extends State<ReaderPage> {
         _selection?.clear();
         _lasso?.clear();
         setState(() => _tappedMarkup = (page: page, id: id));
+        return true;
+      // The lasso never holds locked ink: its menu only unlocks it.
+      case final InkAnnotation ink when ink.isLocked:
+        _selection?.clear();
+        _lasso?.clear();
+        setState(() => _lockedInk = (page: ink.pageIndex, id: ink.id));
         return true;
       case final InkAnnotation ink:
         _selection?.clear();
@@ -338,7 +348,9 @@ class _ReaderPageState extends State<ReaderPage> {
   /// note or an annotation it opens, or a note the note tool places.
   bool _claimsTap(ReaderController c, Offset position) {
     if (_recorder(c) == null) return false;
-    if (_tappedMarkup != null || _openNote != null) return true;
+    if (_tappedMarkup != null || _openNote != null || _lockedInk != null) {
+      return true;
+    }
     if (noteAt(c, position) != null) return true;
     if (markupNoteAt(c, position) != null) return true;
     if (widget.tools?.active?.kind == ToolKind.note) return true;
@@ -1375,6 +1387,19 @@ class _ReaderPageState extends State<ReaderPage> {
                     ),
                   ),
                 ],
+                if ((_lockedInk, _recorder(c)) case (
+                  final locked?,
+                  final record?,
+                ))
+                  Positioned.fill(
+                    child: LockedInkMenu(
+                      reader: c,
+                      page: locked.page,
+                      id: locked.id,
+                      apply: record,
+                      onClose: () => setState(() => _lockedInk = null),
+                    ),
+                  ),
                 if ((_openNote, _recorder(c)) case (final open?, final record?))
                   Positioned.fill(
                     child: NoteEditor(

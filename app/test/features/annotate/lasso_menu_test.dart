@@ -138,6 +138,21 @@ void main() {
     });
   }
 
+  testWidgets('FR-ANNO-008 the menu locks the selection in one step and '
+      'lets it go', (tester) async {
+    final m = await _menu(tester);
+    final a = m.h.reader.annotations.page(0)['a']! as InkAnnotation;
+    m.lasso.select(0, [a]);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Lock'));
+    await tester.pump();
+    final update = m.h.recorded.single as UpdateAnnotation;
+    expect(update.before, a);
+    expect(update.after.isLocked, isTrue);
+    expect(lockedEdits(update), isEmpty);
+    expect(m.lasso.selection.value, isNull);
+  });
+
   testWidgets('FR-INK-008 the menu turns rotation snapping on and off', (
     tester,
   ) async {

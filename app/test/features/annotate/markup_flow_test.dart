@@ -584,6 +584,99 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('FR-ANNO-008 a markup locked from its menu offers only to '
+      'unlock it, and each change is one undo step', (tester) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    await tester.longPressAt(charOnScreen(tester, 6));
+    await tester.pumpAndSettle();
+    await tester.tap(inSelectionBar('Highlight'));
+    await tester.pumpAndSettle();
+    Future<Finder> openMenu() async {
+      await tester.tapAt(charOnScreen(tester, 7));
+      await tester.pump(kDoubleTapTimeout);
+      await tester.pumpAndSettle();
+      final menu = find.byKey(const ValueKey('markup-menu'));
+      expect(menu, findsOneWidget);
+      return menu;
+    }
+
+    Finder inMenu(Finder menu, String tooltip) =>
+        find.descendant(of: menu, matching: find.byTooltip(tooltip));
+
+    var menu = await openMenu();
+    await tester.tap(inMenu(menu, 'Lock'));
+    await tester.pumpAndSettle();
+    expect(markups(session).single.isLocked, isTrue);
+    expect(inMenu(menu, 'Unlock'), findsOneWidget);
+    for (final gone in ['Delete', 'Style', 'Squiggly underline', 'Lock']) {
+      expect(inMenu(menu, gone), findsNothing, reason: gone);
+    }
+    expect(find.byKey(const ValueKey('markup-end')), findsNothing);
+
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(markups(session).single.isLocked, isFalse);
+    await tester.tap(find.byTooltip('Redo'));
+    await tester.pumpAndSettle();
+    expect(markups(session).single.isLocked, isTrue);
+
+    menu = find.byKey(const ValueKey('markup-menu'));
+    if (menu.evaluate().isEmpty) menu = await openMenu();
+    await tester.tap(inMenu(menu, 'Unlock'));
+    await tester.pumpAndSettle();
+    expect(markups(session).single.isLocked, isFalse);
+    expect(inMenu(menu, 'Delete'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-ANNO-008 a tap on locked ink opens a menu that unlocks it, '
+      'never the lasso', (tester) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    await tester.runAsync(
+      () => session.apply(
+        AddAnnotations([
+          InkAnnotation(
+            id: 'ink',
+            pageIndex: 0,
+            strokes: [
+              InkStroke(const [PdfPoint(100, 600), PdfPoint(200, 600)]),
+            ],
+            width: 4,
+            flags: Annotation.printFlag | Annotation.lockedFlag,
+            byDoxa: true,
+          ),
+        ]),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final view = find.byType(ReaderView);
+    final reader = tester.widget<ReaderView>(view).controller;
+    final rect = reader.documentRect(0, const PdfRect(150, 600, 150, 600))!;
+    final onInk =
+        tester.getTopLeft(view) + (rect.topLeft - reader.offset) * reader.zoom;
+
+    await tester.tapAt(onInk);
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    final menu = find.byKey(const ValueKey('locked-menu'));
+    expect(menu, findsOneWidget);
+    expect(find.byKey(const ValueKey('lasso-menu')), findsNothing);
+
+    await tester.tap(
+      find.descendant(of: menu, matching: find.byTooltip('Unlock')),
+    );
+    // The unlocked ink is drawn into its tiles again: let that real work
+    // finish, as pumpAndSettle cannot.
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await tester.pump();
+    expect(session.annotations.page(0)['ink']!.isLocked, isFalse);
+    expect(menu, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('FR-MARK-005 a tap a few pixels off a markup still opens its '
       'menu; a tap far from it does not', (tester) async {
     await open(tester);

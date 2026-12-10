@@ -10,9 +10,10 @@ import 'markup_input.dart' show quadDistance;
 /// The annotation a tap at [point] selects (FR-MARK-005, #280): the
 /// nearest of [annotations] within [reach], both in PDF user space of
 /// their page. Text markup counts from its quads; Doxa's ink from the
-/// visible edge of its strokes, unless it is locked (FR-ANNO-008). Of
-/// annotations at the same distance (the tap inside several), the last,
-/// which is drawn on top.
+/// visible edge of its strokes, locked or not: a tap on locked ink opens
+/// the menu that unlocks it (FR-ANNO-008), though the lasso never holds
+/// it. Of annotations at the same distance (the tap inside several), the
+/// last, which is drawn on top.
 Annotation? annotationAt(
   List<Annotation> annotations,
   PdfPoint point,
@@ -36,7 +37,7 @@ double? _distance(Annotation annotation, PdfPoint point) {
       return quads
           .map((quad) => quadDistance(quad, point))
           .fold<double>(double.infinity, math.min);
-    case InkAnnotation(byDoxa: true) when !annotation.isLocked:
+    case InkAnnotation(byDoxa: true):
       var nearest = arrowHeadDistance(annotation, point);
       for (final stroke in annotation.strokes) {
         final widths = strokeWidths(stroke, annotation.width, annotation.tool);

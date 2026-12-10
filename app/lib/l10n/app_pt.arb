@@ -344,5 +344,7 @@
   "fileOverwrite": "Sobrescrever",
   "noteHint": "Escreva uma nota",
   "noteDelete": "Excluir nota",
-  "noteDone": "Concluir"
+  "noteDone": "Concluir",
+  "annotationLock": "Bloquear",
+  "annotationUnlock": "Desbloquear"
 }

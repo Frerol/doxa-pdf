@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../src/icons/tabler_icons.g.dart';
 import '../reader/reader_controller.dart';
+import 'annotation_lock.dart';
 import 'annotation_toolbar.dart';
 import 'annotation_tools.dart';
 import 'lasso_input.dart';
@@ -18,8 +19,9 @@ import 'markup_menu.dart' show FloatingBarLayout;
 import 'preset_style_panel.dart';
 
 /// The lasso selection's pop-up (`05-ux-design.md` §7, "Lasso"): style
-/// (recolour, width), 45° rotation snapping, copy, delete, bring forward
-/// and send back. Hidden while the selection is dragged.
+/// (recolour, width), 45° rotation snapping, copy, lock (FR-ANNO-008),
+/// delete, bring forward and send back. Hidden while the selection is
+/// dragged.
 class LassoMenu extends StatelessWidget {
   const LassoMenu({
     super.key,
@@ -117,6 +119,20 @@ class LassoMenu extends StatelessWidget {
                 icon: const Icon(TablerIcons.stackBackward),
                 tooltip: l10n.lassoSendBack,
                 onPressed: () => _reorder(selection, forward: false),
+              ),
+              IconButton(
+                icon: const Icon(TablerIcons.lock),
+                tooltip: l10n.annotationLock,
+                // The lasso never holds locked annotations: it lets go.
+                onPressed: () {
+                  lasso.clear();
+                  final command = lockCommand(
+                    selection.annotations,
+                    locked: true,
+                    now: DateTime.now(),
+                  );
+                  if (command != null) unawaited(apply(command));
+                },
               ),
               IconButton(
                 icon: const Icon(TablerIcons.trash),

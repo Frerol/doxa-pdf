@@ -1303,5 +1303,10 @@
     "description": "Placeholder of the sticky note editor (FR-NOTE-001)."
   },
   "noteDelete": "Delete note",
-  "noteDone": "Done"
+  "noteDone": "Done",
+  "annotationLock": "Lock",
+  "@annotationLock": {
+    "description": "Locks an annotation against moving, restyling and deleting (FR-ANNO-008)."
+  },
+  "annotationUnlock": "Unlock"
 }
