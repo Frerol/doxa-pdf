@@ -519,7 +519,7 @@ const markupNoteIconSize = 18.0;
 
 /// How opaque the mark of a markup's note is: it sits over the start of the
 /// text and must leave it readable (maintainer decision 2026-12-10).
-const markupNoteOpacity = 0.6;
+const markupNoteOpacity = 0.5;
 
 /// Draws the mark of a markup with a note (FR-NOTE-002) in [box]: a circle
 /// in [colour] with an ellipsis, unlike a sticky note's bubble.

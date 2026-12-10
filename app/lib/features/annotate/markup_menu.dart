@@ -146,7 +146,8 @@ class MarkupMenu extends StatelessWidget {
                     ),
                 const SizedBox(height: 28, child: VerticalDivider(width: 9)),
                 IconButton(
-                  icon: const Icon(TablerIcons.message),
+                  // The mark a markup with a note shows on the page.
+                  icon: const Icon(TablerIcons.dotsCircleHorizontal),
                   tooltip: l10n.toolNote,
                   onPressed: onNote,
                 ),
