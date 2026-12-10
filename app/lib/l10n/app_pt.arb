@@ -341,5 +341,8 @@
   "fileRemovedOutside": "O arquivo não existe mais",
   "fileRemovedOutsideHint": "{name} foi movido ou excluído fora do Doxa. O documento continua aberto, só para leitura, e suas anotações foram mantidas. Salvar uma cópia com elas?",
   "fileChangedLater": "Depois",
-  "fileOverwrite": "Sobrescrever"
+  "fileOverwrite": "Sobrescrever",
+  "noteHint": "Escreva uma nota",
+  "noteDelete": "Excluir nota",
+  "noteDone": "Concluir"
 }

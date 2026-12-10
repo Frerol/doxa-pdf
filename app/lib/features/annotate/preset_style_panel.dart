@@ -140,7 +140,7 @@ class PresetStylePanel extends StatelessWidget {
                 const SizedBox(height: 16),
                 Text(l10n.toolStyleColour, style: text.labelLarge),
                 const SizedBox(height: 8),
-                _Swatches(
+                ColourSwatches(
                   colours: presetSwatchesFor(highlights: tool.highlights),
                   selected: preset.colour,
                   onPick: (colour) => update(preset.copyWith(colour: colour)),
@@ -164,7 +164,7 @@ class PresetStylePanel extends StatelessWidget {
                   const SizedBox(height: 12),
                   Text(l10n.toolStyleRecentColours, style: text.labelLarge),
                   const SizedBox(height: 8),
-                  _Swatches(
+                  ColourSwatches(
                     colours: tools.recentColours,
                     selected: preset.colour,
                     onPick: (colour) => update(preset.copyWith(colour: colour)),
@@ -385,8 +385,10 @@ class PresetStylePanel extends StatelessWidget {
       : width.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
 }
 
-class _Swatches extends StatelessWidget {
-  const _Swatches({
+/// A row of colour swatches, [selected] ticked, wrapping when it is full.
+class ColourSwatches extends StatelessWidget {
+  const ColourSwatches({
+    super.key,
     required this.colours,
     required this.selected,
     required this.onPick,

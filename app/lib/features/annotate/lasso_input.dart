@@ -23,13 +23,30 @@ double snapRotation(double radians) {
       : radians;
 }
 
-/// The ink a lasso selected on [page], as it is now, and its box: four
-/// corners in PDF user space, turned with the selection.
+/// The ink and notes a lasso selected on [page], as they are now, and
+/// their box: four corners in PDF user space, turned with the selection.
 typedef LassoSelection = ({
   int page,
-  List<InkAnnotation> annotations,
+  List<Annotation> annotations,
   List<PdfPoint> box,
 });
+
+/// What the lasso can select: Doxa's ink and sticky notes that are shown
+/// and not locked (`05-ux-design.md` §7, "Lasso").
+bool lassoCanSelect(Annotation a) =>
+    (a is InkAnnotation || a is TextNote) &&
+    a.byDoxa &&
+    !a.isHidden &&
+    !a.isLocked;
+
+/// [annotation] changed by the user at [now].
+Annotation touched(Annotation annotation, DateTime now) => switch (annotation) {
+  final InkAnnotation a => a.copyWith(modified: now),
+  final TextNote a => a.copyWith(modified: now),
+  final TextMarkup a => a.copyWith(modified: now),
+  final ShapeAnnotation a => a.copyWith(modified: now),
+  final OtherAnnotation a => a,
+};
 
 /// Where a long press offers to paste ([LassoInput.pasteAt]).
 typedef PasteTarget = ({int page, PdfPoint point});
@@ -37,10 +54,13 @@ typedef PasteTarget = ({int page, PdfPoint point});
 enum _Drag { lasso, move, resize, rotate, tap }
 
 /// What the lasso does on the page (FR-INK-008, `05-ux-design.md` §7,
-/// "Lasso"). It selects Doxa's ink only; text markup belongs to its text.
+/// "Lasso"). It selects Doxa's ink and sticky notes; text markup belongs
+/// to its text.
 ///
 /// - A drag outside the selection draws a lasso; the ink at least half
-///   inside it is selected, with a box around it.
+///   inside it, and the notes whose icon's centre is inside it, are
+///   selected, with a box around them. A note keeps its size when the
+///   selection is resized or turned: only its corner moves.
 /// - A drag inside the box moves the selection, from a corner resizes it
 ///   (the opposite corner stays) and from the handle above it rotates it
 ///   about its centre. Each drag is one undo step; meanwhile the ink moves
@@ -214,7 +234,7 @@ final class LassoInput implements PageInput {
       return;
     }
     final now = _clock();
-    final changed = [for (final a in after) a.copyWith(modified: now)];
+    final changed = [for (final a in after) touched(a, now)];
     selection.value = (page: page, annotations: changed, box: box);
     unawaited(
       record(
@@ -243,26 +263,56 @@ final class LassoInput implements PageInput {
     }
   }
 
-  /// Selects Doxa's ink on [page] at least half inside [path].
+  /// Selects Doxa's ink on [page] at least half inside [path], and the
+  /// notes whose icon's centre is inside it.
   void _select(int page, List<PdfPoint> path) {
     final chosen = [
       for (final a in reader.annotations.page(page).values)
-        if (a is InkAnnotation && a.byDoxa && !a.isHidden && !a.isLocked)
-          if (lassoSelects(path, [for (final s in a.strokes) ...s.points])) a,
+        if (lassoCanSelect(a))
+          if (_points(a) case final points?)
+            if (lassoSelects(path, points)) a,
     ];
     select(page, chosen);
   }
 
+  /// The points of [a] the lasso tests, in PDF user space of its page.
+  List<PdfPoint>? _points(Annotation a) => switch (a) {
+    InkAnnotation(:final strokes) => [for (final s in strokes) ...s.points],
+    final TextNote note => switch (_extent(note)) {
+      final r? => [PdfPoint((r.left + r.right) / 2, (r.bottom + r.top) / 2)],
+      null => null,
+    },
+    _ => null,
+  };
+
+  /// Where [a] is on its page: a note's icon as it is on screen now (it
+  /// keeps its size at every zoom), anything else its `/Rect`.
+  PdfRect? _extent(Annotation a) {
+    if (a is! TextNote) return a.rect;
+    final box = reader.noteRect(a);
+    if (box == null) return null;
+    final p1 = reader.userPoint(a.pageIndex, box.topLeft);
+    final p2 = reader.userPoint(a.pageIndex, box.bottomRight);
+    if (p1 == null || p2 == null) return null;
+    return PdfRect(
+      math.min(p1.x, p2.x),
+      math.min(p1.y, p2.y),
+      math.max(p1.x, p2.x),
+      math.max(p1.y, p2.y),
+    );
+  }
+
   /// Selects [annotations] (just pasted or changed) with a box around them.
-  void select(int page, List<InkAnnotation> annotations) {
-    if (annotations.isEmpty) return _clearSelection();
-    var rect = annotations.first.rect;
-    for (final a in annotations.skip(1)) {
+  void select(int page, List<Annotation> annotations) {
+    final extents = [for (final a in annotations) ?_extent(a)];
+    if (extents.isEmpty) return _clearSelection();
+    var rect = extents.first;
+    for (final a in extents.skip(1)) {
       rect = PdfRect(
-        math.min(rect.left, a.rect.left),
-        math.min(rect.bottom, a.rect.bottom),
-        math.max(rect.right, a.rect.right),
-        math.max(rect.top, a.rect.top),
+        math.min(rect.left, a.left),
+        math.min(rect.bottom, a.bottom),
+        math.max(rect.right, a.right),
+        math.max(rect.top, a.top),
       );
     }
     selection.value = (
@@ -321,6 +371,14 @@ final class LassoInput implements PageInput {
     final corners = [for (final p in current.box) _screen(current.page, p)];
     if (corners.contains(null)) return null;
     final points = corners.cast<Offset>();
+    final inside = polygonContains(current.box, user);
+    // A box too small to tell its corners apart (a lone note, a dot of
+    // ink) moves when pressed inside: its corners' reach would cover it.
+    final smallest = math.min(
+      (points[1] - points[0]).distance,
+      (points[3] - points[0]).distance,
+    );
+    if (inside && smallest < 2 * handleReach) return _Drag.move;
     if ((lassoRotateHandle(points) - screen).distance <= handleReach) {
       return _Drag.rotate;
     }
@@ -330,7 +388,7 @@ final class LassoInput implements PageInput {
         return _Drag.resize;
       }
     }
-    return polygonContains(current.box, user) ? _Drag.move : null;
+    return inside ? _Drag.move : null;
   }
 
   Offset? _screen(int page, PdfPoint p) {
@@ -377,8 +435,8 @@ final class LassoInput implements PageInput {
   static double _distance(PdfPoint a, PdfPoint b) =>
       math.sqrt(math.pow(a.x - b.x, 2) + math.pow(a.y - b.y, 2));
 
-  static InkAnnotation _apply(InkAnnotation ink, PdfAffine m) =>
-      transformAnnotation(ink, m) as InkAnnotation;
+  static Annotation _apply(Annotation a, PdfAffine m) =>
+      transformAnnotation(a, m);
 
   void _reset() {
     _press?.cancel();

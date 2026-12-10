@@ -225,7 +225,7 @@ void main() {
     final undo = tester.getSize(
       find.descendant(of: find.byTooltip('Undo'), matching: find.byType(Icon)),
     );
-    for (final tool in AnnotationTool.values.where((t) => t.offered)) {
+    for (final tool in AnnotationTool.values) {
       final glyph = tester.getSize(
         find.descendant(of: _tool(tool), matching: find.byType(ToolGlyph)),
       );
@@ -235,17 +235,11 @@ void main() {
   });
 
   for (final size in const [Size(1280, 800), Size(400, 800)]) {
-    testWidgets('the row offers every tool but the note, which waits for '
-        'notes in alpha 3 (#209), at ${size.width.round()} wide', (
-      tester,
-    ) async {
+    testWidgets('FR-NOTE-001 the row offers every tool, the note too '
+        '(#232), at ${size.width.round()} wide', (tester) async {
       await _dock(tester, size: size);
       for (final tool in AnnotationTool.values) {
-        expect(
-          _tool(tool),
-          tool == AnnotationTool.note ? findsNothing : findsOneWidget,
-          reason: tool.name,
-        );
+        expect(_tool(tool), findsOneWidget, reason: tool.name);
       }
     });
   }

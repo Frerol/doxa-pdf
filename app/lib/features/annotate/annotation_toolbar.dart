@@ -393,7 +393,7 @@ class AnnotationToolRow extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     for (final tool in AnnotationTool.values)
-                      if (tool.offered) _ToolButton(tools: tools, tool: tool),
+                      _ToolButton(tools: tools, tool: tool),
                     separator,
                     ListenableBuilder(
                       listenable: history?.historyChanges ?? tools,

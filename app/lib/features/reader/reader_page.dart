@@ -24,6 +24,8 @@ import '../annotate/lasso_menu.dart';
 import '../annotate/markup_handles.dart';
 import '../annotate/markup_input.dart';
 import '../annotate/markup_menu.dart';
+import '../annotate/note_editor.dart';
+import '../annotate/note_input.dart';
 import '../annotate/pen_input.dart';
 import '../annotate/tool_glyph.dart';
 import '../annotate/tool_input.dart';
@@ -202,6 +204,22 @@ class _ReaderPageState extends State<ReaderPage> {
   /// The markup whose menu is open (FR-MARK-005).
   ({int page, String id})? _tappedMarkup;
 
+  /// The sticky note whose editor is open (FR-NOTE-001).
+  ({int page, String id})? _openNote;
+
+  /// The note tool's input, which also places notes on a finger tap.
+  NoteInput? _notes;
+
+  void _showNote(TextNote note) {
+    if (!mounted) return;
+    _selection?.clear();
+    _lasso?.clear();
+    setState(() {
+      _tappedMarkup = null;
+      _openNote = (page: note.pageIndex, id: note.id);
+    });
+  }
+
   /// Records annotation commands, or null when the document cannot take
   /// them (still opening its editing instance, or read-only).
   void _onToolChanged() {
@@ -258,13 +276,22 @@ class _ReaderPageState extends State<ReaderPage> {
 
   /// Selects the annotation under [position] (#280), if any: a markup
   /// opens its menu, Doxa's ink gets the lasso's box and menu. A tap while
-  /// a markup's menu is open only closes it.
+  /// a markup's menu or a note's editor is open only closes it. A tap on a
+  /// sticky note opens it (FR-NOTE-001).
   Future<bool> _selectAt(ReaderController c, Offset position) async {
-    if (_tappedMarkup != null) {
-      setState(() => _tappedMarkup = null);
+    if (_tappedMarkup != null || _openNote != null) {
+      setState(() => _tappedMarkup = _openNote = null);
       return true;
     }
     if (_recorder(c) == null) return false;
+    if (noteAt(c, position) case final note?) {
+      _showNote(note);
+      return true;
+    }
+    // The note tool places a note under a finger tap (FR-NOTE-001).
+    if (widget.tools?.active?.kind == ToolKind.note) {
+      return _notes?.placeAt(position) ?? false;
+    }
     final layout = c.layout;
     if (layout == null) return false;
     final point = c.toDocument(position);
@@ -437,6 +464,13 @@ class _ReaderPageState extends State<ReaderPage> {
           reader: controller,
           tools: tools,
           apply: () => _recorder(controller),
+        ),
+        _notes = NoteInput(
+          reader: controller,
+          tools: tools,
+          apply: () => _recorder(controller),
+          onPlaced: _showNote,
+          onNote: _showNote,
         ),
         _lasso = LassoInput(
           reader: controller,
@@ -1312,6 +1346,17 @@ class _ReaderPageState extends State<ReaderPage> {
                     ),
                   ),
                 ],
+                if ((_openNote, _recorder(c)) case (final open?, final record?))
+                  Positioned.fill(
+                    child: NoteEditor(
+                      key: ValueKey(open),
+                      reader: c,
+                      page: open.page,
+                      id: open.id,
+                      apply: record,
+                      onClose: () => setState(() => _openNote = null),
+                    ),
+                  ),
               ],
             ),
           ),

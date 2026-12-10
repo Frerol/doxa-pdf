@@ -508,3 +508,61 @@ final class LiveStroke {
       ..blendMode = highlighter ? tint.highlightBlend : ui.BlendMode.srcOver;
   }
 }
+
+/// The side of a sticky note's icon on screen, in logical pixels: the same
+/// at every zoom (FR-NOTE-001, `/NoZoom`).
+const noteIconSize = 28.0;
+
+/// The speech bubble of a sticky note (FR-NOTE-001) in [box], y down: the
+/// shape Doxa writes as the note's appearance, so every reader shows the
+/// same icon (ADR-0005 §5).
+ui.Path noteBubblePath(ui.Rect box) {
+  // The appearance stream's fractions, with y measured from the top.
+  ui.Offset p(double fx, double fy) =>
+      ui.Offset(box.left + fx * box.width, box.top + (1 - fy) * box.height);
+  final start = p(0.15, 0.30);
+  final path = ui.Path()..moveTo(start.dx, start.dy);
+  void curve(ui.Offset a, ui.Offset b, ui.Offset c) =>
+      path.cubicTo(a.dx, a.dy, b.dx, b.dy, c.dx, c.dy);
+  void line(ui.Offset a) => path.lineTo(a.dx, a.dy);
+  curve(p(0.05, 0.30), p(0.05, 0.40), p(0.05, 0.40));
+  line(p(0.05, 0.85));
+  curve(p(0.05, 0.95), p(0.15, 0.95), p(0.15, 0.95));
+  line(p(0.85, 0.95));
+  curve(p(0.95, 0.95), p(0.95, 0.85), p(0.95, 0.85));
+  line(p(0.95, 0.40));
+  curve(p(0.95, 0.30), p(0.85, 0.30), p(0.85, 0.30));
+  line(p(0.40, 0.30));
+  line(p(0.15, 0.05));
+  return path..close();
+}
+
+/// Draws a sticky note's icon in [box]: the bubble in [colour] with a grey
+/// outline and three lines of "text", as its appearance stream does.
+void paintNoteIcon(ui.Canvas canvas, ui.Rect box, ui.Color colour) {
+  const outline = ui.Color(0xFF595E6B);
+  final bubble = noteBubblePath(box);
+  canvas
+    ..drawPath(bubble, ui.Paint()..color = colour)
+    ..drawPath(
+      bubble,
+      ui.Paint()
+        ..style = ui.PaintingStyle.stroke
+        ..strokeJoin = ui.StrokeJoin.round
+        ..strokeWidth = box.width * 0.05
+        ..color = outline,
+    );
+  final lines = ui.Paint()
+    ..style = ui.PaintingStyle.stroke
+    ..strokeCap = ui.StrokeCap.round
+    ..strokeWidth = box.width * 0.05
+    ..color = outline;
+  for (final fy in const [0.78, 0.63, 0.48]) {
+    final y = box.top + (1 - fy) * box.height;
+    canvas.drawLine(
+      ui.Offset(box.left + 0.22 * box.width, y),
+      ui.Offset(box.left + 0.78 * box.width, y),
+      lines,
+    );
+  }
+}
