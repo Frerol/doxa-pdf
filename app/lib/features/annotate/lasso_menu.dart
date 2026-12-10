@@ -17,6 +17,7 @@ import 'annotation_tools.dart';
 import 'lasso_input.dart';
 import 'markup_menu.dart' show FloatingBarLayout;
 import 'preset_style_panel.dart';
+import 'tool_glyph.dart' show swatchBorder;
 
 /// The lasso selection's pop-up (`05-ux-design.md` §7, "Lasso"): style
 /// (recolour, width), 45° rotation snapping, copy, lock (FR-ANNO-008),
@@ -376,7 +377,12 @@ Future<void> showLassoStylePanel(
                         border: Border.all(
                           color: swatch == colour
                               ? Theme.of(context).colorScheme.primary
-                              : Theme.of(context).colorScheme.outlineVariant,
+                              // Black stays visible in the dark theme
+                              // (#321), as in the other style panels.
+                              : swatchBorder(
+                                  Color(swatch),
+                                  Theme.of(context).colorScheme,
+                                ),
                           width: swatch == colour ? 3 : 1,
                         ),
                       ),
