@@ -392,6 +392,111 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  /// Highlights "helps" from the selection bar and opens its menu.
+  Future<Finder> highlightAndOpenMenu(WidgetTester tester) async {
+    await tester.longPressAt(charOnScreen(tester, 6));
+    await tester.pumpAndSettle();
+    await tester.tap(inSelectionBar('Highlight'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(charOnScreen(tester, 7));
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    final menu = find.byKey(const ValueKey('markup-menu'));
+    expect(menu, findsOneWidget);
+    return menu;
+  }
+
+  /// Writes [text] as the note of the markup whose menu is open.
+  Future<void> writeNote(WidgetTester tester, Finder menu, String text) async {
+    await tester.tap(
+      find.descendant(of: menu, matching: find.byTooltip('Note')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('note-editor')), findsOneWidget);
+    await tester.enterText(find.byType(TextField), text);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+  }
+
+  /// The centre on screen of the bubble of [markup]'s note.
+  Offset bubbleOnScreen(WidgetTester tester, TextMarkup markup) {
+    final view = find.byType(ReaderView);
+    final reader = tester.widget<ReaderView>(view).controller;
+    final box = reader.markupNoteRect(markup)!;
+    return tester.getTopLeft(view) + (box.center - reader.offset) * reader.zoom;
+  }
+
+  testWidgets('FR-NOTE-002 a markup\'s note: written from its menu, opened '
+      'from its bubble, deleted, one undo step each', (tester) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    final menu = await highlightAndOpenMenu(tester);
+    await writeNote(tester, menu, 'Check this');
+    expect(markups(session).single.contents, 'Check this');
+    expect(find.byKey(const ValueKey('note-editor')), findsNothing);
+
+    // The bubble at the end of the text opens the note, not the menu.
+    await tester.tapAt(bubbleOnScreen(tester, markups(session).single));
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    final editor = find.byKey(const ValueKey('note-editor'));
+    expect(
+      find.descendant(of: editor, matching: find.text('Check this')),
+      findsOneWidget,
+    );
+    expect(menu, findsNothing);
+
+    // Deleting the note keeps the markup.
+    await tester.tap(find.byTooltip('Delete note'));
+    await tester.pumpAndSettle();
+    expect(editor, findsNothing);
+    expect(markups(session).single.contents ?? '', isEmpty);
+    expect(markups(session).single.text, 'helps');
+
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(markups(session).single.contents, 'Check this');
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(markups(session).single.contents ?? '', isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-NOTE-002 a markup\'s note survives a change of its type and '
+      'of its colour', (tester) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    final menu = await highlightAndOpenMenu(tester);
+    await writeNote(tester, menu, 'Keep me');
+    await tester.tapAt(charOnScreen(tester, 7));
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(of: menu, matching: find.byTooltip('Squiggly underline')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: menu, matching: find.byTooltip('Style')),
+    );
+    await tester.pumpAndSettle();
+    final before = markups(session).single.color;
+    final other = find.byWidgetPredicate(
+      (w) => switch (w.key) {
+        ValueKey<String>(:final value) =>
+          value.startsWith('markup-swatch-') &&
+              int.parse(value.substring(14)) & 0xFFFFFF != before,
+        _ => false,
+      },
+    );
+    await tester.tap(other.first);
+    await tester.pumpAndSettle();
+
+    final markup = markups(session).single;
+    expect(markup.kind, MarkupKind.squiggly);
+    expect(markup.color, isNot(before));
+    expect(markup.contents, 'Keep me');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('FR-MARK-005 a tap a few pixels off a markup still opens its '
       'menu; a tap far from it does not', (tester) async {
     await open(tester);

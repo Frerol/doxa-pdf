@@ -513,6 +513,16 @@ final class LiveStroke {
 /// at every zoom (FR-NOTE-001, `/NoZoom`).
 const noteIconSize = 28.0;
 
+/// The side of the bubble that marks a markup with a note (FR-NOTE-002) on
+/// screen, in logical pixels: smaller than a sticky note, the same at every
+/// zoom.
+const markupNoteIconSize = 18.0;
+
+/// Whether [markup] carries a note (FR-NOTE-002): `/Contents` with more
+/// than blanks.
+bool hasMarkupNote(TextMarkup markup) =>
+    markup.contents?.trim().isNotEmpty ?? false;
+
 /// The speech bubble of a sticky note (FR-NOTE-001) in [box], y down: the
 /// shape Doxa writes as the note's appearance, so every reader shows the
 /// same icon (ADR-0005 §5).

@@ -60,8 +60,8 @@ String markupLabel(AppLocalizations l10n, MarkupKind kind) => switch (kind) {
   MarkupKind.squiggly => l10n.toolSquiggly,
 };
 
-/// The menu of a tapped markup (FR-MARK-005): change its type, its style
-/// (FR-MARK-008), or delete it. It follows the markup while the view moves
+/// The menu of a tapped markup (FR-MARK-005): change its type, write its
+/// note (FR-NOTE-002), change its style (FR-MARK-008), or delete it. It follows the markup while the view moves
 /// and closes when the markup is gone (deleted, or undone).
 class MarkupMenu extends StatelessWidget {
   const MarkupMenu({
@@ -71,6 +71,7 @@ class MarkupMenu extends StatelessWidget {
     required this.id,
     required this.apply,
     required this.onClose,
+    required this.onNote,
   });
 
   final ReaderController reader;
@@ -78,6 +79,9 @@ class MarkupMenu extends StatelessWidget {
   final String id;
   final Future<void> Function(AnnotationCommand) apply;
   final VoidCallback onClose;
+
+  /// Opens the markup's note in the note editor (FR-NOTE-002).
+  final VoidCallback onNote;
 
   TextMarkup? get _markup => switch (reader.annotations.page(page)[id]) {
     final TextMarkup markup => markup,
@@ -143,6 +147,11 @@ class MarkupMenu extends StatelessWidget {
                               ),
                       ),
                   const SizedBox(height: 28, child: VerticalDivider(width: 9)),
+                  IconButton(
+                    icon: const Icon(TablerIcons.message),
+                    tooltip: l10n.toolNote,
+                    onPressed: onNote,
+                  ),
                   IconButton(
                     icon: const Icon(TablerIcons.palette),
                     tooltip: l10n.toolStyle,
