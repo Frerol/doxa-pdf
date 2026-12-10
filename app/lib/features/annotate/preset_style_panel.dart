@@ -13,6 +13,7 @@ import '../settings/colour_picker.dart';
 import 'annotation_toolbar.dart';
 import 'annotation_tools.dart';
 import 'markup_input.dart';
+import 'tool_glyph.dart' show contrastRatio, minimumGlyphContrast;
 
 /// The study palette for highlights, or colours for lines and handwriting.
 List<int> presetSwatchesFor({required bool highlights}) =>
@@ -386,6 +387,9 @@ class PresetStylePanel extends StatelessWidget {
 }
 
 /// A row of colour swatches, [selected] ticked, wrapping when it is full.
+/// A colour with less than 3:1 contrast against the panel is outlined in
+/// the text colour, as the tool icons are (#210, #321), so black shows in
+/// the dark theme and near-white in the light one.
 class ColourSwatches extends StatelessWidget {
   const ColourSwatches({
     super.key,
@@ -399,6 +403,10 @@ class ColourSwatches extends StatelessWidget {
   final int selected;
   final ValueChanged<int> onPick;
   final Widget? trailing;
+
+  static bool _faint(int colour, Color background) =>
+      contrastRatio(Color(colour).withValues(alpha: 1), background) <
+      minimumGlyphContrast;
 
   @override
   Widget build(BuildContext context) {
@@ -426,6 +434,8 @@ class ColourSwatches extends StatelessWidget {
                   border: Border.all(
                     color: colour == selected
                         ? scheme.primary
+                        : _faint(colour, scheme.surface)
+                        ? scheme.onSurface
                         : scheme.outlineVariant,
                     width: colour == selected ? 3 : 1,
                   ),
