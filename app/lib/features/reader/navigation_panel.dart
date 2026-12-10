@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import 'package:doxa_core/doxa_core.dart' show Annotation;
+import 'package:doxa_core/doxa_core.dart' show Annotation, AnnotationCommand;
 import 'package:doxa_engine/doxa_engine.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,6 +21,7 @@ class ReaderSidePanel extends StatefulWidget {
     required this.onFollow,
     this.bookmarks,
     this.onShowAnnotation,
+    this.applyAnnotations,
     this.onClose,
   });
 
@@ -31,6 +32,10 @@ class ReaderSidePanel extends StatefulWidget {
   /// Shows an annotation tapped in the Annotations tab, which shows only
   /// with it.
   final ValueChanged<Annotation>? onShowAnnotation;
+
+  /// Records the Annotations tab's edits of its selection; null when the
+  /// document takes none.
+  final Future<void> Function(AnnotationCommand)? applyAnnotations;
 
   /// On phones the panel shows a back button that closes the route.
   final VoidCallback? onClose;
@@ -134,6 +139,7 @@ class _ReaderSidePanelState extends State<ReaderSidePanel> {
               _PanelTab.annotations => AnnotationReviewPanel(
                 controller: widget.controller,
                 onShow: onShowAnnotation!,
+                apply: widget.applyAnnotations,
               ),
             },
           ),

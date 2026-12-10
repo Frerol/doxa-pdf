@@ -226,6 +226,22 @@ class _ReaderPageState extends State<ReaderPage> {
     });
   }
 
+  /// Records an edit made in the review panel (FR-ANNO-003), or null when
+  /// the document takes none. The page's menus, editor and lasso close
+  /// first: they hold what the edit may change.
+  Future<void> Function(AnnotationCommand)? _panelRecorder(ReaderController c) {
+    final record = _recorder(c);
+    if (record == null) return null;
+    return (command) {
+      _selection?.clear();
+      _lasso?.clear();
+      if (mounted) {
+        setState(() => _tappedMarkup = _openNote = _lockedInk = null);
+      }
+      return record(command);
+    };
+  }
+
   /// Scrolls to [a], picked in the review panel (FR-ANNO-003), and opens
   /// what a tap on it opens: a markup's menu, a note's editor, ink's lasso
   /// box (or, when locked, its unlock menu). Other apps' annotations and
@@ -1044,6 +1060,7 @@ class _ReaderPageState extends State<ReaderPage> {
               bookmarks: bookmarks,
               onFollow: (target) => Navigator.of(context).pop(target),
               onShowAnnotation: (a) => Navigator.of(context).pop(a),
+              applyAnnotations: _panelRecorder(controller),
             ),
           ),
         ),
@@ -1128,6 +1145,7 @@ class _ReaderPageState extends State<ReaderPage> {
                 onFollow: (target) => unawaited(_follow(target)),
                 onShowAnnotation: (a) =>
                     unawaited(_showAnnotation(controller, a)),
+                applyAnnotations: _panelRecorder(controller),
               ),
             ),
           ),

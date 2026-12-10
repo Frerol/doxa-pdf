@@ -9,6 +9,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 import '../../src/icons/tabler_icons.g.dart';
+import '../annotate/annotation_lock.dart';
+import '../annotate/preset_style_panel.dart';
 import 'annotation_layer.dart' show defaultAnnotationColor;
 import 'reader_controller.dart';
 
@@ -67,19 +69,29 @@ String reviewKindName(AppLocalizations l10n, ReviewKind kind) => switch (kind) {
 /// every annotation of the document, grouped by page, with filter chips
 /// (colour, type, author) and an order (page or date). It loads the
 /// pages it has not seen in the background and follows edits, undo and
-/// redo. A tap shows the annotation.
+/// redo. A tap shows the annotation. A long press on one of Doxa's own
+/// starts a multiple selection, which is deleted, recoloured, locked or
+/// unlocked in one undo step.
 class AnnotationReviewPanel extends StatefulWidget {
   const AnnotationReviewPanel({
     super.key,
     required this.controller,
     required this.onShow,
+    this.apply,
     this.colourLabels = const {},
-  });
+    DateTime Function()? clock,
+  }) : clock = clock ?? DateTime.now;
 
   final ReaderController controller;
 
   /// Shows [Annotation] in the reader and opens its menu.
   final ValueChanged<Annotation> onShow;
+
+  /// Records an edit; null when the document takes none (read only), and
+  /// then nothing can be selected.
+  final Future<void> Function(AnnotationCommand)? apply;
+
+  final DateTime Function() clock;
 
   /// Colour labels (FR-MARK-011) by colour, 0xRRGGBB.
   final Map<int, String> colourLabels;
@@ -92,6 +104,95 @@ class _AnnotationReviewPanelState extends State<AnnotationReviewPanel> {
   ReviewFilter _filter = const ReviewFilter();
   ReviewOrder _order = ReviewOrder.page;
   bool _filtering = false;
+
+  /// The selected annotations by page and id; empty outside a selection.
+  final _selected = <({int page, String id})>{};
+
+  static ({int page, String id}) _keyOf(Annotation a) =>
+      (page: a.pageIndex, id: a.id);
+
+  /// Whether [a] can join a selection: Doxa's own, in an editable document.
+  bool _selectable(Annotation a) => widget.apply != null && a.byDoxa;
+
+  void _toggle(Annotation a) => setState(() {
+    if (!_selected.remove(_keyOf(a))) _selected.add(_keyOf(a));
+  });
+
+  /// The selected annotations as they are now.
+  List<Annotation> _selection() => [
+    for (final key in _selected)
+      ?widget.controller.annotations.page(key.page)[key.id],
+  ];
+
+  Future<void> _delete(List<Annotation> selection) async {
+    // A lock refuses deletion: locked ones stay, and stay selected.
+    final open = [
+      for (final a in selection)
+        if (!a.isLocked) a,
+    ];
+    if (open.isEmpty) return;
+    setState(() => _selected.removeAll(open.map(_keyOf)));
+    await widget.apply!(DeleteAnnotations(open));
+  }
+
+  Future<void> _setLocked(List<Annotation> selection, bool locked) async {
+    final command = lockCommand(selection, locked: locked, now: widget.clock());
+    if (command != null) await widget.apply!(command);
+  }
+
+  Future<void> _recolour(List<Annotation> selection, int argb) async {
+    final rgb = argb & 0xFFFFFF;
+    final now = widget.clock();
+    final changes = [
+      for (final a in selection)
+        if (!a.isLocked && a.color != rgb)
+          UpdateAnnotation(
+            before: a,
+            after: switch (a) {
+              final TextMarkup m => m.copyWith(color: rgb, modified: now),
+              final InkAnnotation i => i.copyWith(color: rgb, modified: now),
+              final TextNote n => n.copyWith(color: rgb, modified: now),
+              final ShapeAnnotation s => s.copyWith(color: rgb, modified: now),
+              _ => a,
+            },
+          ),
+    ];
+    if (changes.isEmpty) return;
+    await widget.apply!(
+      changes.length == 1 ? changes.single : CommandGroup(changes),
+    );
+  }
+
+  Future<void> _pickColour(List<Annotation> selection) {
+    // Markups, highlighter ink and notes take the highlighter colours, as
+    // their presets do; pen ink and shapes the line colours.
+    final highlights = selection.every(
+      (a) => switch (a) {
+        TextMarkup() || TextNote() => true,
+        final InkAnnotation ink => ink.tool == InkTool.highlighter,
+        _ => false,
+      },
+    );
+    final first = selection.first.color;
+    return showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      // Clear of the system's navigation bar, as the other style sheets.
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: ColourSwatches(
+            colours: presetSwatchesFor(highlights: highlights),
+            selected: first == null ? 0 : 0xFF000000 | first,
+            onPick: (argb) {
+              Navigator.of(context).pop();
+              unawaited(_recolour(selection, argb));
+            },
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -124,40 +225,52 @@ class _AnnotationReviewPanelState extends State<AnnotationReviewPanel> {
           order: _order,
           colourLabels: widget.colourLabels,
         );
+        // Rows that went away (deleted, or undone) leave the selection.
+        _selected.removeWhere(
+          (key) => controller.annotations.page(key.page)[key.id] == null,
+        );
+        final shown = {
+          for (final group in groups)
+            for (final a in group.items)
+              if (_selectable(a)) _keyOf(a),
+        };
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                IconButton(
-                  icon: const Icon(TablerIcons.filter),
-                  tooltip: l10n.reviewFilter,
-                  isSelected: _filtering || !_filter.isEmpty,
-                  onPressed: all.isEmpty
-                      ? null
-                      : () => setState(() => _filtering = !_filtering),
-                ),
-                PopupMenuButton<ReviewOrder>(
-                  icon: const Icon(TablerIcons.arrowsSort),
-                  tooltip: l10n.reviewSort,
-                  initialValue: _order,
-                  onSelected: (order) => setState(() => _order = order),
-                  itemBuilder: (context) => [
-                    CheckedPopupMenuItem(
-                      value: ReviewOrder.page,
-                      checked: _order == ReviewOrder.page,
-                      child: Text(l10n.reviewOrderPage),
-                    ),
-                    CheckedPopupMenuItem(
-                      value: ReviewOrder.date,
-                      checked: _order == ReviewOrder.date,
-                      child: Text(l10n.reviewOrderDate),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+            if (_selected.isNotEmpty)
+              _selectionBar(l10n, _selection(), shown)
+            else
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  IconButton(
+                    icon: const Icon(TablerIcons.filter),
+                    tooltip: l10n.reviewFilter,
+                    isSelected: _filtering || !_filter.isEmpty,
+                    onPressed: all.isEmpty
+                        ? null
+                        : () => setState(() => _filtering = !_filtering),
+                  ),
+                  PopupMenuButton<ReviewOrder>(
+                    icon: const Icon(TablerIcons.arrowsSort),
+                    tooltip: l10n.reviewSort,
+                    initialValue: _order,
+                    onSelected: (order) => setState(() => _order = order),
+                    itemBuilder: (context) => [
+                      CheckedPopupMenuItem(
+                        value: ReviewOrder.page,
+                        checked: _order == ReviewOrder.page,
+                        child: Text(l10n.reviewOrderPage),
+                      ),
+                      CheckedPopupMenuItem(
+                        value: ReviewOrder.date,
+                        checked: _order == ReviewOrder.date,
+                        child: Text(l10n.reviewOrderDate),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             if (_filtering && all.isNotEmpty) _chips(l10n, facets),
             if (loading) const LinearProgressIndicator(minHeight: 2),
             const Divider(height: 1),
@@ -165,6 +278,62 @@ class _AnnotationReviewPanelState extends State<AnnotationReviewPanel> {
           ],
         );
       },
+    );
+  }
+
+  /// The selection's count and actions, in place of the header's tools.
+  Widget _selectionBar(
+    AppLocalizations l10n,
+    List<Annotation> selection,
+    Set<({int page, String id})> shown,
+  ) {
+    final anyOpen = selection.any((a) => !a.isLocked);
+    return Row(
+      key: const ValueKey('review-selection-bar'),
+      children: [
+        IconButton(
+          icon: const Icon(TablerIcons.x),
+          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+          onPressed: () => setState(_selected.clear),
+        ),
+        Expanded(
+          child: Text(
+            l10n.reviewSelected(selection.length),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        IconButton(
+          icon: const Icon(TablerIcons.checks),
+          tooltip: l10n.selectAll,
+          onPressed: _selected.containsAll(shown)
+              ? null
+              : () => setState(() => _selected.addAll(shown)),
+        ),
+        IconButton(
+          icon: const Icon(TablerIcons.palette),
+          tooltip: l10n.toolStyleColour,
+          onPressed: anyOpen ? () => _pickColour(selection) : null,
+        ),
+        // Lock while any is unlocked, as the lasso does; unlock otherwise.
+        if (anyOpen)
+          IconButton(
+            icon: const Icon(TablerIcons.lock),
+            tooltip: l10n.annotationLock,
+            onPressed: () => _setLocked(selection, true),
+          )
+        else
+          IconButton(
+            icon: const Icon(TablerIcons.lockOpen),
+            tooltip: l10n.annotationUnlock,
+            onPressed: () => _setLocked(selection, false),
+          ),
+        IconButton(
+          icon: const Icon(TablerIcons.trash),
+          tooltip: l10n.markupDelete,
+          onPressed: anyOpen ? () => _delete(selection) : null,
+        ),
+      ],
     );
   }
 
@@ -325,8 +494,13 @@ class _AnnotationReviewPanelState extends State<AnnotationReviewPanel> {
           ),
         ),
     ];
+    final selecting = _selected.isNotEmpty;
+    final selected = _selected.contains(_keyOf(a));
     return ListTile(
       key: ValueKey('review-row-${a.id}'),
+      selected: selected,
+      selectedTileColor: theme.colorScheme.secondaryContainer,
+      selectedColor: theme.colorScheme.onSecondaryContainer,
       leading: Icon(
         reviewKindIcon(kind),
         color: colour,
@@ -351,11 +525,30 @@ class _AnnotationReviewPanelState extends State<AnnotationReviewPanel> {
               mainAxisSize: MainAxisSize.min,
               children: body,
             ),
-      trailing: Text(
-        widget.controller.pageLabel(a.pageIndex),
-        style: theme.textTheme.labelMedium,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (a.isLocked)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 4),
+              child: Icon(
+                TablerIcons.lock,
+                size: 16,
+                semanticLabel: l10n.reviewLocked,
+              ),
+            ),
+          Text(
+            widget.controller.pageLabel(a.pageIndex),
+            style: theme.textTheme.labelMedium,
+          ),
+        ],
       ),
-      onTap: () => widget.onShow(a),
+      onTap: !selecting
+          ? () => widget.onShow(a)
+          : _selectable(a)
+          ? () => _toggle(a)
+          : null,
+      onLongPress: _selectable(a) ? () => _toggle(a) : null,
     );
   }
 }
