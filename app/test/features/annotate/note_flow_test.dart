@@ -253,6 +253,41 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('FR-ANNO-008 a locked note opens read only, with a padlock '
+      'and Unlock', (tester) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    await tester.runAsync(
+      () => session.apply(
+        AddAnnotations([
+          TextNote(
+            id: 'note',
+            pageIndex: 0,
+            at: const PdfPoint(200, 500),
+            contents: 'Fixed',
+            flags: TextNote.defaultFlags | Annotation.lockedFlag,
+            byDoxa: true,
+          ),
+        ]),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tapAt(iconOnScreen(tester, notes(session).single).center);
+    await tester.pump(kDoubleTapTimeout);
+    await settle(tester);
+    final editor = find.byKey(const ValueKey('note-editor'));
+    expect(editor, findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isTrue);
+    expect(find.bySemanticsLabel('Locked'), findsOneWidget);
+    expect(find.byTooltip('Delete note'), findsNothing);
+
+    await tester.tap(find.byTooltip('Unlock'));
+    await settle(tester);
+    expect(notes(session).single.isLocked, isFalse);
+    expect(notes(session).single.contents, 'Fixed');
+    expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('FR-NOTE-001 a colour picked in the editor recolours the note, '
       'one step to undo', (tester) async {
     final (:session, :tools, engine: _) = await open(tester);

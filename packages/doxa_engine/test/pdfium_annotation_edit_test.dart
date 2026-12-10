@@ -504,6 +504,54 @@ void main() {
         fails(EngineErrorKind.unknownAnnotation),
       );
     });
+
+    test('FR-ANNO-008 the Locked bit of Doxa\'s and another app\'s '
+        'annotation survives a save, and unlocking clears it', () async {
+      final doc = await openCopy('annotations.pdf');
+      final mine = await find<TextMarkup>(doc, 0, _doxaHighlight);
+      final foreign = (await engine.annotations(doc, 0))
+          .whereType<TextMarkup>()
+          .singleWhere((m) => !m.byDoxa && m.kind == MarkupKind.underline);
+      // The foreign one first: it has no /NM, so its id is its place on
+      // the page until this edit gives it one.
+      final lockedForeign = await engine.updateAnnotation(
+        doc,
+        foreign.copyWith(flags: foreign.flags | Annotation.lockedFlag),
+      );
+      final lockedMine = await engine.updateAnnotation(
+        doc,
+        mine.copyWith(flags: mine.flags | Annotation.lockedFlag),
+      );
+      final dir = Directory.systemTemp.createTempSync('doxa-locked-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+
+      Future<List<Annotation>> savedAs(
+        DocumentHandle document,
+        String name,
+      ) async {
+        final path = '${dir.path}/$name.pdf';
+        expect(await engine.save(document, path), isA<Saved>());
+        final reopened =
+            (await engine.open(FileSource(path)) as DocumentOpened).handle;
+        addTearDown(() => engine.close(reopened));
+        return [
+          await find<TextMarkup>(reopened, 0, lockedMine.id),
+          await find<TextMarkup>(reopened, 0, lockedForeign.id),
+        ];
+      }
+
+      for (final read in await savedAs(doc, 'locked')) {
+        expect(read.isLocked, isTrue, reason: read.id);
+        expect(read.flags & Annotation.printFlag, Annotation.printFlag);
+      }
+      await engine.updateAnnotation(
+        doc,
+        (lockedMine as TextMarkup).copyWith(flags: Annotation.printFlag),
+      );
+      final [unlocked, stillLocked] = await savedAs(doc, 'unlocked');
+      expect(unlocked.isLocked, isFalse);
+      expect(stillLocked.isLocked, isTrue);
+    });
   });
 
   group('deleting', () {

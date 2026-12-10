@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../src/icons/tabler_icons.g.dart';
 import '../reader/reader_controller.dart';
+import 'annotation_lock.dart';
 import 'annotation_toolbar.dart';
 import 'lasso_menu.dart';
 import 'markup_menu.dart';
@@ -20,7 +21,9 @@ import 'preset_style_panel.dart';
 /// closes by itself when the annotation is gone (deleted, undone).
 ///
 /// A sticky note's colour is picked here; a markup keeps its colour in its
-/// own menu, and deleting its note leaves the markup.
+/// own menu, and deleting its note leaves the markup. A locked note, or
+/// the note of a locked markup, is read only: the editor shows a padlock
+/// and offers to unlock it (FR-ANNO-008).
 class NoteEditor extends StatefulWidget {
   const NoteEditor({
     super.key,
@@ -77,7 +80,8 @@ class _NoteEditorState extends State<NoteEditor> {
     if (_closed) return;
     _closed = true;
     final note = _note;
-    if (note == null || _text.text == (note.contents ?? '')) return;
+    if (note == null || note.isLocked) return;
+    if (_text.text == (note.contents ?? '')) return;
     unawaited(
       widget.apply(
         UpdateAnnotation(
@@ -105,6 +109,11 @@ class _NoteEditorState extends State<NoteEditor> {
         ),
       ),
     );
+  }
+
+  void _unlock(Annotation note) {
+    final command = lockCommand([note], locked: false, now: widget.clock());
+    if (command != null) unawaited(widget.apply(command));
   }
 
   /// Deletes a sticky note; on a markup, deletes only its note.
@@ -155,7 +164,8 @@ class _NoteEditorState extends State<NoteEditor> {
                 children: [
                   TextField(
                     controller: _text,
-                    autofocus: (note.contents ?? '').isEmpty,
+                    readOnly: note.isLocked,
+                    autofocus: !note.isLocked && (note.contents ?? '').isEmpty,
                     minLines: 3,
                     maxLines: 8,
                     keyboardType: TextInputType.multiline,
@@ -164,7 +174,7 @@ class _NoteEditorState extends State<NoteEditor> {
                       border: InputBorder.none,
                     ),
                   ),
-                  if (note is TextNote)
+                  if (note is TextNote && !note.isLocked)
                     Padding(
                       padding: const EdgeInsets.only(right: 8, bottom: 8),
                       child: ColourSwatches(
@@ -175,11 +185,19 @@ class _NoteEditorState extends State<NoteEditor> {
                     ),
                   Row(
                     children: [
-                      IconButton(
-                        icon: const Icon(TablerIcons.trash),
-                        tooltip: l10n.noteDelete,
-                        onPressed: () => _delete(note),
-                      ),
+                      if (note.isLocked) ...[
+                        const LockedBadge(),
+                        IconButton(
+                          icon: const Icon(TablerIcons.lockOpen),
+                          tooltip: l10n.annotationUnlock,
+                          onPressed: () => _unlock(note),
+                        ),
+                      ] else
+                        IconButton(
+                          icon: const Icon(TablerIcons.trash),
+                          tooltip: l10n.noteDelete,
+                          onPressed: () => _delete(note),
+                        ),
                       const Spacer(),
                       TextButton(onPressed: _close, child: Text(l10n.noteDone)),
                     ],

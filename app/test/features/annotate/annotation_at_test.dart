@@ -85,10 +85,11 @@ void main() {
     expect(annotationAt([line, writing], const PdfPoint(50, 17), 8)?.id, 'ink');
   });
 
-  test('FR-ANNO-008 locked ink and ink of other apps are not selected', () {
+  test('FR-ANNO-008 locked ink is found, to be unlocked; ink of other '
+      'apps is not', () {
     final locked = ink('locked', 50, flags: Annotation.lockedFlag);
     final foreign = ink('foreign', 50, byDoxa: false);
-    expect(annotationAt([locked], const PdfPoint(50, 50), 8), isNull);
+    expect(annotationAt([locked], const PdfPoint(50, 50), 8)?.id, 'locked');
     expect(annotationAt([foreign], const PdfPoint(50, 50), 8), isNull);
   });
 }
