@@ -11,6 +11,7 @@ import 'package:doxa_pdf/features/library/library_database.dart';
 import 'package:doxa_pdf/features/library/library_repository.dart';
 import 'package:doxa_pdf/features/reader/annotation_session.dart';
 import 'package:doxa_pdf/features/reader/reader_controller.dart';
+import 'package:doxa_pdf/features/reader/reader_geometry.dart';
 import 'package:doxa_pdf/features/reader/reader_page.dart';
 import 'package:doxa_pdf/features/reader/reader_view.dart';
 import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
@@ -329,5 +330,110 @@ void main() {
     expect(after.size.width, closeTo(before.size.width, 0.01));
     expect(reader.noteRect(note)!.topLeft, corner);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  group('#303 FR-VIEW-017 a tap on an annotation in a page-turn zone', () {
+    /// Two pages, one at a time, and a point in the right edge zone.
+    Future<
+      ({
+        AnnotationSession session,
+        AnnotationTools tools,
+        ReaderController reader,
+        Offset edge,
+      })
+    >
+    paged(WidgetTester tester) async {
+      final (:session, :tools, engine: _) = await open(
+        tester,
+        pages: const [
+          FakePage(text: 'Doxa helps you study'),
+          FakePage(text: 'Second page'),
+        ],
+      );
+      final reader = readerOf(tester);
+      reader.setOptions(
+        reader.options.copyWith(mode: ReaderMode.singlePage, tapZones: true),
+      );
+      await tester.pumpAndSettle();
+      final view = tester.getRect(find.byType(ReaderView));
+      final edge = Offset(view.right - view.width * 0.08, view.center.dy);
+      expect(reader.currentPage, 0);
+      return (session: session, tools: tools, reader: reader, edge: edge);
+    }
+
+    Future<void> fingerTap(WidgetTester tester, Offset at) async {
+      await tester.tapAt(at);
+      await tester.pump(kDoubleTapTimeout);
+      await settle(tester);
+    }
+
+    /// [at] (global) in PDF user space of page 0.
+    PdfPoint user(WidgetTester tester, ReaderController reader, Offset at) =>
+        reader.userPoint(
+          0,
+          reader.toDocument(at - tester.getTopLeft(find.byType(ReaderView))),
+        )!;
+
+    testWidgets('a tap on nothing there still turns the page', (tester) async {
+      final (session: _, tools: _, :reader, :edge) = await paged(tester);
+      await fingerTap(tester, edge);
+      expect(reader.currentPage, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets("selects Doxa's ink there and keeps the page", (tester) async {
+      final (:session, tools: _, :reader, :edge) = await paged(tester);
+      final a = user(tester, reader, edge - const Offset(0, 30));
+      final b = user(tester, reader, edge + const Offset(0, 30));
+      await tester.runAsync(
+        () => session.apply(
+          AddAnnotations([
+            InkAnnotation(
+              id: 'ink',
+              pageIndex: 0,
+              strokes: [
+                InkStroke([a, b]),
+              ],
+              width: 2,
+              color: 0x000000,
+              byDoxa: true,
+            ),
+          ]),
+        ),
+      );
+      await settle(tester);
+      await fingerTap(tester, edge);
+      expect(reader.currentPage, 0);
+      expect(find.byKey(const ValueKey('lasso-menu')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('opens a note there and keeps the page', (tester) async {
+      final (:session, tools: _, :reader, :edge) = await paged(tester);
+      final corner = user(tester, reader, edge - const Offset(14, 14));
+      await tester.runAsync(
+        () => session.apply(
+          AddAnnotations([
+            TextNote(id: 'note', pageIndex: 0, at: corner, byDoxa: true),
+          ]),
+        ),
+      );
+      await settle(tester);
+      await fingerTap(tester, edge);
+      expect(reader.currentPage, 0);
+      expect(find.byKey(const ValueKey('note-editor')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('places a note there with the note tool and keeps the page', (
+      tester,
+    ) async {
+      final (:session, tools: _, :reader, :edge) = await paged(tester);
+      await pickNoteTool(tester);
+      await fingerTap(tester, edge);
+      expect(reader.currentPage, 0);
+      expect(notes(session), hasLength(1));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   });
 }
