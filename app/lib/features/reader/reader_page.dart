@@ -292,37 +292,53 @@ class _ReaderPageState extends State<ReaderPage> {
     if (widget.tools?.active?.kind == ToolKind.note) {
       return _notes?.placeAt(position) ?? false;
     }
-    final layout = c.layout;
-    if (layout == null) return false;
-    final point = c.toDocument(position);
-    final page = layout.pageAt(point);
-    if (!layout.pageRect(page).contains(point)) return false;
-    final user = c.userPoint(page, point);
-    // One document unit further, to turn the reach on screen into PDF
-    // units: pages are scaled alike in both directions.
-    final beside = c.userPoint(page, point + const Offset(1, 0));
-    if (user == null || beside == null) return false;
-    final userPerDocument = math.sqrt(
-      math.pow(beside.x - user.x, 2) + math.pow(beside.y - user.y, 2),
-    );
-    final hit = annotationAt(
-      c.annotations.drawn(page).toList(),
-      user,
-      _tapReach / c.zoom * userPerDocument,
-    );
+    final hit = _annotationUnder(c, position);
     switch (hit) {
-      case TextMarkup(:final id):
+      case TextMarkup(:final id, pageIndex: final page):
         _selection?.clear();
         _lasso?.clear();
         setState(() => _tappedMarkup = (page: page, id: id));
         return true;
       case final InkAnnotation ink:
         _selection?.clear();
-        _lasso?.select(page, [ink]);
+        _lasso?.select(ink.pageIndex, [ink]);
         return true;
       default:
         return false;
     }
+  }
+
+  /// The markup or Doxa's ink a tap at [position] selects, if any.
+  Annotation? _annotationUnder(ReaderController c, Offset position) {
+    final layout = c.layout;
+    if (layout == null) return null;
+    final point = c.toDocument(position);
+    final page = layout.pageAt(point);
+    if (!layout.pageRect(page).contains(point)) return null;
+    final user = c.userPoint(page, point);
+    // One document unit further, to turn the reach on screen into PDF
+    // units: pages are scaled alike in both directions.
+    final beside = c.userPoint(page, point + const Offset(1, 0));
+    if (user == null || beside == null) return null;
+    final userPerDocument = math.sqrt(
+      math.pow(beside.x - user.x, 2) + math.pow(beside.y - user.y, 2),
+    );
+    return annotationAt(
+      c.annotations.drawn(page).toList(),
+      user,
+      _tapReach / c.zoom * userPerDocument,
+    );
+  }
+
+  /// Whether a tap at [position] is for [_selectAt], so it must not turn
+  /// the page in an edge zone (#303): an open menu or editor it closes, a
+  /// note or an annotation it opens, or a note the note tool places.
+  bool _claimsTap(ReaderController c, Offset position) {
+    if (_recorder(c) == null) return false;
+    if (_tappedMarkup != null || _openNote != null) return true;
+    if (noteAt(c, position) != null) return true;
+    if (widget.tools?.active?.kind == ToolKind.note) return true;
+    return _annotationUnder(c, position) != null;
   }
 
   /// How far from an annotation, in logical pixels on screen, a tap still
@@ -1266,6 +1282,9 @@ class _ReaderPageState extends State<ReaderPage> {
                       onAnnotationTap: widget.tools == null
                           ? null
                           : (position) => _selectAt(c, position),
+                      claimsTap: widget.tools == null
+                          ? null
+                          : (position) => _claimsTap(c, position),
                       colorFilter: pageColorFilter(
                         colorMode,
                         background:

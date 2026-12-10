@@ -95,6 +95,7 @@ class ReaderView extends StatefulWidget {
     this.input,
     this.draftColor,
     this.onAnnotationTap,
+    this.claimsTap,
   });
 
   final ReaderController controller;
@@ -126,6 +127,11 @@ class ReaderView extends StatefulWidget {
   /// Called first for a tap; returns true when an annotation took it (its
   /// menu opened), so the tap does nothing else (FR-MARK-005).
   final Future<bool> Function(Offset position)? onAnnotationTap;
+
+  /// Whether a tap at a position goes to [onAnnotationTap] even in an edge
+  /// zone, so it does not turn the page: there is an annotation there, or
+  /// the active tool takes the tap (#303).
+  final bool Function(Offset position)? claimsTap;
 
   @override
   State<ReaderView> createState() => _ReaderViewState();
@@ -416,10 +422,11 @@ class _ReaderViewState extends State<ReaderView>
 
   /// Which edge tap zone [position] is in, in paged layouts with tap zones
   /// on (FR-VIEW-017): true for the left edge, false for the right, null
-  /// elsewhere.
+  /// elsewhere, and where [ReaderView.claimsTap] takes the tap (#303).
   bool? _edgeAt(Offset position, Size size) {
     if (!_controller.options.tapZones ||
-        !(_controller.layout?.paged ?? false)) {
+        !(_controller.layout?.paged ?? false) ||
+        (widget.claimsTap?.call(position) ?? false)) {
       return null;
     }
     final zone = size.width * tapZoneFraction;
