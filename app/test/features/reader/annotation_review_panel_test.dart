@@ -262,4 +262,124 @@ void main() {
     expect(rows(tester), ['hl', 'ink']);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  Finder inBar(String tooltip) => find.descendant(
+    of: find.byKey(const ValueKey('review-selection-bar')),
+    matching: find.byTooltip(tooltip),
+  );
+
+  Annotation stored(AnnotationSession session, Annotation a) =>
+      session.annotations.page(a.pageIndex)[a.id]!;
+
+  testWidgets('FR-ANNO-003 a long press starts a selection that is deleted '
+      'in one undo step; a locked row stays', (tester) async {
+    final session = await open(tester);
+    await tester.longPress(find.byKey(const ValueKey('review-row-hl')));
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected'), findsOneWidget);
+    // In a selection, a tap adds a row instead of showing it.
+    await tester.tap(find.byKey(const ValueKey('review-row-ink')));
+    await tester.pumpAndSettle();
+    expect(find.text('2 selected'), findsOneWidget);
+    expect(find.byKey(const ValueKey('markup-menu')), findsNothing);
+    await tester.tap(inBar('Select all'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 selected'), findsOneWidget);
+
+    // Lock one, then delete all: the locked one stays, still selected.
+    await tester.runAsync(
+      () => session.apply(
+        UpdateAnnotation(
+          before: _ink,
+          after: _ink.copyWith(flags: _ink.flags | Annotation.lockedFlag),
+        ),
+      ),
+    );
+    await settle(tester);
+    await tester.tap(inBar('Delete'));
+    await settle(tester);
+    expect(rows(tester), ['ink']);
+    expect(find.text('1 selected'), findsOneWidget);
+    expect(
+      tester
+          .widget<IconButton>(
+            find.ancestor(
+              of: inBar('Delete'),
+              matching: find.byType(IconButton),
+            ),
+          )
+          .onPressed,
+      isNull,
+      reason: 'nothing left that can be deleted',
+    );
+
+    await tester.tap(find.byTooltip('Undo'));
+    await settle(tester);
+    expect(rows(tester), ['hl', 'ul', 'ink']);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-ANNO-003 FR-ANNO-008 the selection is recoloured, locked '
+      'and unlocked, each in one undo step', (tester) async {
+    final session = await open(tester);
+    await tester.longPress(find.byKey(const ValueKey('review-row-hl')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('review-row-ul')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(inBar('Colour'));
+    await tester.pumpAndSettle();
+    final swatches = find.byType(InkResponse).evaluate().length;
+    expect(swatches, greaterThan(1));
+    // Any swatch the two do not have yet.
+    final pick = find.byWidgetPredicate(
+      (w) => switch (w.key) {
+        ValueKey<String>(:final value) =>
+          value.startsWith('swatch-') &&
+              {
+                _highlight.color,
+                _underline.color,
+              }.every((c) => int.parse(value.substring(7)) & 0xFFFFFF != c),
+        _ => false,
+      },
+    );
+    final chosen =
+        int.parse(
+          (tester.widget(pick.first).key! as ValueKey<String>).value.substring(
+            7,
+          ),
+        ) &
+        0xFFFFFF;
+    await tester.tap(pick.first);
+    await settle(tester);
+    expect(stored(session, _highlight).color, chosen);
+    expect(stored(session, _underline).color, chosen);
+
+    await tester.tap(inBar('Lock'));
+    await settle(tester);
+    expect(stored(session, _highlight).isLocked, isTrue);
+    expect(stored(session, _underline).isLocked, isTrue);
+    expect(inBar('Unlock'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('review-row-hl')),
+        matching: find.byWidgetPredicate(
+          (w) => w is Icon && w.semanticLabel == 'Locked',
+        ),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(inBar('Unlock'));
+    await settle(tester);
+    expect(stored(session, _highlight).isLocked, isFalse);
+
+    // Unlock, lock and recolour: three steps back to the start.
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byTooltip('Undo'));
+      await settle(tester);
+    }
+    expect(stored(session, _highlight), _highlight);
+    expect(stored(session, _underline), _underline);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

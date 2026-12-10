@@ -1346,5 +1346,18 @@
   "reviewKindNote": "Note",
   "reviewKindRectangle": "Rectangle",
   "reviewKindEllipse": "Ellipse",
-  "reviewKindOther": "Other annotation"
+  "reviewKindOther": "Other annotation",
+  "reviewSelected": "{count, plural, =1{1 selected} other{{count} selected}}",
+  "@reviewSelected": {
+    "description": "How many annotations the review panel's selection holds.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewLocked": "Locked",
+  "@reviewLocked": {
+    "description": "Screen-reader label of the padlock on a locked annotation's row (FR-ANNO-008)."
+  }
 }
