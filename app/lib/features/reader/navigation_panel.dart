@@ -22,6 +22,7 @@ class ReaderSidePanel extends StatefulWidget {
     this.bookmarks,
     this.onShowAnnotation,
     this.applyAnnotations,
+    this.exportAnnotations,
     this.onClose,
   });
 
@@ -36,6 +37,9 @@ class ReaderSidePanel extends StatefulWidget {
   /// Records the Annotations tab's edits of its selection; null when the
   /// document takes none.
   final Future<void> Function(AnnotationCommand)? applyAnnotations;
+
+  /// Exports the review panel's selection (FR-ANNO-005).
+  final ValueChanged<List<Annotation>>? exportAnnotations;
 
   /// On phones the panel shows a back button that closes the route.
   final VoidCallback? onClose;
@@ -140,6 +144,7 @@ class _ReaderSidePanelState extends State<ReaderSidePanel> {
                 controller: widget.controller,
                 onShow: onShowAnnotation!,
                 apply: widget.applyAnnotations,
+                onExport: widget.exportAnnotations,
               ),
             },
           ),

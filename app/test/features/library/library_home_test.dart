@@ -166,6 +166,16 @@ class _SavePlatform extends DoxaPlatformPlatform
   }
 
   @override
+  Future<String?> saveFileCopy(
+    String tempPath,
+    String displayName,
+    String mimeType,
+  ) async => null;
+
+  @override
+  Future<void> shareText(String text, {required String subject}) async {}
+
+  @override
   Future<String?> saveCopy(String tempPath, String displayName) async {
     copies.add((tempPath, displayName));
     if (cancel) return null;

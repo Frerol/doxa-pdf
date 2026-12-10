@@ -79,6 +79,11 @@ final class AnnotationExport {
   final Map<int, String> colourLabels;
   final ExportStrings strings;
 
+  /// How many annotations an export with [options] holds; none means
+  /// there is nothing to export.
+  int count([ExportOptions options = const ExportOptions()]) =>
+      annotations.where((a) => _wanted(a, options)).length;
+
   String markdown([ExportOptions options = const ExportOptions()]) {
     final out = StringBuffer('# ${_escape(title)}\n');
     for (final group in _groups(options)) {

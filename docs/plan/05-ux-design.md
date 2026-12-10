@@ -316,7 +316,8 @@ Every answer to #228's questionnaire was its recommended option, except where th
 - **Annotations panel (FR-ANNO-003):** each row has the type icon in the annotation's colour, the text excerpt (two lines, or a thumbnail of
   ink), the note in italics (one line) and the page at the right, grouped by page. Filters as chips at the top (colours or labels, type,
   author); the order (page or date) in a menu. A tap goes to the annotation and opens its menu; a long press starts a multiple selection
-  (delete, recolour, export).
+  (delete, recolour, export). Its bar holds Select all, Colour and Delete; Lock or Unlock and Export are in its ⋮ menu, so the bar fits
+  the docked panel (maintainer decision, 2026-12-10).
   A row's icon and ink keep their real colour; when it has less than 3:1 contrast with the panel (black ink at night, a pale yellow by day),
   they get a thin outline in the panel's text colour. The filter chips' swatches are always outlined (maintainer decision, 2026-12-10).
 - **Colour labels (FR-MARK-011):** edited in Settings › Annotations › "Colour labels" and by a long press on a swatch in a style panel; the
@@ -334,7 +335,8 @@ Every answer to #228's questionnaire was its recommended option, except where th
 - **Bookmarks (FR-BOOK-001):** a ribbon button in the reader's app bar, filled on a bookmarked page; a long press names the bookmark.
 - **Search results (FR-TEXT-003):** a "Search" tab in the side panel while search is open; a bottom sheet on phones.
 - **Export (FR-ANNO-005):** "⋮ › Export annotations" opens a sheet of options (Markdown or plain text, by section or by page, ink or not,
-  colours or labels), then the Android share sheet.
+  colours or labels), then **Share** (the Android share sheet) or **Save…** (a `.md` or `.txt` file through the system picker).
+  The document's name without `.pdf` is the title and the file name; sections come from the outline, page references use the page labels.
 - **Print (FR-SAVE-007):** "⋮ › Print" asks "With annotations" or "Without annotations", then opens the system print dialog.
 
 **Note pages and page flaps (FR-NOTE-005, FR-NOTE-012)**

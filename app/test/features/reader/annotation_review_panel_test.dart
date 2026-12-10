@@ -268,6 +268,13 @@ void main() {
     matching: find.byTooltip(tooltip),
   );
 
+  /// Chooses [label] from the selection bar's ⋮ menu.
+  Future<void> fromMenu(WidgetTester tester, String label) async {
+    await tester.tap(find.byKey(const ValueKey('review-selection-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(label));
+  }
+
   Annotation stored(AnnotationSession session, Annotation a) =>
       session.annotations.page(a.pageIndex)[a.id]!;
 
@@ -355,11 +362,10 @@ void main() {
     expect(stored(session, _highlight).color, chosen);
     expect(stored(session, _underline).color, chosen);
 
-    await tester.tap(inBar('Lock'));
+    await fromMenu(tester, 'Lock');
     await settle(tester);
     expect(stored(session, _highlight).isLocked, isTrue);
     expect(stored(session, _underline).isLocked, isTrue);
-    expect(inBar('Unlock'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('review-row-hl')),
@@ -369,7 +375,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    await tester.tap(inBar('Unlock'));
+    await fromMenu(tester, 'Unlock');
     await settle(tester);
     expect(stored(session, _highlight).isLocked, isFalse);
 

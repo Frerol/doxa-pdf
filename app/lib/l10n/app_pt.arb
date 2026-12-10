@@ -369,5 +369,21 @@
   "reviewKindEllipse": "Elipse",
   "reviewKindOther": "Outra anotação",
   "reviewSelected": "{count, plural, =1{1 selecionada} other{{count} selecionadas}}",
-  "reviewLocked": "Bloqueada"
+  "reviewLocked": "Bloqueada",
+  "exportAnnotations": "Exportar anotações",
+  "exportFormatMarkdown": "Markdown",
+  "exportFormatText": "Texto simples",
+  "exportBySection": "Por seção",
+  "exportByPage": "Por página",
+  "exportIncludeInk": "Incluir escrita à mão",
+  "exportColours": "Cores",
+  "exportShare": "Compartilhar",
+  "exportSave": "Salvar…",
+  "exportNothing": "Nenhuma anotação para exportar",
+  "exportSaved": "Anotações exportadas",
+  "exportFailed": "Não foi possível exportar as anotações",
+  "exportSelection": "{count, plural, =1{Exportando 1 anotação selecionada} other{Exportando {count} anotações selecionadas}}",
+  "exportPage": "Página {label}",
+  "exportPageReference": "p. {label}",
+  "exportHandwriting": "Escrita à mão"
 }
