@@ -1,6 +1,6 @@
 # ADR-0020 — Lines and arrows as ink, stamps with their own appearance
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer decision 2026-12-10)
 - **Date:** 2026-11-30
 
 ## Context
