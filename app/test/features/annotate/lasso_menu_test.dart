@@ -106,34 +106,37 @@ void main() {
     expect(m.h.recorded, hasLength(1));
   });
 
-  testWidgets('FR-INK-008 a copy pastes where the long press was, selected', (
-    tester,
-  ) async {
-    final m = await _menu(tester);
-    final a = m.h.reader.annotations.page(0)['a']! as InkAnnotation;
-    m.lasso.select(0, [a]);
-    await tester.pump();
-    await tester.tap(find.byTooltip('Copy'));
-    await tester.pump();
-    expect(m.h.tools.clipboard, [a]);
+  for (final shape in <InkShape?>[null, InkShape.arrow]) {
+    testWidgets('FR-INK-008 a copy pastes where the long press was, selected'
+        '${shape == null ? '' : ' (${shape.name})'}', (tester) async {
+      final m = await _menu(tester);
+      final a = (m.h.reader.annotations.page(0)['a']! as InkAnnotation)
+          .copyWith(shape: () => shape);
+      m.lasso.select(0, [a]);
+      await tester.pump();
+      await tester.tap(find.byTooltip('Copy'));
+      await tester.pump();
+      expect(m.h.tools.clipboard, [a]);
 
-    m.lasso.pasteAt.value = (page: 0, point: const PdfPoint(300, 150));
-    await tester.pump();
-    await tester.tap(find.text('Paste'));
-    await tester.pump();
-    final add = m.h.recorded.single as AddAnnotations;
-    final pasted = add.annotations.single as InkAnnotation;
-    expect(pasted.id, isNot(a.id));
-    expect(pasted.byDoxa, isTrue);
-    final centre = PdfPoint(
-      (pasted.rect.left + pasted.rect.right) / 2,
-      (pasted.rect.bottom + pasted.rect.top) / 2,
-    );
-    expect(centre.x, closeTo(300, 0.01));
-    expect(centre.y, closeTo(150, 0.01));
-    expect(m.lasso.selection.value!.annotations.single.id, pasted.id);
-    expect(m.lasso.pasteAt.value, isNull);
-  });
+      m.lasso.pasteAt.value = (page: 0, point: const PdfPoint(300, 150));
+      await tester.pump();
+      await tester.tap(find.text('Paste'));
+      await tester.pump();
+      final add = m.h.recorded.single as AddAnnotations;
+      final pasted = add.annotations.single as InkAnnotation;
+      expect(pasted.id, isNot(a.id));
+      expect(pasted.byDoxa, isTrue);
+      expect(pasted.shape, shape);
+      final centre = PdfPoint(
+        (pasted.rect.left + pasted.rect.right) / 2,
+        (pasted.rect.bottom + pasted.rect.top) / 2,
+      );
+      expect(centre.x, closeTo(300, 0.01));
+      expect(centre.y, closeTo(150, 0.01));
+      expect(m.lasso.selection.value!.annotations.single.id, pasted.id);
+      expect(m.lasso.pasteAt.value, isNull);
+    });
+  }
 
   testWidgets('FR-INK-008 the menu turns rotation snapping on and off', (
     tester,

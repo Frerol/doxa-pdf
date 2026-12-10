@@ -266,6 +266,38 @@ void main() {
     final right = InkStroke(const [PdfPoint(300, 10), PdfPoint(310, 30)]);
     final across = InkStroke(const [PdfPoint(0, 200), PdfPoint(400, 200)]);
 
+    test('FR-NOTE-004 a tile touching only the arrowhead draws it', () {
+      final plain = ink([
+        InkStroke(const [PdfPoint(10, 50), PdfPoint(100, 50)]),
+      ]).copyWith(width: 10);
+      final line = plain.copyWith(shape: () => InkShape.line);
+      const point = Offset(73, 60);
+      for (final style in InkLineStyle.values) {
+        final arrow = plain.copyWith(
+          shape: () => InkShape.arrow,
+          lineStyle: style,
+        );
+        final area = Rect.fromCircle(
+          center: point * 2 + const Offset(10, 20),
+          radius: 1,
+        );
+        for (final path in [
+          inkPath(arrow),
+          inkPathWithin(arrow, toDocument, area),
+        ]) {
+          expect(path.contains(point), isTrue);
+          expect(path.getBounds().right, closeTo(100, 0.01));
+        }
+        final styledLine = inkPath(line.copyWith(lineStyle: style));
+        final styledPlain = inkPath(plain.copyWith(lineStyle: style));
+        expect(styledLine.getBounds(), styledPlain.getBounds());
+        expect(
+          styledLine.computeMetrics().map((m) => m.length),
+          orderedEquals(styledPlain.computeMetrics().map((m) => m.length)),
+        );
+      }
+    });
+
     test('a stroke away from the tile is left out', () {
       final annotation = ink([left, right]);
       // Around the left stroke only, in document units.

@@ -63,6 +63,18 @@ void main() {
     );
   });
 
+  test('FR-NOTE-004 a tap on the arrowhead selects the arrow', () {
+    final line = ink(
+      'line',
+      50,
+      width: 10,
+    ).copyWith(shape: () => InkShape.line);
+    final arrow = line.copyWith(shape: () => InkShape.arrow);
+    const point = PdfPoint(73, 60);
+    expect(annotationAt([line], point, 0), isNull);
+    expect(annotationAt([arrow], point, 0), arrow);
+  });
+
   test('#280 the nearer of markup and ink wins', () {
     final line = markup('markup', const PdfRect(0, 0, 100, 10));
     final writing = ink('ink', 20);
