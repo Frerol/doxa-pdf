@@ -356,6 +356,44 @@ void main() {
         },
       );
 
+      testBookmarkWidgets(
+        'FR-BOOK-001 two pages count as one place: the ribbon fills for '
+        'either page, a tap marks the first page or unmarks the spread',
+        (tester) async {
+          await library.addBookmark(id, 4);
+          await show(tester, library: library, libraryId: id);
+          final controller = controllerOf(tester);
+          controller.setOptions(
+            const ReaderOptions(mode: ReaderMode.twoPages, coverPage: false),
+          );
+          controller.goToPage(4);
+          await settle(tester);
+          // The spread (5, 6) of an uncovered two-page layout: page index 4
+          // is its first page, and the ribbon and the mark show for it.
+          final mark = find.descendant(
+            of: find.byType(ReaderPageIndicator),
+            matching: find.byIcon(TablerIconsFilled.bookmark),
+          );
+          expect(remove, findsOneWidget);
+          expect(mark, findsOneWidget);
+          await tester.tap(remove);
+          await settle(tester);
+          expect(add, findsOneWidget);
+          expect(mark, findsNothing);
+
+          controller.goToPage(2);
+          await settle(tester);
+          await tester.tap(add);
+          await settle(tester);
+          final pages = (await tester.runAsync(
+            () => library.watchBookmarks(id).first,
+          ))!;
+          expect([for (final b in pages) b.pageIndex], [2]);
+          expect(remove, findsOneWidget);
+          expect(mark, findsOneWidget);
+        },
+      );
+
       testBookmarkWidgets('a long press can name a page without toggling it', (
         tester,
       ) async {

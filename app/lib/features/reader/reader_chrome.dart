@@ -33,21 +33,34 @@ class ReaderBookmarkButton extends StatelessWidget {
     return _ViewBuilder(
       listenable: Listenable.merge([controller.page, controller.repaint]),
       builder: (context, _) {
-        final page = shownPage(controller);
-        final bookmark = bookmarks?[page];
+        // A two-page spread counts as one place: the ribbon is filled when
+        // either page has a bookmark; a tap bookmarks its first page, or
+        // takes the spread's bookmarks away (maintainer decision
+        // 2026-12-09).
+        final pages = shownPages(controller);
+        final marked = [for (final page in pages) ?bookmarks?[page]];
+        final page = marked.firstOrNull?.pageIndex ?? pages.first;
         return Tooltip(
-          message: bookmark == null ? l10n.bookmarkAdd : l10n.bookmarkRemove,
+          message: marked.isEmpty ? l10n.bookmarkAdd : l10n.bookmarkRemove,
           triggerMode: TooltipTriggerMode.manual,
           child: IconButton(
             icon: const Icon(TablerIcons.bookmark),
             selectedIcon: const Icon(TablerIconsFilled.bookmark),
-            isSelected: bookmark != null,
+            isSelected: marked.isNotEmpty,
             onPressed: bookmarks == null
                 ? null
-                : () => actions.toggle(context, page, bookmark != null),
+                : () async {
+                    if (marked.isEmpty) {
+                      return actions.toggle(context, page, false);
+                    }
+                    for (final bookmark in marked) {
+                      await actions.remove(context, bookmark.pageIndex);
+                      if (!context.mounted) return;
+                    }
+                  },
             onLongPress: bookmarks == null
                 ? null
-                : () => actions.editName(context, page, bookmark),
+                : () => actions.editName(context, page, marked.firstOrNull),
           ),
         );
       },
@@ -115,6 +128,15 @@ Widget readerPageIndicator({
   ),
 );
 
+/// The pages on screen: the page, or every page of the spread in paged
+/// layouts, in reading order.
+List<int> shownPages(ReaderController controller) {
+  final layout = controller.layout;
+  if (layout == null || !layout.paged) return [controller.page.value];
+  final pages = layout.pagesOf(controller.currentSpread);
+  return pages.isEmpty ? [controller.page.value] : (List.of(pages)..sort());
+}
+
 /// The page or the last page of the spread on screen.
 int shownPage(ReaderController controller) {
   final layout = controller.layout;
@@ -181,7 +203,7 @@ class ReaderPageIndicator extends StatelessWidget {
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
-                  if (bookmarkedPages.contains(page)) ...[
+                  if (shownPages(controller).any(bookmarkedPages.contains)) ...[
                     const SizedBox(width: 4),
                     Icon(
                       TablerIconsFilled.bookmark,
