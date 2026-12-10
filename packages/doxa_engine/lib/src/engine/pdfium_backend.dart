@@ -653,14 +653,17 @@ final class PdfiumBackend implements EngineBackend {
       clip.ref
         ..right = w.toDouble()
         ..bottom = h.toDouble();
-      // The render instance shows foreign annotations (ADR-0005).
-      // FPDF_REVERSE_BYTE_ORDER turns PDFium's BGRA into RGBA.
+      // The render instance shows foreign annotations (ADR-0005), unless the
+      // request hides them all (FR-ANNO-004). FPDF_REVERSE_BYTE_ORDER turns
+      // PDFium's BGRA into RGBA.
       _pdf.FPDF_RenderPageBitmapWithMatrix(
         bitmap,
         page,
         matrix,
         clip,
-        FPDF_ANNOT | FPDF_REVERSE_BYTE_ORDER,
+        request.annotations
+            ? FPDF_ANNOT | FPDF_REVERSE_BYTE_ORDER
+            : FPDF_REVERSE_BYTE_ORDER,
       );
       _pdf.FPDFBitmap_Destroy(bitmap);
       return RenderedPixels(

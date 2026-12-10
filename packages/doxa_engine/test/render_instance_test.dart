@@ -32,7 +32,12 @@ void main() {
     return handle;
   }
 
-  Future<Pixel> pixelAt(DocumentHandle doc, double x, double y) async {
+  Future<Pixel> pixelAt(
+    DocumentHandle doc,
+    double x,
+    double y, {
+    bool annotations = true,
+  }) async {
     final bitmap = await engine.render(
       RenderRequest(
         document: doc,
@@ -44,6 +49,7 @@ void main() {
         height: 792,
         priority: RenderPriority.visibleTile,
         generation: 0,
+        annotations: annotations,
       ),
     ) as RenderedBitmap;
     final i = ((792 - y).round() * bitmap.width + x.round()) * 4;
@@ -118,5 +124,55 @@ void main() {
         expect(green.g, greaterThan(green.r));
       },
     );
+  });
+
+  group('hide all annotations (FR-ANNO-004)', () {
+    test(
+      'annotations: false draws no annotation, foreign or Doxa\'s',
+      () async {
+        final doc = await openCopy();
+        expect(
+          isWhite(
+            await pixelAt(doc, foreignInk.x, foreignInk.y, annotations: false),
+          ),
+          isTrue,
+        );
+        expect(
+          isWhite(await pixelAt(doc, doxaInk.x, doxaInk.y, annotations: false)),
+          isTrue,
+        );
+      },
+    );
+
+    test('by default another app\'s annotation is still drawn', () async {
+      final doc = await openCopy();
+      final red = await pixelAt(doc, foreignInk.x, foreignInk.y);
+      expect(red.r, greaterThan(200));
+      expect(red.g, lessThan(80));
+    });
+
+    test('nothing sticks: the next default render draws it again', () async {
+      final doc = await openCopy();
+      final hidden = await pixelAt(
+        doc,
+        foreignInk.x,
+        foreignInk.y,
+        annotations: false,
+      );
+      expect(isWhite(hidden), isTrue);
+      final red = await pixelAt(doc, foreignInk.x, foreignInk.y);
+      expect(red.r, greaterThan(200));
+      expect(red.g, lessThan(80));
+      expect(red.b, lessThan(80));
+    });
+
+    test('the document\'s annotations keep their flags', () async {
+      final doc = await openCopy();
+      final before = await engine.annotations(doc, 0);
+      await pixelAt(doc, foreignInk.x, foreignInk.y, annotations: false);
+      final after = await engine.annotations(doc, 0);
+      expect(after, before);
+      expect(after.map((a) => a.flags), before.map((a) => a.flags));
+    });
   });
 }

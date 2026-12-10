@@ -366,6 +366,7 @@ final class RenderRequest {
     required this.height,
     this.priority = RenderPriority.visibleTile,
     this.generation = 0,
+    this.annotations = true,
   }) {
     if (!scale.isFinite || scale <= 0 || scale > maxScale) {
       throw ArgumentError.value(scale, 'scale', 'Expected 0 < scale <= 64');
@@ -389,6 +390,11 @@ final class RenderRequest {
 
   /// Viewport generation (see `PdfEngine.setGeneration`).
   final int generation;
+
+  /// Draws other apps' annotations (`FPDF_ANNOT`); false leaves every
+  /// annotation out, for "hide all annotations" (FR-ANNO-004). The file is
+  /// not changed.
+  final bool annotations;
 }
 
 sealed class RenderResult {
