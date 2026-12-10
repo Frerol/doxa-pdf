@@ -226,6 +226,31 @@ class _ReaderPageState extends State<ReaderPage> {
     });
   }
 
+  /// Scrolls to [a], picked in the review panel (FR-ANNO-003), and opens
+  /// what a tap on it opens: a markup's menu, a note's editor, ink's lasso
+  /// box (or, when locked, its unlock menu). Other apps' annotations and
+  /// read-only documents are only shown.
+  Future<void> _showAnnotation(ReaderController c, Annotation a) async {
+    await c.reveal(a.pageIndex, a.rect);
+    if (!mounted || _controller != c) return;
+    _selection?.clear();
+    _lasso?.clear();
+    setState(() => _tappedMarkup = _openNote = _lockedInk = null);
+    if (!a.byDoxa || _recorder(c) == null) return;
+    switch (a) {
+      case TextNote():
+        _showNote(a);
+      case TextMarkup(:final id, pageIndex: final page):
+        setState(() => _tappedMarkup = (page: page, id: id));
+      case InkAnnotation(isLocked: true):
+        setState(() => _lockedInk = (page: a.pageIndex, id: a.id));
+      case final InkAnnotation ink:
+        _lasso?.select(ink.pageIndex, [ink]);
+      default:
+        break;
+    }
+  }
+
   /// Records annotation commands, or null when the document cannot take
   /// them (still opening its editing instance, or read-only).
   void _onToolChanged() {
@@ -1009,21 +1034,27 @@ class _ReaderPageState extends State<ReaderPage> {
     }
 
     final bookmarks = _bookmarks;
-    final target = await Navigator.of(context).push<LinkTarget>(
-      MaterialPageRoute<LinkTarget>(
+    // A link target or an annotation to show; the route closes on either.
+    final picked = await Navigator.of(context).push<Object>(
+      MaterialPageRoute<Object>(
         builder: (context) => Scaffold(
           body: SafeArea(
             child: ReaderSidePanel(
               controller: controller,
               bookmarks: bookmarks,
               onFollow: (target) => Navigator.of(context).pop(target),
+              onShowAnnotation: (a) => Navigator.of(context).pop(a),
             ),
           ),
         ),
       ),
     );
-    if (mounted && _controller == controller && target != null) {
-      await _follow(target);
+    if (!mounted || _controller != controller) return;
+    switch (picked) {
+      case final LinkTarget target:
+        await _follow(target);
+      case final Annotation a:
+        await _showAnnotation(controller, a);
     }
   }
 
@@ -1095,6 +1126,8 @@ class _ReaderPageState extends State<ReaderPage> {
                   setState(() => _panelOpen = false);
                 },
                 onFollow: (target) => unawaited(_follow(target)),
+                onShowAnnotation: (a) =>
+                    unawaited(_showAnnotation(controller, a)),
               ),
             ),
           ),

@@ -824,8 +824,33 @@ final class ReaderController {
 
   static bool _isInkKey(String key) => key.startsWith('i');
 
+  /// Bumped when annotations load or change, unlike [repaint], which pan
+  /// and zoom bump too: for views of the annotations, such as the review
+  /// panel (FR-ANNO-003).
+  final annotationsChanged = ValueNotifier<int>(0);
+
+  Future<void>? _loadingAll;
+
+  /// Loads the annotations of every page, one page at a time so the pages
+  /// on screen come first (FR-ANNO-003). Done once; a damaged page has
+  /// none.
+  Future<void> loadAllAnnotations() => _loadingAll ??= () async {
+    for (var page = 0; page < info.pageCount; page++) {
+      if (_disposed) return;
+      if (annotations.isLoaded(page)) continue;
+      try {
+        await pageDetails(page);
+      } on PdfEngineException {
+        // Its annotations still load, or come back empty.
+      }
+      if (_disposed) return;
+      await annotations.load(page);
+    }
+  }();
+
   void _annotationsChanged(Set<int> pages) {
     if (_disposed) return;
+    annotationsChanged.value++;
     for (final page in pages) {
       _inkVersions[page] = _inkVersion(page) + 1;
     }
@@ -1480,6 +1505,7 @@ final class ReaderController {
     _disposed = true;
     cache.clear();
     repaint.dispose();
+    annotationsChanged.dispose();
     liveStroke.dispose();
     eraserCursor.dispose();
     eraserPreview.dispose();

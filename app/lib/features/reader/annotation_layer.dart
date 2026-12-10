@@ -40,6 +40,14 @@ final class DocumentAnnotations {
 
   bool isLoaded(int page) => _loaded.contains(page);
 
+  /// How many pages have their annotations loaded.
+  int get loadedPages => _loaded.length;
+
+  /// Every loaded annotation, page by page.
+  Iterable<Annotation> get all => [
+    for (final page in _store.pageIndexes) ..._store.page(page).values,
+  ];
+
   /// Loads the annotations of [page] once. A damaged page has none.
   Future<void> load(int page) => _loads[page] ??= () async {
     List<Annotation> annotations;
