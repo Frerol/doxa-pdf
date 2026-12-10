@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:io';
+
+import 'package:doxa_pdf/features/library/document_identity.dart';
 import 'package:doxa_pdf/features/library/library_database.dart';
 import 'package:doxa_pdf/features/library/library_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,6 +40,75 @@ void main() {
   );
 
   const state = (page: 41, x: 0.25, y: 0.5, zoom: 2.0, rightToLeft: true);
+
+  group('bookmarks (FR-BOOK-001)', () {
+    test(
+      'named and unnamed bookmarks persist across database reopening',
+      () async {
+        final dir = await Directory.systemTemp.createTemp(
+          'doxa_bookmarks_test',
+        );
+        addTearDown(() => dir.delete(recursive: true));
+        final disk = LibraryDatabase.inDirectory(dir.path);
+        final original = LibraryRepository(disk, clock: () => now);
+        late final int id;
+        try {
+          final document = await original.recordOpen(
+            identity: 'book',
+            displayName: 'Book.pdf',
+          );
+          id = document.id;
+          await original.addBookmark(id, 7, name: 'Review');
+          await original.addBookmark(id, 2);
+          await original.addBookmark(id, 7);
+        } finally {
+          await disk.close();
+        }
+
+        final reopened = LibraryDatabase.inDirectory(dir.path);
+        addTearDown(reopened.close);
+        final rows = await LibraryRepository(reopened).watchBookmarks(id).first;
+        expect(rows.map((row) => (row.pageIndex, row.name)), [
+          (2, null),
+          (7, 'Review'),
+        ]);
+        expect(rows.last.createdAt, now);
+      },
+    );
+
+    test('a file rename keeps bookmarks with its document identity', () async {
+      final dir = await Directory.systemTemp.createTemp('doxa_bookmarks_test');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/Book.pdf');
+      await file.writeAsBytes([1, 2, 3]);
+      final first = await open(
+        await documentIdentity(file.path),
+        uri: file.uri.toString(),
+      );
+      await library.addBookmark(first.id, 4, name: 'Review');
+
+      final renamed = await file.rename('${dir.path}/Renamed.pdf');
+      final again = await open(
+        await documentIdentity(renamed.path),
+        name: 'Renamed.pdf',
+        uri: renamed.uri.toString(),
+      );
+      final rows = await library.watchBookmarks(again.id).first;
+      expect(rows.map((row) => (row.pageIndex, row.name)), [(4, 'Review')]);
+    });
+
+    test('deleting a document removes only its bookmarks', () async {
+      final removed = await open('a', uri: 'content://books/a');
+      final kept = await open('b', uri: 'content://books/b');
+      await library.addBookmark(removed.id, 4);
+      await library.addBookmark(kept.id, 4);
+
+      await library.forgetDeleted(removed.uri!);
+
+      expect(await library.watchBookmarks(removed.id).first, isEmpty);
+      expect((await library.watchBookmarks(kept.id).first).single.pageIndex, 4);
+    });
+  });
 
   group('reading state (FR-VIEW-006)', () {
     test('is restored on reopen', () async {

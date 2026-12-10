@@ -30,6 +30,7 @@ import '../annotate/tool_input.dart';
 import '../dictionary/dictionary_library.dart';
 import '../dictionary/dictionary_popup.dart';
 import '../library/document_identity.dart';
+import '../library/library_database.dart';
 import '../library/library_repository.dart';
 import '../library/original_backups.dart';
 import '../settings/app_settings.dart';
@@ -38,6 +39,7 @@ import 'annotation_session.dart';
 import 'color_mode.dart';
 import 'frame_probe.dart';
 import 'navigation_panel.dart';
+import 'reader_bookmarks.dart';
 import 'reader_chrome.dart';
 import 'reader_controller.dart';
 import 'reader_geometry.dart';
@@ -324,6 +326,7 @@ class _ReaderPageState extends State<ReaderPage> {
   final FrameProbe? _probe = kReleaseMode ? null : FrameProbe();
   Timer? _saveTimer;
   late final AppLifecycleListener _lifecycle;
+  ReaderBookmarks? _bookmarks;
 
   /// How long the page must stay the same before its state is saved.
   static const _saveDelay = Duration(seconds: 1);
@@ -331,6 +334,7 @@ class _ReaderPageState extends State<ReaderPage> {
   @override
   void initState() {
     super.initState();
+    _bindBookmarks();
     _lifecycle = AppLifecycleListener(
       onHide: () {
         _saveReadingState();
@@ -344,6 +348,22 @@ class _ReaderPageState extends State<ReaderPage> {
     _opening = kept != null && !kept._taken ? _takeBack(kept) : _open();
     widget.settings?.addListener(_onSettings);
     _applyKeepScreenOn();
+  }
+
+  @override
+  void didUpdateWidget(covariant ReaderPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.library != oldWidget.library ||
+        widget.libraryId != oldWidget.libraryId) {
+      _bindBookmarks();
+    }
+  }
+
+  void _bindBookmarks() {
+    _bookmarks = switch ((widget.library, widget.libraryId)) {
+      (final library?, final id?) => ReaderBookmarks(library, id),
+      _ => null,
+    };
   }
 
   /// Settings can change while the document is open (custom colours from
@@ -922,14 +942,14 @@ class _ReaderPageState extends State<ReaderPage> {
       return;
     }
 
+    final bookmarks = _bookmarks;
     final target = await Navigator.of(context).push<LinkTarget>(
       MaterialPageRoute<LinkTarget>(
         builder: (context) => Scaffold(
-          appBar: AppBar(title: Text(AppLocalizations.of(context).outlineTab)),
           body: SafeArea(
-            top: false,
             child: ReaderSidePanel(
               controller: controller,
+              bookmarks: bookmarks,
               onFollow: (target) => Navigator.of(context).pop(target),
             ),
           ),
@@ -1000,6 +1020,7 @@ class _ReaderPageState extends State<ReaderPage> {
               child: ReaderSidePanel(
                 key: ObjectKey(controller),
                 controller: controller,
+                bookmarks: _bookmarks,
                 onClose: () {
                   controller.keepScaleOnNextResize();
                   setState(() => _panelOpen = false);
@@ -1020,6 +1041,22 @@ class _ReaderPageState extends State<ReaderPage> {
 
   @override
   Widget build(BuildContext context) {
+    final bookmarks = _bookmarks;
+    if (bookmarks == null) return _buildReader(context, null);
+    return StreamBuilder<List<BookmarkRow>>(
+      key: ObjectKey(bookmarks),
+      stream: bookmarks.changes,
+      builder: (context, snapshot) {
+        final rows = snapshot.data;
+        return _buildReader(
+          context,
+          rows == null ? null : {for (final row in rows) row.pageIndex: row},
+        );
+      },
+    );
+  }
+
+  Widget _buildReader(BuildContext context, Map<int, BookmarkRow>? bookmarks) {
     final l10n = AppLocalizations.of(context);
     if (ModalRoute.isCurrentOf(context) == true &&
         (_failure == _Failure.password || _failure == _Failure.wrongPassword) &&
@@ -1037,12 +1074,66 @@ class _ReaderPageState extends State<ReaderPage> {
     final colorMode = settings?.colorMode ?? _localColorMode;
     final showBars = _barsShown || _searchOpen;
     final canPop = Navigator.of(context).canPop();
+    final size = MediaQuery.sizeOf(context);
+    final compact = size.width < _panelBesideWidth;
     final hasPanel = controller != null && controller.info.pageCount > 0;
-    final dockPanel =
-        hasPanel &&
-        _panelOpen &&
-        MediaQuery.sizeOf(context).width >= _panelBesideWidth;
+    final dockPanel = hasPanel && _panelOpen && !compact;
     final leadingWidth = (canPop ? 48.0 : 0.0) + (hasPanel ? 96.0 : 0.0) + 8;
+    final session = hasPanel ? controller.annotationSession : null;
+    final saveActions = session == null
+        ? null
+        : ReaderSaveActions(
+            changes: Listenable.merge([
+              session.historyChanges,
+              session.saveChanges,
+            ]),
+            autosave: () => session.autosave,
+            hasUnsavedChanges: () => session.hasUnsavedChanges,
+            canSaveCopy: session.saf != null,
+            onAction: (action) => unawaited(_onSaveAction(session, action)),
+          );
+    final actions = <Widget>[
+      if (controller != null && controller.info.pageCount > 0) ...[
+        if (_bookmarks case final bookmarkActions?)
+          ReaderBookmarkButton(
+            controller: controller,
+            actions: bookmarkActions,
+            bookmarks: bookmarks,
+          ),
+        IconButton(
+          icon: const Icon(TablerIcons.search),
+          tooltip: l10n.searchTooltip,
+          onPressed: () => setState(() => _searchOpen = true),
+        ),
+        const DictionaryButton(),
+        ReaderDocumentActions(
+          library: widget.library,
+          libraryId: widget.libraryId,
+          compact: compact,
+          onViewOptions: () => showViewOptions(
+            context,
+            controller,
+            colorMode: colorMode,
+            onColorMode: settings == null
+                ? (mode) => setState(() => _localColorMode = mode)
+                : null,
+            settings: widget.settings,
+            fullscreen: _fullscreen,
+            onFullscreen: _setFullscreen,
+          ),
+          onSettings: switch (widget.settings) {
+            final settings? => () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    SettingsPage(settings: settings, openUri: widget.openUri),
+              ),
+            ),
+            null => null,
+          },
+        ),
+      ],
+    ];
+    final scrollActions = compact && hasPanel && _bookmarks != null;
     final body = Scaffold(
       // In full screen the page keeps its size while the bars come and go:
       // the bars are drawn over it instead of resizing it.
@@ -1084,57 +1175,35 @@ class _ReaderPageState extends State<ReaderPage> {
               titleSpacing: 8,
               title: Text(widget.title, overflow: TextOverflow.ellipsis),
               bottom: widget.tabRow,
-              actions: [
-                ?widget.tabsButton,
-                if (controller != null && controller.info.pageCount > 0) ...[
-                  IconButton(
-                    icon: const Icon(TablerIcons.search),
-                    tooltip: l10n.searchTooltip,
-                    onPressed: () => setState(() => _searchOpen = true),
-                  ),
-                  const DictionaryButton(),
-                  ReaderDocumentActions(
-                    library: widget.library,
-                    libraryId: widget.libraryId,
-                    compact:
-                        MediaQuery.sizeOf(context).width < _panelBesideWidth,
-                    onViewOptions: () => showViewOptions(
-                      context,
-                      controller,
-                      colorMode: colorMode,
-                      onColorMode: settings == null
-                          ? (mode) => setState(() => _localColorMode = mode)
-                          : null,
-                      settings: widget.settings,
-                      fullscreen: _fullscreen,
-                      onFullscreen: _setFullscreen,
-                    ),
-                    onSettings: switch (widget.settings) {
-                      final settings? => () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => SettingsPage(
-                            settings: settings,
-                            openUri: widget.openUri,
-                          ),
+              actions: scrollActions
+                  ? [
+                      ConstrainedBox(
+                        // Keep the document actions from covering the
+                        // leading navigation buttons on narrow phones.
+                        constraints: BoxConstraints(
+                          maxWidth:
+                              (size.width -
+                                      MediaQuery.paddingOf(context).horizontal -
+                                      leadingWidth -
+                                      8)
+                                  .clamp(0, double.infinity),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ?widget.tabsButton,
+                            Flexible(
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(children: actions),
+                              ),
+                            ),
+                            ?saveActions,
+                          ],
                         ),
                       ),
-                      null => null,
-                    },
-                  ),
-                  if (controller.annotationSession case final session?)
-                    ReaderSaveActions(
-                      changes: Listenable.merge([
-                        session.historyChanges,
-                        session.saveChanges,
-                      ]),
-                      autosave: () => session.autosave,
-                      hasUnsavedChanges: () => session.hasUnsavedChanges,
-                      canSaveCopy: session.saf != null,
-                      onAction: (action) =>
-                          unawaited(_onSaveAction(session, action)),
-                    ),
-                ],
-              ],
+                    ]
+                  : [?widget.tabsButton, ...actions, ?saveActions],
             ),
       body: switch ((controller, _failure)) {
         (final ReaderController c, _) => _withPanel(
@@ -1183,6 +1252,7 @@ class _ReaderPageState extends State<ReaderPage> {
                   readerPageIndicator(
                     controller: c,
                     onGoToPage: () => _goToPage(c),
+                    bookmarkedPages: bookmarks?.keys.toSet() ?? const {},
                   ),
                 if (showBars && c.info.pageCount > 0)
                   ...readerChrome(

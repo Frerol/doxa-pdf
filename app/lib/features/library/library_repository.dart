@@ -202,6 +202,41 @@ final class LibraryRepository implements PresetStore {
         DocumentsCompanion(favorite: Value(favorite)),
       );
 
+  /// The bookmarks for a library document (FR-BOOK-001), in page order.
+  Stream<List<BookmarkRow>> watchBookmarks(int documentId) =>
+      (_db.select(_db.bookmarks)
+            ..where((b) => b.documentId.equals(documentId))
+            ..orderBy([(b) => OrderingTerm.asc(b.pageIndex)]))
+          .watch();
+
+  /// Adds a bookmark if the page does not already have one.
+  Future<void> addBookmark(int documentId, int pageIndex, {String? name}) => _db
+      .into(_db.bookmarks)
+      .insert(
+        BookmarksCompanion.insert(
+          documentId: documentId,
+          pageIndex: pageIndex,
+          name: Value(name),
+          createdAt: _clock(),
+        ),
+        onConflict: DoNothing(),
+      );
+
+  /// Set the name to null to keep the bookmark without a name.
+  Future<void> renameBookmark(int documentId, int pageIndex, String? name) =>
+      (_db.update(_db.bookmarks)..where(
+            (b) =>
+                b.documentId.equals(documentId) & b.pageIndex.equals(pageIndex),
+          ))
+          .write(BookmarksCompanion(name: Value(name)));
+
+  Future<void> deleteBookmark(int documentId, int pageIndex) =>
+      (_db.delete(_db.bookmarks)..where(
+            (b) =>
+                b.documentId.equals(documentId) & b.pageIndex.equals(pageIndex),
+          ))
+          .go();
+
   /// Whether document [id] saves its annotations on its own; null follows
   /// the app's setting (#279).
   Future<void> setAutosave(int id, bool? autosave) =>

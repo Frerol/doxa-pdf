@@ -13,6 +13,7 @@ import 'generated/schema_v3.dart' as v3;
 import 'generated/schema_v4.dart' as v4;
 import 'generated/schema_v5.dart' as v5;
 import 'generated/schema_v6.dart' as v6;
+import 'generated/schema_v7.dart' as v7;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -233,4 +234,40 @@ void main() {
       },
     );
   });
+
+  test(
+    'FR-BOOK-001 v6 to v7 keeps documents and starts without bookmarks',
+    () async {
+      final document = v6.DocumentsData(
+        id: 1,
+        identity: 'v6-a',
+        uri: 'content://provider/1',
+        displayName: 'Calculus.pdf',
+        pageCount: 504,
+        page: 311,
+        pageX: 0.25,
+        pageY: 0.5,
+        zoom: 1.5,
+        rightToLeft: 0,
+        favorite: 1,
+        autosave: 0,
+        inRecents: 1,
+        lastOpenedAt: DateTime.utc(2026, 12, 8).millisecondsSinceEpoch ~/ 1000,
+      );
+      await verifier.testWithDataIntegrity(
+        oldVersion: 6,
+        newVersion: 7,
+        createOld: v6.DatabaseAtV6.new,
+        createNew: v7.DatabaseAtV7.new,
+        openTestedDatabase: LibraryDatabase.new,
+        createItems: (batch, oldDb) => batch.insert(oldDb.documents, document),
+        validateItems: (newDb) async {
+          expect(await newDb.select(newDb.documents).get(), [
+            v7.DocumentsData.fromJson(document.toJson()),
+          ]);
+          expect(await newDb.select(newDb.bookmarks).get(), isEmpty);
+        },
+      );
+    },
+  );
 }

@@ -8,9 +8,65 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../src/icons/tabler_icons.g.dart';
 import '../library/favorite_button.dart';
+import '../library/library_database.dart';
 import '../library/library_repository.dart';
+import 'reader_bookmarks.dart';
 import 'reader_controller.dart';
 import 'reader_geometry.dart';
+
+/// Toggles a bookmark on the page shown in the indicator (FR-BOOK-001).
+class ReaderBookmarkButton extends StatelessWidget {
+  const ReaderBookmarkButton({
+    super.key,
+    required this.controller,
+    required this.actions,
+    required this.bookmarks,
+  });
+
+  final ReaderController controller;
+  final ReaderBookmarks actions;
+  final Map<int, BookmarkRow>? bookmarks;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return _ViewBuilder(
+      listenable: Listenable.merge([controller.page, controller.repaint]),
+      builder: (context, _) {
+        // A two-page spread counts as one place: the ribbon is filled when
+        // either page has a bookmark; a tap bookmarks its first page, or
+        // takes the spread's bookmarks away (maintainer decision
+        // 2026-12-09).
+        final pages = shownPages(controller);
+        final marked = [for (final page in pages) ?bookmarks?[page]];
+        final page = marked.firstOrNull?.pageIndex ?? pages.first;
+        return Tooltip(
+          message: marked.isEmpty ? l10n.bookmarkAdd : l10n.bookmarkRemove,
+          triggerMode: TooltipTriggerMode.manual,
+          child: IconButton(
+            icon: const Icon(TablerIcons.bookmark),
+            selectedIcon: const Icon(TablerIconsFilled.bookmark),
+            isSelected: marked.isNotEmpty,
+            onPressed: bookmarks == null
+                ? null
+                : () async {
+                    if (marked.isEmpty) {
+                      return actions.toggle(context, page, false);
+                    }
+                    for (final bookmark in marked) {
+                      await actions.remove(context, bookmark.pageIndex);
+                      if (!context.mounted) return;
+                    }
+                  },
+            onLongPress: bookmarks == null
+                ? null
+                : () => actions.editName(context, page, marked.firstOrNull),
+          ),
+        );
+      },
+    );
+  }
+}
 
 /// The reader's controls over the page area (UX §7 "Page indicator,
 /// scrubber and history", #109): the page indicator at the top left, the
@@ -49,6 +105,7 @@ List<Widget> readerChrome({
 Widget readerPageIndicator({
   required ReaderController controller,
   required VoidCallback onGoToPage,
+  Set<int> bookmarkedPages = const {},
 }) => Positioned.fill(
   child: Builder(
     builder: (context) {
@@ -63,12 +120,22 @@ Widget readerPageIndicator({
           child: ReaderPageIndicator(
             controller: controller,
             onPressed: onGoToPage,
+            bookmarkedPages: bookmarkedPages,
           ),
         ),
       );
     },
   ),
 );
+
+/// The pages on screen: the page, or every page of the spread in paged
+/// layouts, in reading order.
+List<int> shownPages(ReaderController controller) {
+  final layout = controller.layout;
+  if (layout == null || !layout.paged) return [controller.page.value];
+  final pages = layout.pagesOf(controller.currentSpread);
+  return pages.isEmpty ? [controller.page.value] : (List.of(pages)..sort());
+}
 
 /// The page or the last page of the spread on screen.
 int shownPage(ReaderController controller) {
@@ -99,10 +166,12 @@ class ReaderPageIndicator extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onPressed,
+    this.bookmarkedPages = const {},
   });
 
   final ReaderController controller;
   final VoidCallback onPressed;
+  final Set<int> bookmarkedPages;
 
   @override
   Widget build(BuildContext context) {
@@ -113,6 +182,7 @@ class ReaderPageIndicator extends StatelessWidget {
       listenable: Listenable.merge([controller.page, controller.repaint]),
       builder: (context, _) {
         final strip = (controller.layout?.paged ?? false) && controller.atFit;
+        final page = shownPage(controller);
         return Material(
           color: strip
               ? scheme.surface.withValues(alpha: 0.6)
@@ -124,11 +194,25 @@ class ReaderPageIndicator extends StatelessWidget {
             onTap: onPressed,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Text(
-                pageIndicatorText(l10n, controller, shownPage(controller)),
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    pageIndicatorText(l10n, controller, page),
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  if (shownPages(controller).any(bookmarkedPages.contains)) ...[
+                    const SizedBox(width: 4),
+                    Icon(
+                      TablerIconsFilled.bookmark,
+                      size: 14,
+                      color: scheme.primary,
+                      semanticLabel: l10n.bookmarkMarked,
+                    ),
+                  ],
+                ],
               ),
             ),
           ),

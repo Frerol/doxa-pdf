@@ -3,6 +3,8 @@
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
 import 'package:doxa_engine/testing.dart';
+import 'package:doxa_pdf/features/library/library_database.dart';
+import 'package:doxa_pdf/features/library/library_repository.dart';
 import 'package:doxa_pdf/features/reader/navigation_panel.dart';
 import 'package:doxa_pdf/features/reader/reader_chrome.dart';
 import 'package:doxa_pdf/features/reader/reader_controller.dart';
@@ -11,6 +13,7 @@ import 'package:doxa_pdf/features/reader/reader_page.dart';
 import 'package:doxa_pdf/features/reader/reader_view.dart';
 import 'package:doxa_pdf/features/reader/thumbnail_grid.dart';
 import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
+import 'package:doxa_pdf/src/icons/tabler_icons.g.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -210,9 +213,13 @@ void main() {
       WidgetTester tester, {
       FakeDocument? document,
       PreferredSizeWidget? tabRow,
+      Widget? tabsButton,
+      LibraryRepository? library,
+      int? libraryId,
+      Size size = const Size(800, 1200),
     }) async {
       tester.view
-        ..physicalSize = const Size(800, 1200)
+        ..physicalSize = size
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       opened = [];
@@ -233,6 +240,9 @@ void main() {
             title: 'book.pdf',
             decoder: decoder.call,
             tabRow: tabRow,
+            tabsButton: tabsButton,
+            library: library,
+            libraryId: libraryId,
             openUri: (uri) async {
               opened.add(uri);
               return true;
@@ -261,6 +271,247 @@ void main() {
       await tester.tap(find.byTooltip('Thumbnails'));
       await tester.pumpAndSettle();
     }
+
+    group('bookmarks (FR-BOOK-001)', () {
+      late LibraryDatabase db;
+      late LibraryRepository library;
+      late int id;
+
+      setUp(() async {
+        db = LibraryDatabase.memory();
+        library = LibraryRepository(db);
+        id = (await library.recordOpen(
+          identity: 'book',
+          displayName: 'book.pdf',
+        )).id;
+      });
+      tearDown(() => db.close());
+
+      final add = find.byTooltip('Add bookmark');
+      final remove = find.byTooltip('Remove bookmark');
+      final tab = find.byTooltip('Bookmarks');
+      final panel = find.byType(ReaderSidePanel);
+
+      Future<void> openBookmarks(WidgetTester tester) async {
+        await tester.tap(find.byTooltip('Side panel'));
+        await settle(tester);
+        await tester.tap(tab);
+        await settle(tester);
+      }
+
+      void testBookmarkWidgets(
+        String description,
+        Future<void> Function(WidgetTester) body,
+      ) {
+        testWidgets(description, (tester) async {
+          try {
+            await body(tester);
+          } finally {
+            await tester.pumpWidget(const SizedBox.shrink());
+            // Drift releases a watched query on the next event loop turn.
+            await tester.pump(Duration.zero);
+          }
+        });
+      }
+
+      testBookmarkWidgets(
+        'the reader offers bookmarks only for library documents',
+        (tester) async {
+          await show(tester, library: library);
+          expect(add, findsNothing);
+          expect(remove, findsNothing);
+          await tester.tap(find.byTooltip('Side panel'));
+          await settle(tester);
+          expect(tab, findsNothing);
+          expect(find.text('Preface'), findsOneWidget);
+        },
+      );
+
+      testBookmarkWidgets(
+        'the ribbon toggles and the indicator follows the page',
+        (tester) async {
+          await show(tester, library: library, libraryId: id);
+          final indicator = find.byType(ReaderPageIndicator);
+          final filled = find.byIcon(TablerIconsFilled.bookmark);
+          final mark = find.descendant(of: indicator, matching: filled);
+          expect(find.byIcon(TablerIcons.bookmark), findsOneWidget);
+          expect(mark, findsNothing);
+          await tester.tap(add);
+          await settle(tester);
+          expect(find.descendant(of: remove, matching: filled), findsOneWidget);
+          expect(mark, findsOneWidget);
+
+          final controller = controllerOf(tester);
+          controller.goToPage(2);
+          await settle(tester);
+          expect(add, findsOneWidget);
+          expect(mark, findsNothing);
+          controller.goToPage(0);
+          await settle(tester);
+          expect(mark, findsOneWidget);
+          await tester.tap(remove);
+          await settle(tester);
+          expect(add, findsOneWidget);
+          expect(mark, findsNothing);
+        },
+      );
+
+      testBookmarkWidgets(
+        'FR-BOOK-001 two pages count as one place: the ribbon fills for '
+        'either page, a tap marks the first page or unmarks the spread',
+        (tester) async {
+          await library.addBookmark(id, 4);
+          await show(tester, library: library, libraryId: id);
+          final controller = controllerOf(tester);
+          controller.setOptions(
+            const ReaderOptions(mode: ReaderMode.twoPages, coverPage: false),
+          );
+          controller.goToPage(4);
+          await settle(tester);
+          // The spread (5, 6) of an uncovered two-page layout: page index 4
+          // is its first page, and the ribbon and the mark show for it.
+          final mark = find.descendant(
+            of: find.byType(ReaderPageIndicator),
+            matching: find.byIcon(TablerIconsFilled.bookmark),
+          );
+          expect(remove, findsOneWidget);
+          expect(mark, findsOneWidget);
+          await tester.tap(remove);
+          await settle(tester);
+          expect(add, findsOneWidget);
+          expect(mark, findsNothing);
+
+          controller.goToPage(2);
+          await settle(tester);
+          await tester.tap(add);
+          await settle(tester);
+          final pages = (await tester.runAsync(
+            () => library.watchBookmarks(id).first,
+          ))!;
+          expect([for (final b in pages) b.pageIndex], [2]);
+          expect(remove, findsOneWidget);
+          expect(mark, findsOneWidget);
+        },
+      );
+
+      testBookmarkWidgets('a long press can name a page without toggling it', (
+        tester,
+      ) async {
+        await show(tester, library: library, libraryId: id);
+        await tester.longPress(add);
+        await settle(tester);
+        await tester.tap(find.text('Cancel'));
+        await settle(tester);
+        expect(add, findsOneWidget);
+
+        await tester.longPress(add);
+        await settle(tester);
+        await tester.enterText(find.byType(TextField), '  Review later  ');
+        await tester.tap(find.text('Save'));
+        await settle(tester);
+        expect(remove, findsOneWidget);
+        await openBookmarks(tester);
+        expect(find.text('Review later'), findsOneWidget);
+        expect(find.text('Page i'), findsOneWidget);
+      });
+
+      testBookmarkWidgets(
+        'the tablet lists bookmarks in page order and stays open after a jump',
+        (tester) async {
+          await library.addBookmark(id, 5, name: 'Exercises');
+          await library.addBookmark(id, 1);
+          await show(tester, library: library, libraryId: id);
+          await openBookmarks(tester);
+          final first = find.text('Page ii');
+          final later = find.text('Exercises');
+          final contents = find.byTooltip('Contents');
+          expect(
+            tester.getCenter(tab).dx,
+            lessThan(tester.getCenter(contents).dx),
+          );
+          expect(
+            tester.getCenter(first).dy,
+            lessThan(tester.getCenter(later).dy),
+          );
+          await tester.tap(later);
+          await settle(tester);
+          expect(find.text('4 (6 / 10)'), findsOneWidget);
+          expect(panel, findsOneWidget);
+          await tester.tap(contents);
+          await settle(tester);
+          expect(find.text('Preface'), findsOneWidget);
+        },
+      );
+
+      testBookmarkWidgets('a bookmark jump closes the phone panel', (
+        tester,
+      ) async {
+        await library.addBookmark(id, 2, name: 'Start here');
+        await show(
+          tester,
+          library: library,
+          libraryId: id,
+          size: const Size(360, 800),
+          // Leave less room for trailing actions, as in a crowded toolbar.
+          tabsButton: const SizedBox(width: 160),
+        );
+        expect(add.hitTestable(), findsOneWidget);
+        expect(find.byTooltip('Thumbnails').hitTestable(), findsOneWidget);
+        final toolbarActions = find.descendant(
+          of: find.byType(AppBar),
+          matching: find.byType(SingleChildScrollView),
+        );
+        await tester.drag(toolbarActions, const Offset(-100, 0));
+        await tester.pumpAndSettle();
+        expect(
+          find.byTooltip('Document actions').hitTestable(),
+          findsOneWidget,
+        );
+        await openBookmarks(tester);
+        await tester.tap(find.text('Start here'));
+        await tester.pumpAndSettle();
+        expect(panel, findsNothing);
+        expect(find.text('1 (3 / 10)'), findsOneWidget);
+        expect(remove, findsOneWidget);
+      });
+
+      testBookmarkWidgets('bookmark rows can be renamed, cleared and deleted', (
+        tester,
+      ) async {
+        await library.addBookmark(id, 0, name: 'Original');
+        await show(tester, library: library, libraryId: id);
+        await openBookmarks(tester);
+        final actions = find.byTooltip('Bookmark actions');
+
+        Future<void> choose(String action) async {
+          await tester.tap(actions);
+          await settle(tester);
+          await tester.tap(find.text(action));
+          await settle(tester);
+        }
+
+        await choose('Rename');
+        expect(find.text('Original').hitTestable(), findsOneWidget);
+        await tester.enterText(find.byType(TextField), 'Revised');
+        await tester.tap(find.text('Save'));
+        await settle(tester);
+        expect(find.text('Revised'), findsOneWidget);
+        expect(find.text('Original'), findsNothing);
+
+        await choose('Rename');
+        await tester.enterText(find.byType(TextField), '');
+        await tester.tap(find.text('Save'));
+        await settle(tester);
+        expect(find.text('Revised'), findsNothing);
+        expect(find.text('Page i'), findsOneWidget);
+        expect(remove, findsOneWidget);
+
+        await choose('Delete');
+        expect(find.text('Page i'), findsNothing);
+        expect(find.text('No bookmarks yet.'), findsOneWidget);
+        expect(add, findsOneWidget);
+      });
+    });
 
     testWidgets(
       'the thumbnail route jumps and keeps paged zoom (FR-VIEW-008)',

@@ -131,6 +131,22 @@ class Presets extends Table {
   Set<Column<Object>> get primaryKey => {tool, slot};
 }
 
+/// Reader bookmarks (FR-BOOK-001), one per page of a library document.
+@DataClassName('BookmarkRow')
+class Bookmarks extends Table {
+  IntColumn get documentId =>
+      integer().references(Documents, #id, onDelete: KeyAction.cascade)();
+  IntColumn get pageIndex => integer()();
+  TextColumn get name => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {documentId, pageIndex};
+
+  @override
+  List<String> get customConstraints => ['CHECK (page_index >= 0)'];
+}
+
 @DriftDatabase(
   tables: [
     Documents,
@@ -139,6 +155,7 @@ class Presets extends Table {
     JournalSessions,
     JournalEntries,
     Presets,
+    Bookmarks,
   ],
 )
 class LibraryDatabase extends _$LibraryDatabase {
@@ -162,7 +179,7 @@ class LibraryDatabase extends _$LibraryDatabase {
   /// `dart run drift_dev make-migrations` in `app/` to save the new schema
   /// for the migration tests.
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -177,6 +194,7 @@ class LibraryDatabase extends _$LibraryDatabase {
       from4To5: (m, schema) => m.createTable(schema.presets),
       from5To6: (m, schema) =>
           m.addColumn(schema.documents, schema.documents.autosave),
+      from6To7: (m, schema) => m.createTable(schema.bookmarks),
     ),
   );
 }
