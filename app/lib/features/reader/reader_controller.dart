@@ -567,21 +567,24 @@ final class ReaderController {
     return corner == null ? null : corner & Size.square(noteIconSize / zoom);
   }
 
-  /// Where the bubble of [markup]'s note is drawn, in document units
-  /// (FR-NOTE-002): at the end of its text, its tail on the top corner of
-  /// the last line, upright and the same size on screen at every zoom.
-  /// Null until its page's details have loaded.
+  /// Where the mark of [markup]'s note is drawn, in document units
+  /// (FR-NOTE-002): over the top corner where its text starts, mostly
+  /// above and before it, upright and the same size on screen at every
+  /// zoom. Null until its page's details have loaded.
   Rect? markupNoteRect(TextMarkup markup) {
-    // A quad's second point is the top corner where its text ends.
-    final end = markup.quads.last.p2;
+    // A quad's first point is the top corner where its text starts.
+    final start = markup.quads.first.p1;
     final at = documentRect(
       markup.pageIndex,
-      PdfRect(end.x, end.y, end.x, end.y),
+      PdfRect(start.x, start.y, start.x, start.y),
     )?.topLeft;
     if (at == null) return null;
     final side = markupNoteIconSize / zoom;
-    // The bubble's tail is near its bottom-left corner.
-    return Rect.fromLTWH(at.dx - side * 0.1, at.dy - side * 0.9, side, side);
+    return Rect.fromCenter(
+      center: at - Offset(side * 0.25, side * 0.25),
+      width: side,
+      height: side,
+    );
   }
 
   /// The matrix from PDF user space of [page] to document units, or null

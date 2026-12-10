@@ -826,13 +826,17 @@ class ReaderPainter extends CustomPainter {
       }
       canvas.restore();
     }
-    // The bubbles of markups with a note (FR-NOTE-002), then sticky notes,
+    // The marks of markups with a note (FR-NOTE-002), then sticky notes,
     // over everything else and the same size at every zoom.
     for (final markup in drawn.whereType<TextMarkup>()) {
       if (!hasMarkupNote(markup)) continue;
       final box = controller.markupNoteRect(markup);
       if (box == null) continue;
-      paintNoteIcon(canvas, box, annotationColor(markup).withValues(alpha: 1));
+      paintMarkupNoteIcon(
+        canvas,
+        box,
+        annotationColor(markup).withValues(alpha: 1),
+      );
     }
     for (final note in drawn.whereType<TextNote>()) {
       final box = controller.noteRect(note);

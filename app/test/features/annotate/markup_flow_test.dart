@@ -418,7 +418,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// The centre on screen of the bubble of [markup]'s note.
+  /// The centre on screen of the mark of [markup]'s note.
   Offset bubbleOnScreen(WidgetTester tester, TextMarkup markup) {
     final view = find.byType(ReaderView);
     final reader = tester.widget<ReaderView>(view).controller;
@@ -426,15 +426,35 @@ void main() {
     return tester.getTopLeft(view) + (box.center - reader.offset) * reader.zoom;
   }
 
-  testWidgets('FR-NOTE-002 a markup\'s note: written from its menu, opened '
-      'from its bubble, deleted, one undo step each', (tester) async {
+  testWidgets('FR-NOTE-002 a markup\'s note: written from its menu, shown '
+      'under it, opened from its mark, deleted, one undo step each', (
+    tester,
+  ) async {
     final (:session, tools: _, engine: _) = await open(tester);
     final menu = await highlightAndOpenMenu(tester);
+    final card = find.byKey(const ValueKey('markup-note-card'));
+    expect(card, findsNothing);
     await writeNote(tester, menu, 'Check this');
     expect(markups(session).single.contents, 'Check this');
     expect(find.byKey(const ValueKey('note-editor')), findsNothing);
 
-    // The bubble at the end of the text opens the note, not the menu.
+    // A tap on the markup shows its note under the menu; a tap on the
+    // card opens the editor.
+    await tester.tapAt(charOnScreen(tester, 8));
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    expect(menu, findsOneWidget);
+    expect(
+      find.descendant(of: card, matching: find.text('Check this')),
+      findsOneWidget,
+    );
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('note-editor')), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    // The mark at the start of the text opens the note, not the menu.
     await tester.tapAt(bubbleOnScreen(tester, markups(session).single));
     await tester.pump(kDoubleTapTimeout);
     await tester.pumpAndSettle();

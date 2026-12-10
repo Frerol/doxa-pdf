@@ -513,10 +513,42 @@ final class LiveStroke {
 /// at every zoom (FR-NOTE-001, `/NoZoom`).
 const noteIconSize = 28.0;
 
-/// The side of the bubble that marks a markup with a note (FR-NOTE-002) on
-/// screen, in logical pixels: smaller than a sticky note, the same at every
-/// zoom.
+/// The side of the mark of a markup with a note (FR-NOTE-002) on screen, in
+/// logical pixels: smaller than a sticky note, the same at every zoom.
 const markupNoteIconSize = 18.0;
+
+/// How opaque the mark of a markup's note is: it sits over the start of the
+/// text and must leave it readable (maintainer decision 2026-12-10).
+const markupNoteOpacity = 0.6;
+
+/// Draws the mark of a markup with a note (FR-NOTE-002) in [box]: a circle
+/// in [colour] with an ellipsis, unlike a sticky note's bubble.
+void paintMarkupNoteIcon(ui.Canvas canvas, ui.Rect box, ui.Color colour) {
+  const outline = ui.Color(0xFF595E6B);
+  final layer = ui.Paint()
+    ..color = const ui.Color(0xFF000000).withValues(alpha: markupNoteOpacity);
+  final radius = box.width / 2;
+  canvas
+    ..saveLayer(box.inflate(1), layer)
+    ..drawCircle(box.center, radius * 0.92, ui.Paint()..color = colour)
+    ..drawCircle(
+      box.center,
+      radius * 0.92,
+      ui.Paint()
+        ..style = ui.PaintingStyle.stroke
+        ..strokeWidth = box.width * 0.07
+        ..color = outline,
+    );
+  final dot = ui.Paint()..color = outline;
+  for (final dx in const [-0.24, 0.0, 0.24]) {
+    canvas.drawCircle(
+      box.center + ui.Offset(dx * box.width, 0),
+      box.width * 0.065,
+      dot,
+    );
+  }
+  canvas.restore();
+}
 
 /// Whether [markup] carries a note (FR-NOTE-002): `/Contents` with more
 /// than blanks.

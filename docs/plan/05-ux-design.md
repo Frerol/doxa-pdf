@@ -297,7 +297,10 @@ Every answer to #228's questionnaire was its recommended option, except where th
 **Notes**
 - **Sticky notes (FR-NOTE-001):** a speech bubble in the preset's colour, the same size on screen at every zoom; a tap opens the note.
 - **The note editor (FR-NOTE-001, 002):** a card next to the icon on tablets, a bottom sheet on phones, as the other menus.
-- **A note on a markup (FR-NOTE-002):** a "Note" button in the markup menu; a markup with a note shows a small bubble at the end of its text.
+- **A note on a markup (FR-NOTE-002):** a "Note" button in the markup menu. Maintainer decisions after trying it on the tablet (2026-12-10, #233):
+  - A tap on a markup with a note shows its menu with a **card of the note under it** (the first lines); a tap on the card opens the editor.
+  - The markup shows a **small circle with an ellipsis** (…) in its colour, unlike the sticky note's bubble, at the **start** of its text and
+    **semi-transparent**, so it hides little of the text. A tap on it opens the note too.
 - **Text boxes (FR-NOTE-003, 007):** three bundled free fonts (the app's sans serif, a free serif, a free monospace; each new font passes the
   licence check) plus the system fonts. A tap with the tool creates a box and opens the keyboard; a drag sets its width.
 
