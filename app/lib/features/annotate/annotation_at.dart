@@ -37,7 +37,7 @@ double? _distance(Annotation annotation, PdfPoint point) {
           .map((quad) => quadDistance(quad, point))
           .fold<double>(double.infinity, math.min);
     case InkAnnotation(byDoxa: true) when !annotation.isLocked:
-      var nearest = double.infinity;
+      var nearest = arrowHeadDistance(annotation, point);
       for (final stroke in annotation.strokes) {
         final widths = strokeWidths(stroke, annotation.width, annotation.tool);
         final centre = distanceToPolyline(point.x, point.y, [
@@ -52,4 +52,19 @@ double? _distance(Annotation annotation, PdfPoint point) {
     default:
       return null;
   }
+}
+
+/// Distance to the filled head of an arrow in PDF user space.
+double arrowHeadDistance(InkAnnotation ink, PdfPoint point) {
+  if (ink.shape == InkShape.arrow) {
+    final points = ink.strokes.single.points;
+    if (arrowHead(points.first, points.last, ink.width) case final head?) {
+      // A repeated corner lets the quad distance handle the triangle.
+      return quadDistance(
+        PdfQuad(head.tip, head.right, head.left, head.left),
+        point,
+      );
+    }
+  }
+  return double.infinity;
 }

@@ -9,6 +9,7 @@ import 'package:flutter/gestures.dart';
 
 import '../reader/reader_controller.dart';
 import '../reader/reader_view.dart';
+import 'annotation_at.dart' show arrowHeadDistance;
 import 'annotation_tools.dart';
 import 'markup_input.dart' show quadContains;
 
@@ -22,7 +23,8 @@ import 'markup_input.dart' show quadContains;
 /// ([ReaderController.eraserCursor]). When the pen lifts, the gesture is
 /// recorded as one command (one undo step).
 ///
-/// - Partial: cuts the touched strokes where the eraser passes.
+/// - Partial: cuts the touched strokes where the eraser passes. Lines and
+///   arrows are removed whole in either mode.
 /// - Whole stroke: removes each touched stroke, so after a partial pass it
 ///   takes the piece that was left, not the strokes that join it in the
 ///   same annotation (a handwritten word is one annotation, FR-INK-011).
@@ -245,11 +247,10 @@ final class EraserInput implements PageInput {
           final bounds = annotation.rect.inflate(radius);
           final nearby = centres.where(bounds.contains).toList();
           if (nearby.isEmpty) continue;
-          // The stroke's own half width: the eraser meets its edge.
           final after = _eraseInk(
             annotation,
             nearby,
-            radius + annotation.width / 2,
+            radius,
             preset.eraserMode,
           );
           if (!identical(after, annotation)) changes[annotation.id] = after;
@@ -289,14 +290,14 @@ final class EraserInput implements PageInput {
 
   /// [ink] with its touched strokes cut ([EraserMode.partial]) or removed
   /// ([EraserMode.stroke]); [ink] itself when nothing is touched, null when
-  /// nothing is left. [reach] is the eraser's radius plus the stroke's
-  /// half width.
+  /// nothing is left.
   InkAnnotation? _eraseInk(
     InkAnnotation ink,
     List<PdfPoint> centres,
-    double reach,
+    double radius,
     EraserMode mode,
   ) {
+    final reach = radius + ink.width / 2;
     final remaining = <InkStroke>[];
     var changed = false;
     for (final stroke in ink.strokes) {
@@ -304,8 +305,12 @@ final class EraserInput implements PageInput {
         for (final (i, point) in stroke.points.indexed)
           InkSample(point.x, point.y, stroke.pressures?[i] ?? 0.5, 0),
       ];
-      if (mode == EraserMode.stroke) {
-        if (centres.any((p) => distanceToPolyline(p.x, p.y, samples) < reach)) {
+      if (mode == EraserMode.stroke || ink.shape != null) {
+        if (centres.any(
+          (p) =>
+              distanceToPolyline(p.x, p.y, samples) < reach ||
+              arrowHeadDistance(ink, p) < radius,
+        )) {
           changed = true;
         } else {
           remaining.add(stroke);

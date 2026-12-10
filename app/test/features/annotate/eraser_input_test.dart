@@ -64,6 +64,44 @@ PageSample _at(PenHarness h, double x, double y) =>
     sampleAt(screenOf(h.reader, PdfPoint(x, y)));
 
 void main() {
+  for (final (shape, mode, point) in [
+    (InkShape.arrow, EraserMode.partial, const PdfPoint(193, 320)),
+    (InkShape.arrow, EraserMode.stroke, const PdfPoint(193, 320)),
+    (InkShape.arrow, EraserMode.partial, const PdfPoint(140, 300)),
+    (InkShape.line, EraserMode.partial, const PdfPoint(140, 300)),
+  ]) {
+    testWidgets('FR-NOTE-004 ${mode.name} erase removes a ${shape.name} '
+        'whole at ${point.x}', (tester) async {
+      final original = InkAnnotation(
+        id: 'shape',
+        pageIndex: 0,
+        strokes: [
+          InkStroke(const [PdfPoint(50, 300), PdfPoint(250, 300)]),
+        ],
+        width: 20,
+        shape: shape,
+        byDoxa: true,
+      );
+      final h = await _harness(tester, [original]);
+      h.tools.select(AnnotationTool.eraser);
+      h.tools.updatePreset(
+        AnnotationTool.eraser,
+        0,
+        h.tools
+            .preset(AnnotationTool.eraser)!
+            .copyWith(width: 4, eraserMode: mode),
+      );
+      _eraser(h)
+        ..start(_at(h, point.x, point.y), PointerDeviceKind.stylus)
+        ..end();
+      await tester.pump();
+
+      expect(h.reader.annotations.page(0), isEmpty);
+      h.reader.annotations.apply(h.recorded.single.inverse());
+      expect(h.reader.annotations.page(0).values.single, original);
+    });
+  }
+
   testWidgets('FR-INK-005 a fast pass splits ink and undo restores it', (
     tester,
   ) async {

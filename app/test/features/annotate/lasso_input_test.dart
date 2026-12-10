@@ -26,11 +26,17 @@ InkAnnotation _ink(String id, double x, double y, {bool byDoxa = true}) =>
 
 typedef _Lasso = ({PenHarness h, LassoInput lasso});
 
-Future<_Lasso> _setUp(WidgetTester tester) async {
+/// Freehand ink and an arrow (FR-NOTE-004), which must stay an arrow.
+const _shapes = <InkShape?>[null, InkShape.arrow];
+
+/// The suffix of a test name for [shape].
+String _as(InkShape? shape) => shape == null ? '' : ' (${shape.name})';
+
+Future<_Lasso> _setUp(WidgetTester tester, {InkShape? shape}) async {
   final h = await penHarness(tester, const FakePage(width: 400, height: 600));
   h.reader.annotations.apply(
     AddAnnotations([
-      _ink('inside', 100, 300),
+      _ink('inside', 100, 300).copyWith(shape: () => shape),
       _ink('outside', 250, 450),
       _ink('foreign', 110, 320, byDoxa: false),
       TextMarkup(
@@ -125,110 +131,120 @@ void main() {
     expect(l.h.recorded, isEmpty);
   });
 
-  testWidgets('FR-INK-008 a drag inside the box moves the ink, one step', (
-    tester,
-  ) async {
-    final l = await _setUp(tester);
-    await _drag(tester, l, _around);
-    final before = l.lasso.selection.value!.annotations.single as InkAnnotation;
-    await _drag(
-      tester,
-      l,
-      _line(const PdfPoint(150, 330), const PdfPoint(180, 310)),
-    );
-    final group = l.h.recorded.single as CommandGroup;
-    final update = group.commands.single as UpdateAnnotation;
-    expect(update.before, before);
-    final moved = update.after as InkAnnotation;
-    final from = before.strokes.single.points.first;
-    final to = moved.strokes.single.points.first;
-    expect(to.x - from.x, closeTo(30, 0.5));
-    expect(to.y - from.y, closeTo(-20, 0.5));
-    expect(moved.width, before.width);
-    // The page draws the ink again, now at its new place.
-    expect(l.h.reader.drawnAnnotations(0).map((a) => a.id), contains('inside'));
-    expect(l.h.reader.annotations.page(0)['inside'], moved);
-    l.h.reader.annotations.apply(group.inverse());
-    expect(l.h.reader.annotations.page(0)['inside'], before);
-  });
+  for (final shape in _shapes) {
+    testWidgets('FR-INK-008 a drag inside the box moves the ink, one step'
+        '${_as(shape)}', (tester) async {
+      final l = await _setUp(tester, shape: shape);
+      await _drag(tester, l, _around);
+      final before =
+          l.lasso.selection.value!.annotations.single as InkAnnotation;
+      await _drag(
+        tester,
+        l,
+        _line(const PdfPoint(150, 330), const PdfPoint(180, 310)),
+      );
+      final group = l.h.recorded.single as CommandGroup;
+      final update = group.commands.single as UpdateAnnotation;
+      expect(update.before, before);
+      final moved = update.after as InkAnnotation;
+      final from = before.strokes.single.points.first;
+      final to = moved.strokes.single.points.first;
+      expect(to.x - from.x, closeTo(30, 0.5));
+      expect(to.y - from.y, closeTo(-20, 0.5));
+      expect(moved.width, before.width);
+      expect(moved.shape, shape);
+      // The page draws the ink again, now at its new place.
+      expect(
+        l.h.reader.drawnAnnotations(0).map((a) => a.id),
+        contains('inside'),
+      );
+      expect(l.h.reader.annotations.page(0)['inside'], moved);
+      l.h.reader.annotations.apply(group.inverse());
+      expect(l.h.reader.annotations.page(0)['inside'], before);
+    });
 
-  testWidgets('FR-INK-008 a corner resizes about the opposite corner', (
-    tester,
-  ) async {
-    final l = await _setUp(tester);
-    await _drag(tester, l, _around);
-    final selection = l.lasso.selection.value!;
-    final before = selection.annotations.single as InkAnnotation;
-    final [corner, _, opposite, _] = selection.box;
-    // Pull the corner away from the opposite one, doubling the diagonal.
-    final far = PdfPoint(
-      opposite.x + (corner.x - opposite.x) * 2,
-      opposite.y + (corner.y - opposite.y) * 2,
-    );
-    await _drag(tester, l, _line(corner, far));
-    final update =
-        (l.h.recorded.single as CommandGroup).commands.single
-            as UpdateAnnotation;
-    final after = update.after as InkAnnotation;
-    expect(after.width, closeTo(before.width * 2, 0.05));
-    expect(
-      after.rect.right - after.rect.left,
-      greaterThan((before.rect.right - before.rect.left) * 1.8),
-    );
-  });
+    testWidgets('FR-INK-008 a corner resizes about the opposite corner'
+        '${_as(shape)}', (tester) async {
+      final l = await _setUp(tester, shape: shape);
+      await _drag(tester, l, _around);
+      final selection = l.lasso.selection.value!;
+      final before = selection.annotations.single as InkAnnotation;
+      final [corner, _, opposite, _] = selection.box;
+      // Pull the corner away from the opposite one, doubling the diagonal.
+      final far = PdfPoint(
+        opposite.x + (corner.x - opposite.x) * 2,
+        opposite.y + (corner.y - opposite.y) * 2,
+      );
+      await _drag(tester, l, _line(corner, far));
+      final update =
+          (l.h.recorded.single as CommandGroup).commands.single
+              as UpdateAnnotation;
+      final after = update.after as InkAnnotation;
+      expect(after.shape, shape);
+      expect(after.width, closeTo(before.width * 2, 0.05));
+      expect(
+        after.rect.right - after.rect.left,
+        greaterThan((before.rect.right - before.rect.left) * 1.8),
+      );
+    });
+  }
 
-  for (final (snap, dragDegrees, expectedDegrees) in [
-    (true, 90, 90),
-    (true, 43, 45),
-    (false, 43, 43),
-  ]) {
-    testWidgets(
-      'FR-INK-008 a $dragDegrees° rotation drag turns ink by $expectedDegrees° '
-      'with snapping ${snap ? 'on' : 'off'}',
-      (tester) async {
-        final l = await _setUp(tester);
-        if (!snap) l.h.tools.lassoRotationSnap = false;
-        await _drag(tester, l, _around);
-        final selection = l.lasso.selection.value!;
-        final before = selection.annotations.single as InkAnnotation;
-        final corners = [
-          for (final p in selection.box) screenOf(l.h.reader, p),
-        ];
-        final handle = lassoRotateHandle(corners);
-        final centre =
-            corners.reduce((a, b) => a + b) / corners.length.toDouble();
-        final arm = handle - centre;
-        l.lasso.start(sampleAt(handle), PointerDeviceKind.stylus);
-        for (var i = 1; i <= 10; i++) {
-          final t = i / 10 * _radians(dragDegrees);
-          l.lasso.update(
-            sampleAt(
-              centre +
-                  Offset(
-                    arm.dx * math.cos(t) - arm.dy * math.sin(t),
-                    arm.dx * math.sin(t) + arm.dy * math.cos(t),
-                  ),
-            ),
+  for (final shape in _shapes) {
+    for (final (snap, dragDegrees, expectedDegrees) in [
+      (true, 90, 90),
+      (true, 43, 45),
+      (false, 43, 43),
+    ]) {
+      testWidgets(
+        'FR-INK-008 a $dragDegrees° rotation drag turns ink by $expectedDegrees° '
+        'with snapping ${snap ? 'on' : 'off'}${_as(shape)}',
+        (tester) async {
+          final l = await _setUp(tester, shape: shape);
+          if (!snap) l.h.tools.lassoRotationSnap = false;
+          await _drag(tester, l, _around);
+          final selection = l.lasso.selection.value!;
+          final before = selection.annotations.single as InkAnnotation;
+          final corners = [
+            for (final p in selection.box) screenOf(l.h.reader, p),
+          ];
+          final handle = lassoRotateHandle(corners);
+          final centre =
+              corners.reduce((a, b) => a + b) / corners.length.toDouble();
+          final arm = handle - centre;
+          l.lasso.start(sampleAt(handle), PointerDeviceKind.stylus);
+          for (var i = 1; i <= 10; i++) {
+            final t = i / 10 * _radians(dragDegrees);
+            l.lasso.update(
+              sampleAt(
+                centre +
+                    Offset(
+                      arm.dx * math.cos(t) - arm.dy * math.sin(t),
+                      arm.dx * math.sin(t) + arm.dy * math.cos(t),
+                    ),
+              ),
+            );
+          }
+          l.lasso.end();
+          await tester.pump();
+          final after =
+              ((l.h.recorded.single as CommandGroup).commands.single
+                          as UpdateAnnotation)
+                      .after
+                  as InkAnnotation;
+          final a = before.strokes.single.points,
+              b = after.strokes.single.points;
+          final was = math.atan2(a[1].y - a[0].y, a[1].x - a[0].x);
+          final now = math.atan2(b[1].y - b[0].y, b[1].x - b[0].x);
+          final turn = (now - was).abs() % (2 * math.pi);
+          expect(
+            math.min(turn, 2 * math.pi - turn),
+            closeTo(_radians(expectedDegrees), 1e-9),
           );
-        }
-        l.lasso.end();
-        await tester.pump();
-        final after =
-            ((l.h.recorded.single as CommandGroup).commands.single
-                        as UpdateAnnotation)
-                    .after
-                as InkAnnotation;
-        final a = before.strokes.single.points, b = after.strokes.single.points;
-        final was = math.atan2(a[1].y - a[0].y, a[1].x - a[0].x);
-        final now = math.atan2(b[1].y - b[0].y, b[1].x - b[0].x);
-        final turn = (now - was).abs() % (2 * math.pi);
-        expect(
-          math.min(turn, 2 * math.pi - turn),
-          closeTo(_radians(expectedDegrees), 1e-9),
-        );
-        expect(after.width, closeTo(before.width, 1e-9));
-      },
-    );
+          expect(after.shape, shape);
+          expect(after.width, closeTo(before.width, 1e-9));
+        },
+      );
+    }
   }
 
   testWidgets('FR-INK-008 snapping holds the selection at 0°, 45°, 90°… '
