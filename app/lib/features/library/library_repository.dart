@@ -319,6 +319,32 @@ final class LibraryRepository implements PresetStore {
             ),
           );
 
+  /// Colour labels by colour, 0xRRGGBB (FR-MARK-011), as they change.
+  @override
+  Stream<Map<int, String>> watchColourLabels() => _db
+      .select(_db.colourLabels)
+      .watch()
+      .map((rows) => {for (final row in rows) row.colour: row.label});
+
+  /// Names [colour] (its alpha is ignored); a null, empty or blank [label]
+  /// removes its name. Surrounding whitespace is trimmed.
+  @override
+  Future<void> setColourLabel(int colour, String? label) async {
+    final rgb = colour & 0xFFFFFF;
+    final name = label?.trim();
+    if (name == null || name.isEmpty) {
+      await (_db.delete(
+        _db.colourLabels,
+      )..where((row) => row.colour.equals(rgb))).go();
+      return;
+    }
+    await _db
+        .into(_db.colourLabels)
+        .insertOnConflictUpdate(
+          ColourLabelsCompanion.insert(colour: Value(rgb), label: name),
+        );
+  }
+
   static Map<String, Object?>? _jsonObject(String text) {
     try {
       final value = jsonDecode(text);
