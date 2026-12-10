@@ -1017,6 +1017,17 @@ class _ReaderPageState extends State<ReaderPage> {
     );
   }
 
+  /// The review panel's export of its selection, where exporting works.
+  ValueChanged<List<Annotation>>? _selectionExport() {
+    final session = _controller?.annotationSession;
+    if (session == null ||
+        session.saf == null ||
+        session.cacheDirectory == null) {
+      return null;
+    }
+    return (selection) => _exportAnnotations(session, only: selection);
+  }
+
   /// Follows a tapped link or outline entry (FR-VIEW-010).
   Future<void> _follow(LinkTarget target) async {
     final controller = _controller;
@@ -1083,6 +1094,7 @@ class _ReaderPageState extends State<ReaderPage> {
               onFollow: (target) => Navigator.of(context).pop(target),
               onShowAnnotation: (a) => Navigator.of(context).pop(a),
               applyAnnotations: _panelRecorder(controller),
+              exportAnnotations: _selectionExport(),
             ),
           ),
         ),
@@ -1168,6 +1180,7 @@ class _ReaderPageState extends State<ReaderPage> {
                 onShowAnnotation: (a) =>
                     unawaited(_showAnnotation(controller, a)),
                 applyAnnotations: _panelRecorder(controller),
+                exportAnnotations: _selectionExport(),
               ),
             ),
           ),

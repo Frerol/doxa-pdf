@@ -316,7 +316,8 @@ Every answer to #228's questionnaire was its recommended option, except where th
 - **Annotations panel (FR-ANNO-003):** each row has the type icon in the annotation's colour, the text excerpt (two lines, or a thumbnail of
   ink), the note in italics (one line) and the page at the right, grouped by page. Filters as chips at the top (colours or labels, type,
   author); the order (page or date) in a menu. A tap goes to the annotation and opens its menu; a long press starts a multiple selection
-  (delete, recolour, export).
+  (delete, recolour, export). Its bar holds Select all, Colour and Delete; Lock or Unlock and Export are in its ⋮ menu, so the bar fits
+  the docked panel (maintainer decision, 2026-12-10).
   A row's icon and ink keep their real colour; when it has less than 3:1 contrast with the panel (black ink at night, a pale yellow by day),
   they get a thin outline in the panel's text colour. The filter chips' swatches are always outlined (maintainer decision, 2026-12-10).
 - **Colour labels (FR-MARK-011):** edited in Settings › Annotations › "Colour labels" and by a long press on a swatch in a style panel; the

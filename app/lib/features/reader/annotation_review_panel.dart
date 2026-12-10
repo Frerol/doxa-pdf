@@ -78,6 +78,7 @@ class AnnotationReviewPanel extends StatefulWidget {
     required this.controller,
     required this.onShow,
     this.apply,
+    this.onExport,
     this.colourLabels = const {},
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
@@ -90,6 +91,10 @@ class AnnotationReviewPanel extends StatefulWidget {
   /// Records an edit; null when the document takes none (read only), and
   /// then nothing can be selected.
   final Future<void> Function(AnnotationCommand)? apply;
+
+  /// Exports the selected annotations (FR-ANNO-005); null where the
+  /// platform cannot.
+  final ValueChanged<List<Annotation>>? onExport;
 
   final DateTime Function() clock;
 
@@ -315,23 +320,45 @@ class _AnnotationReviewPanelState extends State<AnnotationReviewPanel> {
           tooltip: l10n.toolStyleColour,
           onPressed: anyOpen ? () => _pickColour(selection) : null,
         ),
-        // Lock while any is unlocked, as the lasso does; unlock otherwise.
-        if (anyOpen)
-          IconButton(
-            icon: const Icon(TablerIcons.lock),
-            tooltip: l10n.annotationLock,
-            onPressed: () => _setLocked(selection, true),
-          )
-        else
-          IconButton(
-            icon: const Icon(TablerIcons.lockOpen),
-            tooltip: l10n.annotationUnlock,
-            onPressed: () => _setLocked(selection, false),
-          ),
         IconButton(
           icon: const Icon(TablerIcons.trash),
           tooltip: l10n.markupDelete,
           onPressed: anyOpen ? () => _delete(selection) : null,
+        ),
+        // The rarer actions, so the bar fits the docked panel (#242).
+        PopupMenuButton<VoidCallback>(
+          key: const ValueKey('review-selection-more'),
+          icon: const Icon(TablerIcons.dotsVertical),
+          tooltip: l10n.readerMoreOptions,
+          onSelected: (action) => action(),
+          itemBuilder: (_) => [
+            // Lock while any is unlocked, as the lasso does; unlock
+            // otherwise.
+            if (anyOpen)
+              PopupMenuItem(
+                value: () => _setLocked(selection, true),
+                child: ListTile(
+                  leading: const Icon(TablerIcons.lock),
+                  title: Text(l10n.annotationLock),
+                ),
+              )
+            else
+              PopupMenuItem(
+                value: () => _setLocked(selection, false),
+                child: ListTile(
+                  leading: const Icon(TablerIcons.lockOpen),
+                  title: Text(l10n.annotationUnlock),
+                ),
+              ),
+            if (widget.onExport case final export?)
+              PopupMenuItem(
+                value: () => export(selection),
+                child: ListTile(
+                  leading: const Icon(TablerIcons.fileExport),
+                  title: Text('${l10n.exportAnnotations}…'),
+                ),
+              ),
+          ],
         ),
       ],
     );
