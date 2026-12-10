@@ -78,6 +78,7 @@ Future<ReaderController> _show(
   int cacheBudgetBytes = 160 << 20,
   PageColorMode colorMode = PageColorMode.normal,
   List<FakePage> morePages = const [],
+  ValueChanged<FakePdfEngine>? onEngine,
 }) async {
   tester.view
     ..physicalSize = _view
@@ -97,6 +98,7 @@ Future<ReaderController> _show(
       ],
     ),
   });
+  onEngine?.call(engine);
   final opened =
       await engine.open(const FileSource('book.pdf')) as DocumentOpened;
   final decoder = await FakeDecoder.create(tester);
@@ -748,6 +750,48 @@ void main() {
         _isPage(_at(controller, await _pixels(tester), page.topLeft)),
         isTrue,
       );
+    });
+
+    testWidgets('FR-ANNO-004 hiding all annotations draws none of Doxa\'s '
+        'and renders the pages once without other apps\', until shown '
+        'again', (tester) async {
+      final page = _page(0, const PdfPoint(0, 0));
+      late FakePdfEngine engine;
+      final controller = await _show(
+        tester,
+        page.page,
+        annotations: [_highlight(page.topLeft), _ink(page.bottomRight)],
+        onEngine: (e) => engine = e,
+      );
+      bool drawn(({int width, List<int> rgba}) shot) =>
+          !_isPage(_at(controller, shot, page.topLeft)) &&
+          !_isPage(_at(controller, shot, page.bottomRight));
+      expect(drawn(await _pixels(tester)), isTrue);
+
+      var before = engine.renderLog.length;
+      controller.setAllAnnotationsHidden(true);
+      await _settle(tester);
+      final hidden = engine.renderLog.skip(before).toList();
+      expect(hidden, isNotEmpty);
+      expect(hidden.every((r) => !r.annotations), isTrue);
+      // Once per toggle: no area of a page is asked for twice.
+      final areas = [for (final r in hidden) (r.pageIndex, r.scale, r.x, r.y)];
+      expect(areas.toSet().length, areas.length);
+      final shot = await _pixels(tester);
+      expect(_isPage(_at(controller, shot, page.topLeft)), isTrue);
+      expect(_isPage(_at(controller, shot, page.bottomRight)), isTrue);
+      // Frames while hidden render nothing more.
+      before = engine.renderLog.length;
+      controller.repaint.value++;
+      await _settle(tester);
+      expect(engine.renderLog.length, before);
+
+      controller.setAllAnnotationsHidden(false);
+      await _settle(tester);
+      final shown = engine.renderLog.skip(before).toList();
+      expect(shown, isNotEmpty);
+      expect(shown.every((r) => r.annotations), isTrue);
+      expect(drawn(await _pixels(tester)), isTrue);
     });
 
     testWidgets('editing another app\'s annotation renders its page again', (

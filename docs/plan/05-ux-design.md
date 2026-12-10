@@ -322,7 +322,9 @@ Every answer to #228's questionnaire was its recommended option, except where th
   they get a thin outline in the panel's text colour. The filter chips' swatches are always outlined (maintainer decision, 2026-12-10).
 - **Colour labels (FR-MARK-011):** edited in Settings › Annotations › "Colour labels" and by a long press on a swatch in a style panel; the
   label shows under the swatch.
-- **Show or hide all annotations (FR-ANNO-004):** in View options.
+- **Show or hide all annotations (FR-ANNO-004):** a "Hide annotations" switch in View options. Doxa's annotations stop being drawn and the
+  pages render again without other apps'. It lasts while the document is open and is not saved; the file does not change. While hidden,
+  the tools mark nothing: picking one says "Annotations are hidden. Show them to annotate." with a **Show** action.
 - **Lock (FR-ANNO-008):** "Lock" in the markup menu, the lasso menu and the panel; a locked annotation looks the same on the page.
   Maintainer decisions after trying it on the tablet (2026-12-10, #243):
   - A locked annotation's menu offers **Unlock** (an open padlock) and nothing that changes it; no closed padlock besides, as Unlock already

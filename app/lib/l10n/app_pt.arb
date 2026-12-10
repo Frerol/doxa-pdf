@@ -385,5 +385,9 @@
   "exportSelection": "{count, plural, =1{Exportando 1 anotação selecionada} other{Exportando {count} anotações selecionadas}}",
   "exportPage": "Página {label}",
   "exportPageReference": "p. {label}",
-  "exportHandwriting": "Escrita à mão"
+  "exportHandwriting": "Escrita à mão",
+  "viewHideAnnotations": "Ocultar anotações",
+  "viewHideAnnotationsHint": "Para uma leitura limpa. O arquivo não muda.",
+  "annotationsHiddenHint": "As anotações estão ocultas. Mostre-as para anotar.",
+  "annotationsShow": "Mostrar"
 }

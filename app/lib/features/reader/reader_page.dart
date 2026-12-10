@@ -276,6 +276,43 @@ class _ReaderPageState extends State<ReaderPage> {
     if (active != AnnotationTool.lasso && active != AnnotationTool.select) {
       _lasso?.clear();
     }
+    if (active != null && (_controller?.allAnnotationsHidden.value ?? false)) {
+      _showAnnotationsHiddenHint();
+    }
+  }
+
+  /// While every annotation is hidden (FR-ANNO-004), the tools do nothing:
+  /// [_recorder] gives none. Overlays of a shown annotation close.
+  void _onAnnotationsHidden() {
+    if (!mounted) return;
+    final hidden = _controller?.allAnnotationsHidden.value ?? false;
+    setState(() {
+      if (hidden) _tappedMarkup = _openNote = _lockedInk = null;
+    });
+    if (hidden) {
+      _lasso?.clear();
+      if (widget.tools?.active != null) _showAnnotationsHiddenHint();
+    } else {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    }
+  }
+
+  /// Says the tools wait for the annotations to show, with a way to show
+  /// them.
+  void _showAnnotationsHiddenHint() {
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context)
+      ..removeCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(l10n.annotationsHiddenHint),
+          action: SnackBarAction(
+            label: l10n.annotationsShow,
+            onPressed: () => _controller?.setAllAnnotationsHidden(false),
+          ),
+        ),
+      );
   }
 
   void _showNoTextHint(AnnotationTools tools) {
@@ -311,7 +348,11 @@ class _ReaderPageState extends State<ReaderPage> {
     ReaderController controller,
   ) {
     final session = controller.annotationSession;
-    if (session == null || session.readOnly) return null;
+    if (session == null ||
+        session.readOnly ||
+        controller.allAnnotationsHidden.value) {
+      return null;
+    }
     return (command) => session.apply(command).catchError((Object error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -518,6 +559,7 @@ class _ReaderPageState extends State<ReaderPage> {
   /// and tool input.
   void _show(ReaderController controller) {
     controller.page.addListener(_scheduleSave);
+    controller.allAnnotationsHidden.addListener(_onAnnotationsHidden);
     _controller = controller;
     _search = SearchSession(controller);
     _selection = TextSelectionController(controller);
@@ -925,6 +967,7 @@ class _ReaderPageState extends State<ReaderPage> {
       // The tab keeps the document, its session and undo history (#292).
       _host?.state = null;
       controller.page.removeListener(_scheduleSave);
+      controller.allAnnotationsHidden.removeListener(_onAnnotationsHidden);
       controller.cache.clear();
       keep(
         KeptDocument._(controller, _host!, _documentAutosave, () {

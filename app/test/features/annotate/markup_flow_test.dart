@@ -241,6 +241,53 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('FR-ANNO-004 while every annotation is hidden, a tool marks '
+      'nothing and says why; Show brings the annotations and the tool back', (
+    tester,
+  ) async {
+    final (:session, :tools, engine: _) = await open(tester);
+    Future<void> strike() async {
+      final gesture = await tester.startGesture(
+        charOnScreen(tester, 1),
+        kind: PointerDeviceKind.stylus,
+      );
+      for (var i = 2; i <= 6; i++) {
+        await gesture.moveTo(charOnScreen(tester, i));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byTooltip('View options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('view-hide-annotations')));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    final reader = tester
+        .widget<ReaderView>(find.byType(ReaderView))
+        .controller;
+    expect(reader.allAnnotationsHidden.value, isTrue);
+
+    await tester.tap(find.byKey(const ValueKey('tool-strikeout')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Annotations are hidden. Show them to annotate.'),
+      findsOneWidget,
+    );
+    await strike();
+    expect(markups(session), isEmpty);
+
+    await tester.tap(find.text('Show'));
+    await tester.pumpAndSettle();
+    expect(reader.allAnnotationsHidden.value, isFalse);
+    expect(tools.active, AnnotationTool.strikeout);
+    await strike();
+    expect(markups(session), hasLength(1));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('FR-MARK-007 a highlight over another of the same colour '
       'merges with it, in one undo step', (tester) async {
     final (:session, tools: _, engine: _) = await open(tester);

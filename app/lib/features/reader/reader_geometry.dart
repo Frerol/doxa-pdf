@@ -432,6 +432,7 @@ final class TileSpec {
     DocumentHandle document, {
     required RenderPriority priority,
     required int generation,
+    bool annotations = true,
   }) => RenderRequest(
     document: document,
     pageIndex: page,
@@ -442,6 +443,7 @@ final class TileSpec {
     height: height,
     priority: priority,
     generation: generation,
+    annotations: annotations,
   );
 }
 

@@ -59,7 +59,8 @@ ReaderOptions withLayout(
   ),
 };
 
-/// Shows the view options (FR-VIEW-002, FR-VIEW-003, FR-VIEW-005): a
+/// Shows the view options (FR-VIEW-002, FR-VIEW-003, FR-VIEW-005,
+/// FR-ANNO-004): a
 /// centred dialog over the dimmed reader. Changes apply live behind it;
 /// it closes with OK, a tap outside or Back.
 Future<void> showViewOptions(
@@ -232,6 +233,16 @@ class _ViewOptionsDialogState extends State<ViewOptionsDialog> {
                           onFullscreen(on);
                         },
                       ),
+                    SwitchListTile(
+                      key: const ValueKey('view-hide-annotations'),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                      title: Text(l10n.viewHideAnnotations),
+                      subtitle: Text(l10n.viewHideAnnotationsHint),
+                      value: widget.controller.allAnnotationsHidden.value,
+                      onChanged: (on) => setState(
+                        () => widget.controller.setAllAnnotationsHidden(on),
+                      ),
+                    ),
                     SwitchListTile(
                       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                       title: Text(l10n.optionRightToLeft),
