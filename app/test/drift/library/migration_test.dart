@@ -14,6 +14,7 @@ import 'generated/schema_v4.dart' as v4;
 import 'generated/schema_v5.dart' as v5;
 import 'generated/schema_v6.dart' as v6;
 import 'generated/schema_v7.dart' as v7;
+import 'generated/schema_v8.dart' as v8;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -270,4 +271,52 @@ void main() {
       );
     },
   );
+
+  test('FR-MARK-011 v7 to v8 keeps documents and bookmarks and starts without '
+      'colour labels', () async {
+    final when = DateTime.utc(2026, 12, 9).millisecondsSinceEpoch ~/ 1000;
+    final document = v7.DocumentsData(
+      id: 1,
+      identity: 'v7-a',
+      uri: 'content://provider/1',
+      displayName: 'Calculus.pdf',
+      pageCount: 504,
+      page: 311,
+      pageX: 0.25,
+      pageY: 0.5,
+      zoom: 1.5,
+      rightToLeft: 0,
+      favorite: 1,
+      autosave: 0,
+      inRecents: 1,
+      lastOpenedAt: when,
+    );
+    final bookmark = v7.BookmarksData(
+      documentId: 1,
+      pageIndex: 4,
+      name: 'Review',
+      createdAt: when,
+    );
+    await verifier.testWithDataIntegrity(
+      oldVersion: 7,
+      newVersion: 8,
+      createOld: v7.DatabaseAtV7.new,
+      createNew: v8.DatabaseAtV8.new,
+      openTestedDatabase: LibraryDatabase.new,
+      createItems: (batch, oldDb) {
+        batch
+          ..insert(oldDb.documents, document)
+          ..insert(oldDb.bookmarks, bookmark);
+      },
+      validateItems: (newDb) async {
+        expect(await newDb.select(newDb.documents).get(), [
+          v8.DocumentsData.fromJson(document.toJson()),
+        ]);
+        expect(await newDb.select(newDb.bookmarks).get(), [
+          v8.BookmarksData.fromJson(bookmark.toJson()),
+        ]);
+        expect(await newDb.select(newDb.colourLabels).get(), isEmpty);
+      },
+    );
+  });
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:doxa_pdf/features/library/document_identity.dart';
@@ -107,6 +108,83 @@ void main() {
 
       expect(await library.watchBookmarks(removed.id).first, isEmpty);
       expect((await library.watchBookmarks(kept.id).first).single.pageIndex, 4);
+    });
+  });
+
+  group('colour labels (FR-MARK-011)', () {
+    test('are set, renamed and removed', () async {
+      await library.setColourLabel(0xE03131, 'Definition');
+      expect(await library.watchColourLabels().first, {0xE03131: 'Definition'});
+
+      await library.setColourLabel(0xE03131, 'Exam');
+      expect(await library.watchColourLabels().first, {0xE03131: 'Exam'});
+
+      await library.setColourLabel(0xE03131, null);
+      expect(await library.watchColourLabels().first, isEmpty);
+    });
+
+    test('a blank label removes the name', () async {
+      await library.setColourLabel(0x1C7ED6, 'Doubt');
+      await library.setColourLabel(0x1C7ED6, '   ');
+      expect(await library.watchColourLabels().first, isEmpty);
+    });
+
+    test('surrounding whitespace is trimmed', () async {
+      await library.setColourLabel(0x2F9E44, '  Exam\t');
+      expect(await library.watchColourLabels().first, {0x2F9E44: 'Exam'});
+    });
+
+    test(
+      'alpha is ignored, so 0xFFE03131 and 0xE03131 are one colour',
+      () async {
+        await library.setColourLabel(0xFFE03131, 'Definition');
+        await library.setColourLabel(0xE03131, 'Exam');
+        expect(await library.watchColourLabels().first, {0xE03131: 'Exam'});
+      },
+    );
+
+    test('the stream emits the new map after each change', () async {
+      final expected = <Map<int, String>>[
+        {},
+        {0xE03131: 'Definition'},
+        {0xE03131: 'Exam'},
+      ];
+      var seen = 0;
+      final initial = Completer<void>();
+      final done = Completer<void>();
+      final subscription = library.watchColourLabels().listen((labels) {
+        expect(labels, expected[seen]);
+        seen++;
+        if (seen == 1) initial.complete();
+        if (seen == expected.length) done.complete();
+      });
+      addTearDown(subscription.cancel);
+
+      await initial.future;
+      await library.setColourLabel(0xE03131, 'Definition');
+      await library.setColourLabel(0xE03131, 'Exam');
+      await done.future;
+      expect(seen, expected.length);
+    });
+
+    test('labels survive closing and reopening the database file', () async {
+      final dir = await Directory.systemTemp.createTemp('doxa_labels_test');
+      addTearDown(() => dir.delete(recursive: true));
+      final disk = LibraryDatabase.inDirectory(dir.path);
+      try {
+        final original = LibraryRepository(disk, clock: () => now);
+        await original.setColourLabel(0xE03131, 'Definition');
+        await original.setColourLabel(0x1C7ED6, 'Exam');
+      } finally {
+        await disk.close();
+      }
+
+      final reopened = LibraryDatabase.inDirectory(dir.path);
+      addTearDown(reopened.close);
+      expect(await LibraryRepository(reopened).watchColourLabels().first, {
+        0xE03131: 'Definition',
+        0x1C7ED6: 'Exam',
+      });
     });
   });
 

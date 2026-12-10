@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:doxa_core/doxa_core.dart';
@@ -320,10 +321,19 @@ abstract interface class PresetStore {
   /// Rows by tool name and slot, each a [ToolPreset.toJson] map.
   Future<Map<(String, int), Map<String, Object?>>> readPresets();
   Future<void> writePreset(String tool, int slot, Map<String, Object?> style);
+
+  /// Colour labels by colour, 0xRRGGBB (FR-MARK-011), as they change.
+  Stream<Map<int, String>> watchColourLabels();
+
+  /// Names [colour] (its alpha is ignored); a null, empty or blank [label]
+  /// removes its name. Surrounding whitespace is trimmed.
+  Future<void> setColourLabel(int colour, String? label);
 }
 
 final class MemoryPresetStore implements PresetStore {
   final rows = <(String, int), Map<String, Object?>>{};
+  final colourLabels = <int, String>{};
+  final _labelChanges = StreamController<Map<int, String>>.broadcast();
 
   @override
   Future<Map<(String, int), Map<String, Object?>>> readPresets() async =>
@@ -335,6 +345,24 @@ final class MemoryPresetStore implements PresetStore {
     int slot,
     Map<String, Object?> style,
   ) async => rows[(tool, slot)] = style;
+
+  @override
+  Stream<Map<int, String>> watchColourLabels() async* {
+    yield Map.of(colourLabels);
+    yield* _labelChanges.stream;
+  }
+
+  @override
+  Future<void> setColourLabel(int colour, String? label) async {
+    final key = colour & 0xFFFFFF;
+    final name = label?.trim();
+    if (name == null || name.isEmpty) {
+      colourLabels.remove(key);
+    } else {
+      colourLabels[key] = name;
+    }
+    _labelChanges.add(Map.of(colourLabels));
+  }
 }
 
 /// The toolbar's state, shared by every open document: the active tool,

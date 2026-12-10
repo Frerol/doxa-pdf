@@ -147,6 +147,24 @@ class Bookmarks extends Table {
   List<String> get customConstraints => ['CHECK (page_index >= 0)'];
 }
 
+/// Colour labels (FR-MARK-011): a name for a study colour, shared by all
+/// documents.
+@DataClassName('ColourLabelRow')
+class ColourLabels extends Table {
+  /// 0xRRGGBB, no alpha.
+  IntColumn get colour => integer()();
+  TextColumn get label => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {colour};
+
+  @override
+  List<String> get customConstraints => [
+    'CHECK (colour BETWEEN 0 AND 16777215)',
+    'CHECK (length(trim(label)) > 0)',
+  ];
+}
+
 @DriftDatabase(
   tables: [
     Documents,
@@ -156,6 +174,7 @@ class Bookmarks extends Table {
     JournalEntries,
     Presets,
     Bookmarks,
+    ColourLabels,
   ],
 )
 class LibraryDatabase extends _$LibraryDatabase {
@@ -179,7 +198,7 @@ class LibraryDatabase extends _$LibraryDatabase {
   /// `dart run drift_dev make-migrations` in `app/` to save the new schema
   /// for the migration tests.
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -195,6 +214,7 @@ class LibraryDatabase extends _$LibraryDatabase {
       from5To6: (m, schema) =>
           m.addColumn(schema.documents, schema.documents.autosave),
       from6To7: (m, schema) => m.createTable(schema.bookmarks),
+      from7To8: (m, schema) => m.createTable(schema.colourLabels),
     ),
   );
 }

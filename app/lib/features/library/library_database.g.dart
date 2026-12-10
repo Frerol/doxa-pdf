@@ -2647,6 +2647,198 @@ class BookmarksCompanion extends UpdateCompanion<BookmarkRow> {
   }
 }
 
+class $ColourLabelsTable extends ColourLabels
+    with TableInfo<$ColourLabelsTable, ColourLabelRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ColourLabelsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _colourMeta = const VerificationMeta('colour');
+  @override
+  late final GeneratedColumn<int> colour = GeneratedColumn<int>(
+    'colour',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _labelMeta = const VerificationMeta('label');
+  @override
+  late final GeneratedColumn<String> label = GeneratedColumn<String>(
+    'label',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [colour, label];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'colour_labels';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ColourLabelRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('colour')) {
+      context.handle(
+        _colourMeta,
+        colour.isAcceptableOrUnknown(data['colour']!, _colourMeta),
+      );
+    }
+    if (data.containsKey('label')) {
+      context.handle(
+        _labelMeta,
+        label.isAcceptableOrUnknown(data['label']!, _labelMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_labelMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {colour};
+  @override
+  ColourLabelRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ColourLabelRow(
+      colour: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}colour'],
+      )!,
+      label: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}label'],
+      )!,
+    );
+  }
+
+  @override
+  $ColourLabelsTable createAlias(String alias) {
+    return $ColourLabelsTable(attachedDatabase, alias);
+  }
+}
+
+class ColourLabelRow extends DataClass implements Insertable<ColourLabelRow> {
+  /// 0xRRGGBB, no alpha.
+  final int colour;
+  final String label;
+  const ColourLabelRow({required this.colour, required this.label});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['colour'] = Variable<int>(colour);
+    map['label'] = Variable<String>(label);
+    return map;
+  }
+
+  ColourLabelsCompanion toCompanion(bool nullToAbsent) {
+    return ColourLabelsCompanion(colour: Value(colour), label: Value(label));
+  }
+
+  factory ColourLabelRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ColourLabelRow(
+      colour: serializer.fromJson<int>(json['colour']),
+      label: serializer.fromJson<String>(json['label']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'colour': serializer.toJson<int>(colour),
+      'label': serializer.toJson<String>(label),
+    };
+  }
+
+  ColourLabelRow copyWith({int? colour, String? label}) =>
+      ColourLabelRow(colour: colour ?? this.colour, label: label ?? this.label);
+  ColourLabelRow copyWithCompanion(ColourLabelsCompanion data) {
+    return ColourLabelRow(
+      colour: data.colour.present ? data.colour.value : this.colour,
+      label: data.label.present ? data.label.value : this.label,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ColourLabelRow(')
+          ..write('colour: $colour, ')
+          ..write('label: $label')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(colour, label);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ColourLabelRow &&
+          other.colour == this.colour &&
+          other.label == this.label);
+}
+
+class ColourLabelsCompanion extends UpdateCompanion<ColourLabelRow> {
+  final Value<int> colour;
+  final Value<String> label;
+  const ColourLabelsCompanion({
+    this.colour = const Value.absent(),
+    this.label = const Value.absent(),
+  });
+  ColourLabelsCompanion.insert({
+    this.colour = const Value.absent(),
+    required String label,
+  }) : label = Value(label);
+  static Insertable<ColourLabelRow> custom({
+    Expression<int>? colour,
+    Expression<String>? label,
+  }) {
+    return RawValuesInsertable({
+      if (colour != null) 'colour': colour,
+      if (label != null) 'label': label,
+    });
+  }
+
+  ColourLabelsCompanion copyWith({Value<int>? colour, Value<String>? label}) {
+    return ColourLabelsCompanion(
+      colour: colour ?? this.colour,
+      label: label ?? this.label,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (colour.present) {
+      map['colour'] = Variable<int>(colour.value);
+    }
+    if (label.present) {
+      map['label'] = Variable<String>(label.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ColourLabelsCompanion(')
+          ..write('colour: $colour, ')
+          ..write('label: $label')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$LibraryDatabase extends GeneratedDatabase {
   _$LibraryDatabase(QueryExecutor e) : super(e);
   $LibraryDatabaseManager get managers => $LibraryDatabaseManager(this);
@@ -2659,6 +2851,7 @@ abstract class _$LibraryDatabase extends GeneratedDatabase {
   late final $JournalEntriesTable journalEntries = $JournalEntriesTable(this);
   late final $PresetsTable presets = $PresetsTable(this);
   late final $BookmarksTable bookmarks = $BookmarksTable(this);
+  late final $ColourLabelsTable colourLabels = $ColourLabelsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2671,6 +2864,7 @@ abstract class _$LibraryDatabase extends GeneratedDatabase {
     journalEntries,
     presets,
     bookmarks,
+    colourLabels,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -4594,6 +4788,144 @@ typedef $$BookmarksTableProcessedTableManager =
       BookmarkRow,
       PrefetchHooks Function({bool documentId})
     >;
+typedef $$ColourLabelsTableCreateCompanionBuilder =
+    ColourLabelsCompanion Function({Value<int> colour, required String label});
+typedef $$ColourLabelsTableUpdateCompanionBuilder =
+    ColourLabelsCompanion Function({Value<int> colour, Value<String> label});
+
+class $$ColourLabelsTableFilterComposer
+    extends Composer<_$LibraryDatabase, $ColourLabelsTable> {
+  $$ColourLabelsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get colour => $composableBuilder(
+    column: $table.colour,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get label => $composableBuilder(
+    column: $table.label,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ColourLabelsTableOrderingComposer
+    extends Composer<_$LibraryDatabase, $ColourLabelsTable> {
+  $$ColourLabelsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get colour => $composableBuilder(
+    column: $table.colour,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get label => $composableBuilder(
+    column: $table.label,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ColourLabelsTableAnnotationComposer
+    extends Composer<_$LibraryDatabase, $ColourLabelsTable> {
+  $$ColourLabelsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get colour =>
+      $composableBuilder(column: $table.colour, builder: (column) => column);
+
+  GeneratedColumn<String> get label =>
+      $composableBuilder(column: $table.label, builder: (column) => column);
+}
+
+class $$ColourLabelsTableTableManager
+    extends
+        RootTableManager<
+          _$LibraryDatabase,
+          $ColourLabelsTable,
+          ColourLabelRow,
+          $$ColourLabelsTableFilterComposer,
+          $$ColourLabelsTableOrderingComposer,
+          $$ColourLabelsTableAnnotationComposer,
+          $$ColourLabelsTableCreateCompanionBuilder,
+          $$ColourLabelsTableUpdateCompanionBuilder,
+          (
+            ColourLabelRow,
+            BaseReferences<
+              _$LibraryDatabase,
+              $ColourLabelsTable,
+              ColourLabelRow
+            >,
+          ),
+          ColourLabelRow,
+          PrefetchHooks Function()
+        > {
+  $$ColourLabelsTableTableManager(
+    _$LibraryDatabase db,
+    $ColourLabelsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ColourLabelsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ColourLabelsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ColourLabelsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<int> colour = const Value.absent(),
+            Value<String> label = const Value.absent(),
+          }) => ColourLabelsCompanion(colour: colour, label: label),
+          createCompanionCallback: ({
+            Value<int> colour = const Value.absent(),
+            required String label,
+          }) => ColourLabelsCompanion.insert(colour: colour, label: label),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ColourLabelsTable, ColourLabelRow>(table),
+                  BaseReferences<
+                    _$LibraryDatabase,
+                    $ColourLabelsTable,
+                    ColourLabelRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ColourLabelsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$LibraryDatabase,
+      $ColourLabelsTable,
+      ColourLabelRow,
+      $$ColourLabelsTableFilterComposer,
+      $$ColourLabelsTableOrderingComposer,
+      $$ColourLabelsTableAnnotationComposer,
+      $$ColourLabelsTableCreateCompanionBuilder,
+      $$ColourLabelsTableUpdateCompanionBuilder,
+      (
+        ColourLabelRow,
+        BaseReferences<_$LibraryDatabase, $ColourLabelsTable, ColourLabelRow>,
+      ),
+      ColourLabelRow,
+      PrefetchHooks Function()
+    >;
 
 class $LibraryDatabaseManager {
   final _$LibraryDatabase _db;
@@ -4612,4 +4944,6 @@ class $LibraryDatabaseManager {
       $$PresetsTableTableManager(_db, _db.presets);
   $$BookmarksTableTableManager get bookmarks =>
       $$BookmarksTableTableManager(_db, _db.bookmarks);
+  $$ColourLabelsTableTableManager get colourLabels =>
+      $$ColourLabelsTableTableManager(_db, _db.colourLabels);
 }
