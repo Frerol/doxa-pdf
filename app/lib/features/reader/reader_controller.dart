@@ -140,8 +140,10 @@ final class ReaderController {
   }
 
   /// Doxa's annotations of [page] the page draws: the shown ones, less
-  /// those an input draws on its own layer for now.
+  /// those an input draws on its own layer for now. Nothing while every
+  /// annotation is hidden ([allAnnotationsHidden]).
   Iterable<Annotation> drawnAnnotations(int page) {
+    if (allAnnotationsHidden.value) return const [];
     final hidden = _hidden[page];
     final drawn = annotations.drawn(page);
     return hidden == null ? drawn : drawn.where((a) => !hidden.contains(a.id));
@@ -655,7 +657,10 @@ final class ReaderController {
   /// of its pages first, then its tiles (the screen first, then one screen
   /// ahead).
   void _ensureInk() {
-    if (_disposed || _renderingSuspended) return;
+    // Hidden ink is not drawn, so it is not rasterised either.
+    if (_disposed || _renderingSuspended || allAnnotationsHidden.value) {
+      return;
+    }
     final layout = _layout;
     if (layout == null) return;
     for (final page in {for (final tile in _inkWanted) tile.page}) {
@@ -864,6 +869,29 @@ final class ReaderController {
       final page = int.tryParse(key.split(':')[1]);
       return pages.contains(page);
     });
+    _ensureInk();
+    repaint.value++;
+  }
+
+  /// Whether every annotation is hidden for clean reading (FR-ANNO-004):
+  /// Doxa's are not drawn and the pages render without other apps'. It
+  /// lasts while the document is open and is not saved; the file does not
+  /// change. Change it with [setAllAnnotationsHidden].
+  final allAnnotationsHidden = ValueNotifier<bool>(false);
+
+  /// Hides or shows every annotation (FR-ANNO-004). The pages render
+  /// again once, without or with other apps' annotations; renders under
+  /// way for the old state are dropped.
+  void setAllAnnotationsHidden(bool hidden) {
+    if (_disposed || hidden == allAnnotationsHidden.value) return;
+    allAnnotationsHidden.value = hidden;
+    bool isPage(String key) => key.startsWith('p:') || key.startsWith('t:');
+    _firstRenderGeneration = ++_generation;
+    engine.setGeneration(document, _generation);
+    _pending.removeWhere((key, _) => isPage(key));
+    _loadedAhead.removeWhere(isPage);
+    cache.removeWhere(isPage);
+    _ensure();
     _ensureInk();
     repaint.value++;
   }
@@ -1465,6 +1493,7 @@ final class ReaderController {
       document,
       priority: priority,
       generation: _generation,
+      annotations: !allAnnotationsHidden.value,
     );
     unawaited(_load(spec.key, request, _layoutEpoch));
   }
@@ -1506,6 +1535,7 @@ final class ReaderController {
     cache.clear();
     repaint.dispose();
     annotationsChanged.dispose();
+    allAnnotationsHidden.dispose();
     liveStroke.dispose();
     eraserCursor.dispose();
     eraserPreview.dispose();

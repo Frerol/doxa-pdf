@@ -1438,5 +1438,21 @@
   "exportHandwriting": "Handwriting",
   "@exportHandwriting": {
     "description": "Annotation export sheet (FR-ANNO-005)."
+  },
+  "viewHideAnnotations": "Hide annotations",
+  "@viewHideAnnotations": {
+    "description": "Show or hide all annotations (FR-ANNO-004)."
+  },
+  "viewHideAnnotationsHint": "For clean reading. The file does not change.",
+  "@viewHideAnnotationsHint": {
+    "description": "Show or hide all annotations (FR-ANNO-004)."
+  },
+  "annotationsHiddenHint": "Annotations are hidden. Show them to annotate.",
+  "@annotationsHiddenHint": {
+    "description": "Show or hide all annotations (FR-ANNO-004)."
+  },
+  "annotationsShow": "Show",
+  "@annotationsShow": {
+    "description": "Show or hide all annotations (FR-ANNO-004)."
   }
 }
