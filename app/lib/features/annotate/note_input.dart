@@ -28,6 +28,27 @@ TextNote? noteAt(ReaderController reader, Offset position) {
   return null;
 }
 
+/// Doxa's markup whose note bubble is under [position] (view coordinates,
+/// FR-NOTE-002), the one drawn on top when bubbles overlap; null when there
+/// is none.
+TextMarkup? markupNoteAt(ReaderController reader, Offset position) {
+  final layout = reader.layout;
+  if (layout == null) return null;
+  final point = reader.toDocument(position);
+  final reach = 6 / reader.zoom;
+  for (final page in layout.pagesIn(reader.visibleRect)) {
+    final markups = reader
+        .drawnAnnotations(page)
+        .whereType<TextMarkup>()
+        .where(hasMarkupNote);
+    for (final markup in markups.toList().reversed) {
+      final box = reader.markupNoteRect(markup);
+      if (box != null && box.inflate(reach).contains(point)) return markup;
+    }
+  }
+  return null;
+}
+
 /// The note tool (FR-NOTE-001): a tap places a sticky note in the preset's
 /// colour, centred on the tap, and [onPlaced] opens its editor. A tap on a
 /// note already there opens that note instead ([onNote]). A drag places
@@ -55,8 +76,9 @@ final class NoteInput implements PageInput {
   /// Called with a note just placed, once it is recorded.
   final void Function(TextNote note) onPlaced;
 
-  /// Called with the note under a tap.
-  final void Function(TextNote note) onNote;
+  /// Called with the sticky note, or the markup whose note bubble
+  /// (FR-NOTE-002), is under a tap.
+  final void Function(Annotation note) onNote;
   final DateTime Function() _clock;
 
   Offset? _from;
@@ -89,7 +111,8 @@ final class NoteInput implements PageInput {
     final moved = _moved;
     cancel();
     if (position == null || moved) return;
-    if (noteAt(reader, position) case final note?) {
+    if (noteAt(reader, position) ?? markupNoteAt(reader, position)
+        case final note?) {
       onNote(note);
       return;
     }

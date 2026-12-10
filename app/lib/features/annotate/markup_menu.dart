@@ -60,8 +60,8 @@ String markupLabel(AppLocalizations l10n, MarkupKind kind) => switch (kind) {
   MarkupKind.squiggly => l10n.toolSquiggly,
 };
 
-/// The menu of a tapped markup (FR-MARK-005): change its type, its style
-/// (FR-MARK-008), or delete it. It follows the markup while the view moves
+/// The menu of a tapped markup (FR-MARK-005): change its type, write its
+/// note (FR-NOTE-002), change its style (FR-MARK-008), or delete it. It follows the markup while the view moves
 /// and closes when the markup is gone (deleted, or undone).
 class MarkupMenu extends StatelessWidget {
   const MarkupMenu({
@@ -71,6 +71,7 @@ class MarkupMenu extends StatelessWidget {
     required this.id,
     required this.apply,
     required this.onClose,
+    required this.onNote,
   });
 
   final ReaderController reader;
@@ -78,6 +79,9 @@ class MarkupMenu extends StatelessWidget {
   final String id;
   final Future<void> Function(AnnotationCommand) apply;
   final VoidCallback onClose;
+
+  /// Opens the markup's note in the note editor (FR-NOTE-002).
+  final VoidCallback onNote;
 
   TextMarkup? get _markup => switch (reader.annotations.page(page)[id]) {
     final TextMarkup markup => markup,
@@ -101,78 +105,130 @@ class MarkupMenu extends StatelessWidget {
           (rect.bottomRight - reader.offset) * reader.zoom,
         );
         final colours = Theme.of(context).colorScheme;
-        return CustomSingleChildLayout(
-          delegate: FloatingBarLayout(screen, MediaQuery.paddingOf(context)),
-          child: Material(
-            key: const ValueKey('markup-menu'),
-            elevation: 4,
-            borderRadius: BorderRadius.circular(24),
-            color: colours.surfaceContainerHigh,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // An area highlight covers no words to underline.
-                  for (final kind in MarkupKind.values)
-                    if (!markup.area || kind == markup.kind)
-                      IconButton(
-                        icon: ToolGlyph(
-                          tool: markupToolOf(kind),
-                          colour: annotationColor(markup).withValues(alpha: 1),
-                          background: markup.kind == kind
-                              ? colours.secondaryContainer
-                              : colours.surfaceContainerHigh,
-                        ),
-                        tooltip: markupLabel(l10n, kind),
-                        isSelected: markup.kind == kind,
-                        style: IconButton.styleFrom(
-                          backgroundColor: markup.kind == kind
-                              ? colours.secondaryContainer
-                              : null,
-                        ),
-                        onPressed: markup.kind == kind
-                            ? null
-                            : () => unawaited(
-                                apply(
-                                  UpdateAnnotation(
-                                    before: markup,
-                                    after: markup.copyWith(kind: kind),
-                                  ),
+        final menu = Material(
+          key: const ValueKey('markup-menu'),
+          elevation: 4,
+          borderRadius: BorderRadius.circular(24),
+          color: colours.surfaceContainerHigh,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // An area highlight covers no words to underline.
+                for (final kind in MarkupKind.values)
+                  if (!markup.area || kind == markup.kind)
+                    IconButton(
+                      icon: ToolGlyph(
+                        tool: markupToolOf(kind),
+                        colour: annotationColor(markup).withValues(alpha: 1),
+                        background: markup.kind == kind
+                            ? colours.secondaryContainer
+                            : colours.surfaceContainerHigh,
+                      ),
+                      tooltip: markupLabel(l10n, kind),
+                      isSelected: markup.kind == kind,
+                      style: IconButton.styleFrom(
+                        backgroundColor: markup.kind == kind
+                            ? colours.secondaryContainer
+                            : null,
+                      ),
+                      onPressed: markup.kind == kind
+                          ? null
+                          : () => unawaited(
+                              apply(
+                                UpdateAnnotation(
+                                  before: markup,
+                                  after: markup.copyWith(kind: kind),
                                 ),
                               ),
-                      ),
-                  const SizedBox(height: 28, child: VerticalDivider(width: 9)),
-                  IconButton(
-                    icon: const Icon(TablerIcons.palette),
-                    tooltip: l10n.toolStyle,
-                    onPressed: () => unawaited(
-                      showMarkupStylePanel(
-                        context,
-                        markup: () => _markup,
-                        apply: apply,
-                      ),
+                            ),
+                    ),
+                const SizedBox(height: 28, child: VerticalDivider(width: 9)),
+                IconButton(
+                  // The mark a markup with a note shows on the page.
+                  icon: const Icon(TablerIcons.dotsCircleHorizontal),
+                  tooltip: l10n.toolNote,
+                  onPressed: onNote,
+                ),
+                IconButton(
+                  icon: const Icon(TablerIcons.palette),
+                  tooltip: l10n.toolStyle,
+                  onPressed: () => unawaited(
+                    showMarkupStylePanel(
+                      context,
+                      markup: () => _markup,
+                      apply: apply,
                     ),
                   ),
-                  IconButton(
-                    icon: const Icon(TablerIcons.trash),
-                    tooltip: l10n.markupDelete,
-                    onPressed: () {
-                      onClose();
-                      unawaited(apply(DeleteAnnotations([markup])));
-                    },
-                  ),
-                  IconButton(
-                    icon: const Icon(TablerIcons.x),
-                    tooltip: l10n.selectionClose,
-                    onPressed: onClose,
-                  ),
-                ],
-              ),
+                ),
+                IconButton(
+                  icon: const Icon(TablerIcons.trash),
+                  tooltip: l10n.markupDelete,
+                  onPressed: () {
+                    onClose();
+                    unawaited(apply(DeleteAnnotations([markup])));
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(TablerIcons.x),
+                  tooltip: l10n.selectionClose,
+                  onPressed: onClose,
+                ),
+              ],
             ),
           ),
         );
+        return CustomSingleChildLayout(
+          delegate: FloatingBarLayout(screen, MediaQuery.paddingOf(context)),
+          child: hasMarkupNote(markup)
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    menu,
+                    const SizedBox(height: 8),
+                    _NoteCard(text: markup.contents!.trim(), onTap: onNote),
+                  ],
+                )
+              : menu,
+        );
       },
+    );
+  }
+}
+
+/// The note of a markup under its menu (FR-NOTE-002): its first lines; a
+/// tap opens it in the note editor (maintainer decision 2026-12-10).
+class _NoteCard extends StatelessWidget {
+  const _NoteCard({required this.text, required this.onTap});
+
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 360),
+      child: Material(
+        key: const ValueKey('markup-note-card'),
+        elevation: 4,
+        borderRadius: BorderRadius.circular(16),
+        color: theme.colorScheme.surfaceContainerHigh,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Text(
+              text,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

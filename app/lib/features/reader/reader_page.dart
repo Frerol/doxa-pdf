@@ -204,13 +204,15 @@ class _ReaderPageState extends State<ReaderPage> {
   /// The markup whose menu is open (FR-MARK-005).
   ({int page, String id})? _tappedMarkup;
 
-  /// The sticky note whose editor is open (FR-NOTE-001).
+  /// The sticky note (FR-NOTE-001), or the markup whose note
+  /// (FR-NOTE-002), is open in the note editor.
   ({int page, String id})? _openNote;
 
   /// The note tool's input, which also places notes on a finger tap.
   NoteInput? _notes;
 
-  void _showNote(TextNote note) {
+  /// Opens the note editor on a sticky note or on a markup's note.
+  void _showNote(Annotation note) {
     if (!mounted) return;
     _selection?.clear();
     _lasso?.clear();
@@ -277,14 +279,15 @@ class _ReaderPageState extends State<ReaderPage> {
   /// Selects the annotation under [position] (#280), if any: a markup
   /// opens its menu, Doxa's ink gets the lasso's box and menu. A tap while
   /// a markup's menu or a note's editor is open only closes it. A tap on a
-  /// sticky note opens it (FR-NOTE-001).
+  /// sticky note, or on the bubble of a markup's note, opens that note
+  /// (FR-NOTE-001, FR-NOTE-002).
   Future<bool> _selectAt(ReaderController c, Offset position) async {
     if (_tappedMarkup != null || _openNote != null) {
       setState(() => _tappedMarkup = _openNote = null);
       return true;
     }
     if (_recorder(c) == null) return false;
-    if (noteAt(c, position) case final note?) {
+    if (noteAt(c, position) ?? markupNoteAt(c, position) case final note?) {
       _showNote(note);
       return true;
     }
@@ -337,6 +340,7 @@ class _ReaderPageState extends State<ReaderPage> {
     if (_recorder(c) == null) return false;
     if (_tappedMarkup != null || _openNote != null) return true;
     if (noteAt(c, position) != null) return true;
+    if (markupNoteAt(c, position) != null) return true;
     if (widget.tools?.active?.kind == ToolKind.note) return true;
     return _annotationUnder(c, position) != null;
   }
@@ -1362,6 +1366,12 @@ class _ReaderPageState extends State<ReaderPage> {
                       id: tapped.id,
                       apply: record,
                       onClose: () => setState(() => _tappedMarkup = null),
+                      onNote: () {
+                        final markup = c.annotations.page(
+                          tapped.page,
+                        )[tapped.id];
+                        if (markup != null) _showNote(markup);
+                      },
                     ),
                   ),
                 ],

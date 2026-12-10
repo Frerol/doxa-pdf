@@ -567,6 +567,26 @@ final class ReaderController {
     return corner == null ? null : corner & Size.square(noteIconSize / zoom);
   }
 
+  /// Where the mark of [markup]'s note is drawn, in document units
+  /// (FR-NOTE-002): over the top corner where its text starts, mostly
+  /// above and before it, upright and the same size on screen at every
+  /// zoom. Null until its page's details have loaded.
+  Rect? markupNoteRect(TextMarkup markup) {
+    // A quad's first point is the top corner where its text starts.
+    final start = markup.quads.first.p1;
+    final at = documentRect(
+      markup.pageIndex,
+      PdfRect(start.x, start.y, start.x, start.y),
+    )?.topLeft;
+    if (at == null) return null;
+    final side = markupNoteIconSize / zoom;
+    return Rect.fromCenter(
+      center: at - Offset(side * 0.25, side * 0.25),
+      width: side,
+      height: side,
+    );
+  }
+
   /// The matrix from PDF user space of [page] to document units, or null
   /// until the page's details have loaded.
   Float64List? userToDocument(int page) {

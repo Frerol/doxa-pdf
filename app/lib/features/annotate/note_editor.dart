@@ -13,10 +13,14 @@ import 'lasso_menu.dart';
 import 'markup_menu.dart';
 import 'preset_style_panel.dart';
 
-/// The editor of a sticky note (FR-NOTE-001): a card next to its icon on
-/// tablets, at the bottom on phones (docs/plan/05-ux-design.md §7). The
-/// text is written to the note as one step to undo when the editor
-/// closes; it closes by itself when the note is gone (deleted, undone).
+/// The editor of a sticky note (FR-NOTE-001) or of a markup's note
+/// (FR-NOTE-002): a card next to its icon on tablets, at the bottom on
+/// phones (docs/plan/05-ux-design.md §7). The text is written to the
+/// annotation's `/Contents` as one step to undo when the editor closes; it
+/// closes by itself when the annotation is gone (deleted, undone).
+///
+/// A sticky note's colour is picked here; a markup keeps its colour in its
+/// own menu, and deleting its note leaves the markup.
 class NoteEditor extends StatefulWidget {
   const NoteEditor({
     super.key,
@@ -43,10 +47,22 @@ class _NoteEditorState extends State<NoteEditor> {
   late final _text = TextEditingController(text: _note?.contents ?? '');
   bool _closed = false;
 
-  TextNote? get _note =>
+  /// The sticky note or markup the note belongs to.
+  Annotation? get _note =>
       switch (widget.reader.annotations.page(widget.page)[widget.id]) {
         final TextNote note => note,
+        final TextMarkup markup => markup,
         _ => null,
+      };
+
+  static Annotation _withContents(Annotation a, String text, DateTime when) =>
+      switch (a) {
+        final TextNote note => note.copyWith(contents: text, modified: when),
+        final TextMarkup markup => markup.copyWith(
+          contents: text,
+          modified: when,
+        ),
+        _ => a,
       };
 
   @override
@@ -66,7 +82,7 @@ class _NoteEditorState extends State<NoteEditor> {
       widget.apply(
         UpdateAnnotation(
           before: note,
-          after: note.copyWith(contents: _text.text, modified: widget.clock()),
+          after: _withContents(note, _text.text, widget.clock()),
         ),
       ),
     );
@@ -91,10 +107,19 @@ class _NoteEditorState extends State<NoteEditor> {
     );
   }
 
-  void _delete(TextNote note) {
+  /// Deletes a sticky note; on a markup, deletes only its note.
+  void _delete(Annotation note) {
     _closed = true;
     widget.onClose();
-    unawaited(widget.apply(DeleteAnnotations([note])));
+    final command = switch (note) {
+      TextMarkup(contents: final text) when (text ?? '').isEmpty => null,
+      TextMarkup() => UpdateAnnotation(
+        before: note,
+        after: _withContents(note, '', widget.clock()),
+      ),
+      _ => DeleteAnnotations([note]),
+    };
+    if (command != null) unawaited(widget.apply(command));
   }
 
   @override
@@ -108,7 +133,11 @@ class _NoteEditorState extends State<NoteEditor> {
       view: reader.repaint,
       builder: (context) {
         final note = _note;
-        final box = note == null ? null : reader.noteRect(note);
+        final box = switch (note) {
+          final TextNote note => reader.noteRect(note),
+          final TextMarkup markup => reader.markupNoteRect(markup),
+          _ => null,
+        };
         if (note == null || box == null) return const SizedBox.shrink();
         final colours = Theme.of(context).colorScheme;
         final card = Material(
@@ -135,14 +164,15 @@ class _NoteEditorState extends State<NoteEditor> {
                       border: InputBorder.none,
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8, bottom: 8),
-                    child: ColourSwatches(
-                      colours: presetSwatchesFor(highlights: true),
-                      selected: 0xFF000000 | (note.color ?? 0),
-                      onPick: (colour) => _recolour(note, colour),
+                  if (note is TextNote)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8, bottom: 8),
+                      child: ColourSwatches(
+                        colours: presetSwatchesFor(highlights: true),
+                        selected: 0xFF000000 | (note.color ?? 0),
+                        onPick: (colour) => _recolour(note, colour),
+                      ),
                     ),
-                  ),
                   Row(
                     children: [
                       IconButton(
