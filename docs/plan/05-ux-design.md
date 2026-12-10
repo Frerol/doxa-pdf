@@ -334,7 +334,8 @@ Every answer to #228's questionnaire was its recommended option, except where th
 - **Bookmarks (FR-BOOK-001):** a ribbon button in the reader's app bar, filled on a bookmarked page; a long press names the bookmark.
 - **Search results (FR-TEXT-003):** a "Search" tab in the side panel while search is open; a bottom sheet on phones.
 - **Export (FR-ANNO-005):** "⋮ › Export annotations" opens a sheet of options (Markdown or plain text, by section or by page, ink or not,
-  colours or labels), then the Android share sheet.
+  colours or labels), then **Share** (the Android share sheet) or **Save…** (a `.md` or `.txt` file through the system picker).
+  The document's name without `.pdf` is the title and the file name; sections come from the outline, page references use the page labels.
 - **Print (FR-SAVE-007):** "⋮ › Print" asks "With annotations" or "Without annotations", then opens the system print dialog.
 
 **Note pages and page flaps (FR-NOTE-005, FR-NOTE-012)**

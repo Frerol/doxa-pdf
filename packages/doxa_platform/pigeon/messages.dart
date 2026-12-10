@@ -191,6 +191,16 @@ abstract class DoxaPlatformPluginApi {
   /// Opens the system share sheet for a readable PDF content URI.
   void sharePdf(String uri);
 
+  /// Creates and verifies a file of [mimeType] with the contents of
+  /// [tempPath] through the system picker, as [savePdfCopy] does for a PDF
+  /// (FR-ANNO-005: exported highlights and notes). Null on cancellation.
+  @asyncCallback
+  String? saveFileCopy(String tempPath, String displayName, String mimeType);
+
+  /// Opens the system share sheet for [text], with [subject] for apps that
+  /// take one (FR-ANNO-005).
+  void shareText(String text, String subject);
+
   /// Asks for dictionary files (a `.zip` or loose StarDict files) and
   /// copies them into a new staging folder in the cache, extracting each
   /// `.zip` (FR-TEXT-009). Returns the folder's path, or null when the

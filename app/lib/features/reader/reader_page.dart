@@ -38,6 +38,7 @@ import '../library/library_repository.dart';
 import '../library/original_backups.dart';
 import '../settings/app_settings.dart';
 import '../settings/settings_page.dart';
+import 'annotation_export_sheet.dart';
 import 'annotation_session.dart';
 import 'color_mode.dart';
 import 'frame_probe.dart';
@@ -992,7 +993,28 @@ class _ReaderPageState extends State<ReaderPage> {
         )) {
           await library.setAutosave(id, on);
         }
+      case ReaderSaveAction.exportAnnotations:
+        _exportAnnotations(session);
     }
+  }
+
+  /// Opens the export sheet for the document's annotations, or for
+  /// [only], the review panel's selection (FR-ANNO-005).
+  void _exportAnnotations(AnnotationSession session, {List<Annotation>? only}) {
+    final controller = _controller;
+    final saves = session.saf;
+    final cache = session.cacheDirectory;
+    if (controller == null || saves == null || cache == null) return;
+    unawaited(
+      showAnnotationExportSheet(
+        context,
+        controller: controller,
+        saves: saves,
+        displayName: session.displayName,
+        cacheDirectory: cache,
+        only: only,
+      ),
+    );
   }
 
   /// Follows a tapped link or outline entry (FR-VIEW-010).
@@ -1210,6 +1232,7 @@ class _ReaderPageState extends State<ReaderPage> {
             autosave: () => session.autosave,
             hasUnsavedChanges: () => session.hasUnsavedChanges,
             canSaveCopy: session.saf != null,
+            canExport: session.saf != null && session.cacheDirectory != null,
             onAction: (action) => unawaited(_onSaveAction(session, action)),
           );
     final actions = <Widget>[

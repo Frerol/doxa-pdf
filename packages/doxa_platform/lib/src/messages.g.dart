@@ -904,6 +904,54 @@ class DoxaPlatformPluginApi {
     );
   }
 
+  /// Creates and verifies a file of [mimeType] with the contents of
+  /// [tempPath] through the system picker, as [savePdfCopy] does for a PDF
+  /// (FR-ANNO-005: exported highlights and notes). Null on cancellation.
+  Future<String?> saveFileCopy(
+    String tempPath,
+    String displayName,
+    String mimeType,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.doxa_platform.DoxaPlatformPluginApi.saveFileCopy$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[tempPath, displayName, mimeType],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+    return pigeonVar_replyValue as String?;
+  }
+
+  /// Opens the system share sheet for [text], with [subject] for apps that
+  /// take one (FR-ANNO-005).
+  Future<void> shareText(String text, String subject) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.doxa_platform.DoxaPlatformPluginApi.shareText$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[text, subject],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
   /// Asks for dictionary files (a `.zip` or loose StarDict files) and
   /// copies them into a new staging folder in the cache, extracting each
   /// `.zip` (FR-TEXT-009). Returns the folder's path, or null when the

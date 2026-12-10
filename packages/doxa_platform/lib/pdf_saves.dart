@@ -38,6 +38,19 @@ abstract interface class PdfSaves {
   /// Opens the Android share sheet for a readable PDF content [uri].
   Future<void> share(String uri);
 
+  /// Saves and verifies [tempPath], a file of [mimeType], through the
+  /// system document picker, as [saveCopy] does for a PDF (FR-ANNO-005).
+  /// Returns the new content URI, or null on cancellation.
+  Future<String?> saveFileCopy(
+    String tempPath,
+    String displayName,
+    String mimeType,
+  );
+
+  /// Opens the Android share sheet for [text], with [subject] for apps
+  /// that take one (FR-ANNO-005).
+  Future<void> shareText(String text, {required String subject});
+
   /// The size and last change (milliseconds since the epoch) of [uri], -1
   /// where the provider does not say; null when the document is gone
   /// (FR-FILE-008).

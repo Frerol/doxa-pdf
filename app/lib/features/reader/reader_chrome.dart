@@ -624,11 +624,12 @@ class _ReaderDocumentActionsState extends State<ReaderDocumentActions> {
 }
 
 /// What the reader's ⋮ menu does with the document's annotations (#279).
-enum ReaderSaveAction { save, saveCopy, autosave }
+enum ReaderSaveAction { save, saveCopy, autosave, exportAnnotations }
 
 /// The reader's save controls (FR-SAVE-001, FR-SAVE-005, #279): a Save
 /// button while changes wait for a save by hand, and the ⋮ menu with
-/// Save, Save a copy and this document's autosave switch.
+/// Save, Save a copy, this document's autosave switch and Export
+/// annotations (FR-ANNO-005).
 class ReaderSaveActions extends StatelessWidget {
   const ReaderSaveActions({
     super.key,
@@ -637,6 +638,7 @@ class ReaderSaveActions extends StatelessWidget {
     required this.hasUnsavedChanges,
     required this.canSaveCopy,
     required this.onAction,
+    this.canExport = false,
   });
 
   /// Notifies when [autosave] or [hasUnsavedChanges] may have changed.
@@ -644,6 +646,7 @@ class ReaderSaveActions extends StatelessWidget {
   final bool Function() autosave;
   final bool Function() hasUnsavedChanges;
   final bool canSaveCopy;
+  final bool canExport;
   final void Function(ReaderSaveAction action) onAction;
 
   @override
@@ -685,6 +688,13 @@ class ReaderSaveActions extends StatelessWidget {
                   checked: on,
                   child: Text(l10n.annotationAutosave),
                 ),
+                if (canExport) ...[
+                  const PopupMenuDivider(),
+                  PopupMenuItem(
+                    value: ReaderSaveAction.exportAnnotations,
+                    child: Text('${l10n.exportAnnotations}…'),
+                  ),
+                ],
               ],
             ),
           ],

@@ -601,6 +601,17 @@ interface DoxaPlatformPluginApi {
   /** Opens the system share sheet for a readable PDF content URI. */
   fun sharePdf(uri: String)
   /**
+   * Creates and verifies a file of [mimeType] with the contents of
+   * [tempPath] through the system picker, as [savePdfCopy] does for a PDF
+   * (FR-ANNO-005: exported highlights and notes). Null on cancellation.
+   */
+  fun saveFileCopy(tempPath: String, displayName: String, mimeType: String, callback: (Result<String?>) -> Unit)
+  /**
+   * Opens the system share sheet for [text], with [subject] for apps that
+   * take one (FR-ANNO-005).
+   */
+  fun shareText(text: String, subject: String)
+  /**
    * Asks for dictionary files (a `.zip` or loose StarDict files) and
    * copies them into a new staging folder in the cache, extracting each
    * `.zip` (FR-TEXT-009). Returns the folder's path, or null when the
@@ -1006,6 +1017,47 @@ interface DoxaPlatformPluginApi {
             val uriArg = args[0] as String
             val wrapped: List<Any?> = try {
               api.sharePdf(uriArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.doxa_platform.DoxaPlatformPluginApi.saveFileCopy$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val tempPathArg = args[0] as String
+            val displayNameArg = args[1] as String
+            val mimeTypeArg = args[2] as String
+            api.saveFileCopy(tempPathArg, displayNameArg, mimeTypeArg) { result: Result<String?> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(MessagesPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.doxa_platform.DoxaPlatformPluginApi.shareText$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val textArg = args[0] as String
+            val subjectArg = args[1] as String
+            val wrapped: List<Any?> = try {
+              api.shareText(textArg, subjectArg)
               listOf(null)
             } catch (exception: Throwable) {
               MessagesPigeonUtils.wrapError(exception)

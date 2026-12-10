@@ -1359,5 +1359,84 @@
   "reviewLocked": "Locked",
   "@reviewLocked": {
     "description": "Screen-reader label of the padlock on a locked annotation's row (FR-ANNO-008)."
+  },
+  "exportAnnotations": "Export annotations",
+  "@exportAnnotations": {
+    "description": "Annotation export sheet (FR-ANNO-005)."
+  },
+  "exportFormatMarkdown": "Markdown",
+  "@exportFormatMarkdown": {
+    "description": "Annotation export sheet (FR-ANNO-005)."
+  },
+  "exportFormatText": "Plain text",
+  "@exportFormatText": {
+    "description": "Annotation export sheet (FR-ANNO-005)."
+  },
+  "exportBySection": "By section",
+  "@exportBySection": {
+    "description": "Annotation export sheet (FR-ANNO-005)."
+  },
+  "exportByPage": "By page",
+  "@exportByPage": {
+    "description": "Annotation export sheet (FR-ANNO-005)."
+  },
+  "exportIncludeInk": "Include handwriting",
+  "@exportIncludeInk": {
+    "description": "Annotation export sheet (FR-ANNO-005)."
+  },
+  "exportColours": "Colours",
+  "@exportColours": {
+    "description": "Annotation export sheet (FR-ANNO-005)."
+  },
+  "exportShare": "Share",
+  "@exportShare": {
+    "description": "Annotation export sheet (FR-ANNO-005)."
+  },
+  "exportSave": "Save…",
+  "@exportSave": {
+    "description": "Annotation export sheet (FR-ANNO-005)."
+  },
+  "exportNothing": "No annotations to export",
+  "@exportNothing": {
+    "description": "Annotation export sheet (FR-ANNO-005)."
+  },
+  "exportSaved": "Annotations exported",
+  "@exportSaved": {
+    "description": "Annotation export sheet (FR-ANNO-005)."
+  },
+  "exportFailed": "Could not export the annotations",
+  "@exportFailed": {
+    "description": "Annotation export sheet (FR-ANNO-005)."
+  },
+  "exportSelection": "{count, plural, =1{Exporting 1 selected annotation} other{Exporting {count} selected annotations}}",
+  "@exportSelection": {
+    "description": "Annotation export sheet (FR-ANNO-005).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exportPage": "Page {label}",
+  "@exportPage": {
+    "description": "Annotation export sheet (FR-ANNO-005).",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "exportPageReference": "p. {label}",
+  "@exportPageReference": {
+    "description": "Annotation export sheet (FR-ANNO-005).",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "exportHandwriting": "Handwriting",
+  "@exportHandwriting": {
+    "description": "Annotation export sheet (FR-ANNO-005)."
   }
 }

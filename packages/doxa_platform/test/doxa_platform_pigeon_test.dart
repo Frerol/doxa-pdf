@@ -103,6 +103,24 @@ void main() {
       );
       await expectLater(saves.saveCopy(tempPath, 'Book.pdf'), failure);
       await expectLater(saves.share(uri), failure);
+      await expectLater(
+        saves.saveFileCopy(tempPath, 'Book.md', 'text/markdown'),
+        failure,
+      );
+      await expectLater(saves.shareText('x', subject: 'Book'), failure);
+    });
+
+    test('FR-ANNO-005 exported text is saved with its type and shared with '
+        'its subject', () async {
+      final api = FakeDoxaPlatformPluginApi(platformVersion: '42');
+      final saves = PigeonDoxaPlatform(api: api).pdfSaves;
+      expect(
+        await saves.saveFileCopy(tempPath, 'Book.md', 'text/markdown'),
+        'content://saved',
+      );
+      expect(api.fileCopies.single, (tempPath, 'Book.md', 'text/markdown'));
+      await saves.shareText('# Book', subject: 'Book');
+      expect(api.sharedTexts.single, ('# Book', 'Book'));
     });
   });
 
@@ -352,6 +370,27 @@ class FakeDoxaPlatformPluginApi implements DoxaPlatformPluginApi {
   @override
   Future<void> sharePdf(String uri) async {
     if (saveFailure case final error?) throw error;
+  }
+
+  final fileCopies = <(String, String, String)>[];
+
+  @override
+  Future<String?> saveFileCopy(
+    String tempPath,
+    String displayName,
+    String mimeType,
+  ) async {
+    if (saveFailure case final error?) throw error;
+    fileCopies.add((tempPath, displayName, mimeType));
+    return 'content://saved';
+  }
+
+  final sharedTexts = <(String, String)>[];
+
+  @override
+  Future<void> shareText(String text, String subject) async {
+    if (saveFailure case final error?) throw error;
+    sharedTexts.add((text, subject));
   }
 
   PlatformDocumentState? documentStateResult;

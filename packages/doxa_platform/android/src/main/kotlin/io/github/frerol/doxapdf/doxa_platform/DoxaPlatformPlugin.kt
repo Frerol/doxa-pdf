@@ -307,7 +307,15 @@ class DoxaPlatformPlugin :
         pdfSaves?.writeBack(uri, tempPath, callback) ?: callback(Result.failure(FlutterError("failed")))
     }
 
-    override fun savePdfCopy(tempPath: String, displayName: String, callback: (Result<String?>) -> Unit) {
+    override fun savePdfCopy(tempPath: String, displayName: String, callback: (Result<String?>) -> Unit) =
+        saveFileCopy(tempPath, displayName, PDF_MIME, callback)
+
+    override fun saveFileCopy(
+        tempPath: String,
+        displayName: String,
+        mimeType: String,
+        callback: (Result<String?>) -> Unit,
+    ) {
         val host = activity
         if (host == null || pendingCopy != null || pdfSaves == null) {
             callback(Result.failure(FlutterError("failed")))
@@ -315,7 +323,7 @@ class DoxaPlatformPlugin :
         }
         val picker = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = PDF_MIME
+            type = mimeType
             putExtra(Intent.EXTRA_TITLE, displayName)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         }
@@ -326,6 +334,20 @@ class DoxaPlatformPlugin :
         } catch (error: RuntimeException) {
             pendingCopy = null
             callback(Result.failure(saveError(error)))
+        }
+    }
+
+    override fun shareText(text: String, subject: String) {
+        val host = activity ?: throw FlutterError("failed")
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+        }
+        try {
+            host.startActivity(Intent.createChooser(send, null))
+        } catch (error: RuntimeException) {
+            throw saveError(error)
         }
     }
 

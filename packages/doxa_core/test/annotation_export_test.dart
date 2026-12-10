@@ -143,6 +143,11 @@ void main() {
       final byLabel = export.markdown(const ExportOptions(labels: {'Exam'}));
       expect(byLabel, contains('green'));
       expect(byLabel, isNot(contains('yellow')));
+      // The count follows the same filters, so the app can tell when
+      // there is nothing to export.
+      expect(export.count(), 2);
+      expect(export.count(const ExportOptions(includeInk: true)), 3);
+      expect(export.count(const ExportOptions(colours: {0x123456})), 0);
     });
 
     test('a document without annotations gives the title only', () {
