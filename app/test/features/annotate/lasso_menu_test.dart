@@ -77,6 +77,8 @@ Future<({PenHarness h, LassoInput lasso})> _menu(WidgetTester tester) async {
 }
 
 void main() {
+  _darkSwatchTest();
+
   testWidgets('FR-INK-008 the menu deletes the selection', (tester) async {
     final m = await _menu(tester);
     m.lasso.select(0, [m.h.reader.annotations.page(0)['a']! as InkAnnotation]);
@@ -168,5 +170,53 @@ void main() {
     await tester.tap(snap);
     await tester.pump();
     expect(m.h.tools.lassoRotationSnap, isTrue);
+  });
+}
+
+void _darkSwatchTest() {
+  testWidgets('#321 in the dark theme, the lasso style panel outlines the '
+      'near-black swatch in the text colour', (tester) async {
+    final (:h, :lasso) = await _menu(tester);
+    final blue = _ink('a', 100, 300).copyWith(color: 0x1971C2);
+    lasso.select(0, [blue]);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showLassoStylePanel(
+                context,
+                lasso: lasso,
+                apply: (command) async => h.reader.annotations.apply(command),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    Color border(int swatch) {
+      final box = tester.widget<Container>(
+        find.descendant(
+          of: find.byKey(ValueKey('lasso-swatch-$swatch')),
+          matching: find.byType(Container),
+        ),
+      );
+      return ((box.decoration! as BoxDecoration).border! as Border).top.color;
+    }
+
+    final scheme = Theme.of(tester.element(find.text('open'))).colorScheme;
+    expect(border(0xFF212529), scheme.onSurface);
+    expect(border(0xFFE03131), scheme.outlineVariant);
   });
 }
