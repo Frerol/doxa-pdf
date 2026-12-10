@@ -8,6 +8,7 @@ import 'package:doxa_engine/testing.dart';
 import 'package:doxa_pdf/features/annotate/annotation_tools.dart';
 import 'package:doxa_pdf/features/library/library_database.dart';
 import 'package:doxa_pdf/features/library/library_repository.dart';
+import 'package:doxa_pdf/features/reader/annotation_review_panel.dart';
 import 'package:doxa_pdf/features/reader/annotation_session.dart';
 import 'package:doxa_pdf/features/reader/reader_page.dart';
 import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
@@ -161,6 +162,22 @@ void main() {
         .toList();
     return [for (final key in keys) key.substring('review-row-'.length)];
   }
+
+  test('FR-ANNO-003 a colour that would not stand out on the panel gets an '
+      'outline, in both modes; one that does gets none', () {
+    const dark = Color(0xFF14161B), onDark = Color(0xFFE3E3E3);
+    const light = Color(0xFFFFFFFF), onLight = Color(0xFF1B1B1F);
+    for (final (colour, background, text) in [
+      (const Color(0xFF000000), dark, onDark), // black ink at night
+      (const Color(0xFF0D1B5E), dark, onDark), // navy at night
+      (const Color(0xFFFFF19B), light, onLight), // the default yellow by day
+      (const Color(0xFFF2F2F2), light, onLight), // near-white by day
+    ]) {
+      expect(reviewOutline(colour, background, text), text, reason: '$colour');
+    }
+    expect(reviewOutline(const Color(0xFF1565C0), light, onLight), isNull);
+    expect(reviewOutline(const Color(0xFFFFF19B), dark, onDark), isNull);
+  });
 
   testWidgets('FR-ANNO-003 the Annotations tab lists every page\'s '
       'annotations in reading order, under page headers, with excerpt, '

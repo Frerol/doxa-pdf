@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:doxa_core/doxa_core.dart';
@@ -10,6 +11,25 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../src/icons/tabler_icons.g.dart';
 import 'annotation_layer.dart' show defaultAnnotationColor;
 import 'reader_controller.dart';
+
+/// The contrast below which a row's icon and ink get an outline: the
+/// WCAG minimum for icons and graphics.
+const reviewMinContrast = 3.0;
+
+double _contrast(Color a, Color b) {
+  final la = a.computeLuminance(), lb = b.computeLuminance();
+  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+}
+
+/// The outline a row's icon or ink of [colour] gets on [background], or
+/// null when it stands out on its own. The annotation keeps its real
+/// colour; the outline is [contrasting] (the panel's text colour), so
+/// black ink at night and a pale yellow by day still show (maintainer
+/// decision 2026-12-10).
+Color? reviewOutline(Color colour, Color background, Color contrasting) =>
+    _contrast(colour.withValues(alpha: 1), background) >= reviewMinContrast
+    ? null
+    : contrasting;
 
 /// The icon of a review row of [kind].
 IconData reviewKindIcon(ReviewKind kind) => switch (kind) {
@@ -153,9 +173,16 @@ class _AnnotationReviewPanelState extends State<AnnotationReviewPanel> {
       for (final rgb in facets.colours)
         FilterChip(
           key: ValueKey('review-colour-$rgb'),
-          avatar: CircleAvatar(
-            backgroundColor: Color(0xFF000000 | rgb),
-            radius: 8,
+          avatar: Container(
+            width: 16,
+            height: 16,
+            decoration: BoxDecoration(
+              color: Color(0xFF000000 | rgb),
+              shape: BoxShape.circle,
+              // The real colour, outlined so a pale or dark one still
+              // shows on the chip.
+              border: Border.all(color: Theme.of(context).colorScheme.outline),
+            ),
           ),
           label: Text(widget.colourLabels[rgb] ?? _hex(rgb)),
           selected: _filter.colours?.contains(rgb) ?? false,
@@ -256,6 +283,11 @@ class _AnnotationReviewPanelState extends State<AnnotationReviewPanel> {
     final theme = Theme.of(context);
     final kind = reviewKind(a);
     final colour = Color(0xFF000000 | (a.color ?? defaultAnnotationColor));
+    final outline = reviewOutline(
+      colour,
+      theme.colorScheme.surface,
+      theme.colorScheme.onSurface,
+    );
     final excerpt = reviewExcerpt(a);
     final note = reviewNote(a);
     final label = a.color == null
@@ -270,7 +302,9 @@ class _AnnotationReviewPanelState extends State<AnnotationReviewPanel> {
           child: SizedBox(
             width: 96,
             height: 40,
-            child: CustomPaint(painter: _InkThumbnail(ink, colour)),
+            child: CustomPaint(
+              painter: _InkThumbnail(ink, colour, outline: outline),
+            ),
           ),
         ),
       if (note != null)
@@ -297,6 +331,18 @@ class _AnnotationReviewPanelState extends State<AnnotationReviewPanel> {
         reviewKindIcon(kind),
         color: colour,
         semanticLabel: reviewKindName(l10n, kind),
+        // A thin outline drawn as tight shadows on every side.
+        shadows: outline == null
+            ? null
+            : [
+                for (final offset in const [
+                  Offset(1, 0),
+                  Offset(-1, 0),
+                  Offset(0, 1),
+                  Offset(0, -1),
+                ])
+                  Shadow(color: outline, offset: offset, blurRadius: 0.5),
+              ],
       ),
       title: body.isEmpty
           ? Text(reviewKindName(l10n, kind))
@@ -316,10 +362,13 @@ class _AnnotationReviewPanelState extends State<AnnotationReviewPanel> {
 
 /// A small picture of [ink]'s strokes, fitted into the box.
 class _InkThumbnail extends CustomPainter {
-  _InkThumbnail(this.ink, this.colour);
+  _InkThumbnail(this.ink, this.colour, {this.outline});
 
   final InkAnnotation ink;
   final Color colour;
+
+  /// Drawn under the strokes, wider, when they would not stand out.
+  final Color? outline;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -336,22 +385,40 @@ class _InkThumbnail extends CustomPainter {
     Offset at(PdfPoint p) =>
         Offset(dx + (p.x - r.left) * scale, dy + (r.top - p.y) * scale);
     final paint = Paint()
-      ..color = colour.withValues(alpha: ink.opacity)
+      // Opaque, as a faint highlighter stroke would not show at this size.
+      ..color = colour
       ..style = PaintingStyle.stroke
       ..strokeWidth = (ink.width * scale).clamp(1.0, 3.0)
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    for (final stroke in ink.strokes) {
-      final points = stroke.points.map(at).toList();
-      if (points.length == 1) {
-        canvas.drawPoints(ui.PointMode.points, points, paint);
-      } else {
-        canvas.drawPath(Path()..addPolygon(points, false), paint);
+    final paths = [
+      for (final stroke in ink.strokes)
+        (
+          points: stroke.points.map(at).toList(),
+          path: Path()..addPolygon(stroke.points.map(at).toList(), false),
+        ),
+    ];
+    void draw(Paint paint) {
+      for (final (:points, :path) in paths) {
+        if (points.length == 1) {
+          canvas.drawPoints(ui.PointMode.points, points, paint);
+        } else {
+          canvas.drawPath(path, paint);
+        }
       }
     }
+
+    if (outline case final outline?) {
+      draw(
+        Paint.from(paint)
+          ..color = outline
+          ..strokeWidth = paint.strokeWidth + 2,
+      );
+    }
+    draw(paint);
   }
 
   @override
   bool shouldRepaint(_InkThumbnail old) =>
-      old.ink != ink || old.colour != colour;
+      old.ink != ink || old.colour != colour || old.outline != outline;
 }
