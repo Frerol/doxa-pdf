@@ -56,7 +56,7 @@ The short form of both, and the rules for coding agents, are in [AGENTS.md](../A
 | [0017](adr/0017-area-highlight-rounded-corners.md) | Area highlights have slightly rounded corners | Accepted |
 | [0018](adr/0018-writing-the-outline.md) | Writing the document outline after PDFium's full save | Proposed |
 | [0019](adr/0019-note-pages.md) | Note pages are real pages, inserted through page commands | Proposed |
-| [0020](adr/0020-lines-arrows-and-stamps.md) | Lines and arrows as ink, stamps with their own appearance | Proposed |
+| [0020](adr/0020-lines-arrows-and-stamps.md) | Lines and arrows as ink, stamps with their own appearance | Accepted |
 
 New ADRs start from [the template](adr/0000-template.md).
 
