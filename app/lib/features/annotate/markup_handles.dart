@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../reader/reader_controller.dart';
 import '../reader/text_selection.dart';
+import 'lasso_menu.dart';
 import 'markup_input.dart';
 
 /// Handles at the start and end of a tapped text markup that extend or
@@ -309,9 +310,11 @@ class _MarkupHandlesState extends State<MarkupHandles> {
   @override
   Widget build(BuildContext context) {
     final colour = Theme.of(context).colorScheme.primary;
-    return ListenableBuilder(
-      listenable: widget.reader.repaint,
-      builder: (context, _) {
+    // FollowView, not a ListenableBuilder: the reader notifies while it is
+    // laid out when its size changes (#304).
+    return FollowView(
+      view: widget.reader.repaint,
+      builder: (context) {
         if (_area case final area?) {
           return _areaHandles(context, area, colour);
         }

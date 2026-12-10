@@ -351,6 +351,47 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('#304 a markup\'s menu and handles keep working while the '
+      'reader resizes', (tester) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    await tester.longPressAt(charOnScreen(tester, 6));
+    await tester.pumpAndSettle();
+    await tester.tap(inSelectionBar('Highlight'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(charOnScreen(tester, 7));
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    final menu = find.byKey(const ValueKey('markup-menu'));
+    expect(menu, findsOneWidget);
+    expect(find.byKey(const ValueKey('markup-end')), findsOneWidget);
+
+    // The keyboard opens: the reader shrinks while it is laid out.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 400);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: menu, matching: find.byTooltip('Squiggly underline')),
+    );
+    await tester.pumpAndSettle();
+    expect(markups(session).single.kind, MarkupKind.squiggly);
+    expect(find.byKey(const ValueKey('markup-end')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('#304 the selection bar keeps working while the reader '
+      'resizes', (tester) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    await tester.longPressAt(charOnScreen(tester, 6));
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 400);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    await tester.tap(inSelectionBar('Highlight'));
+    await tester.pumpAndSettle();
+    expect(markups(session).single.text, 'helps');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('FR-MARK-005 a tap a few pixels off a markup still opens its '
       'menu; a tap far from it does not', (tester) async {
     await open(tester);

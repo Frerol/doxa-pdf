@@ -12,6 +12,7 @@ import '../reader/annotation_layer.dart';
 import '../reader/reader_controller.dart';
 import '../settings/colour_picker.dart';
 import 'annotation_toolbar.dart';
+import 'lasso_menu.dart';
 import 'markup_input.dart';
 import 'preset_style_panel.dart';
 import 'tool_glyph.dart';
@@ -86,9 +87,11 @@ class MarkupMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return ListenableBuilder(
-      listenable: reader.repaint,
-      builder: (context, _) {
+    // FollowView, not a ListenableBuilder: the reader notifies while it is
+    // laid out when its size changes (#304).
+    return FollowView(
+      view: reader.repaint,
+      builder: (context) {
         final markup = _markup;
         if (markup == null) return const SizedBox.shrink();
         final rect = reader.documentRect(page, markup.rect);
