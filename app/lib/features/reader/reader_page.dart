@@ -1060,7 +1060,10 @@ class _ReaderPageState extends State<ReaderPage> {
     // over the page so the page keeps its size; its own button folds it.
     return AnnotationDock(
       tools: tools,
-      history: controller.annotationSession,
+      history: switch (controller.annotationSession) {
+        final session? => _LassoLetGo(session, () => _lasso?.clear()),
+        null => null,
+      },
       overlay: _fullscreen || !visible,
       child: child,
     );
@@ -1904,5 +1907,36 @@ class _PasswordDialogState extends State<_PasswordDialog> {
         FilledButton(onPressed: _submit, child: Text(l10n.unlockPdf)),
       ],
     );
+  }
+}
+
+/// [history] that lets the lasso's selection go before an undo or redo:
+/// the lasso holds copies of what it selected, which the step may change,
+/// as when a redo locks the ink it holds (FR-ANNO-008, #316).
+final class _LassoLetGo implements ToolHistory {
+  _LassoLetGo(this.history, this.letGo);
+
+  final ToolHistory history;
+  final VoidCallback letGo;
+
+  @override
+  bool get canUndo => history.canUndo;
+
+  @override
+  bool get canRedo => history.canRedo;
+
+  @override
+  Listenable get historyChanges => history.historyChanges;
+
+  @override
+  Future<void> undo() {
+    letGo();
+    return history.undo();
+  }
+
+  @override
+  Future<void> redo() {
+    letGo();
+    return history.redo();
   }
 }

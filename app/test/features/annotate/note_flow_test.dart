@@ -274,6 +274,47 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('FR-ANNO-008 the open editor follows undo and redo: it never '
+      'writes back undone text, and a relocked note drops its draft (#316)', (
+    tester,
+  ) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    await pickNoteTool(tester);
+    await tester.tapAt(onPage(tester), kind: PointerDeviceKind.stylus);
+    await settle(tester);
+    final stored = notes(session).single.contents ?? '';
+    String field() =>
+        tester.widget<TextField>(find.byType(TextField)).controller!.text;
+    await tester.enterText(find.byType(TextField), 'New');
+    await tester.tap(find.byTooltip('Lock'));
+    await settle(tester);
+
+    await tester.tap(find.byTooltip('Undo'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Undo'));
+    await settle(tester);
+    expect(notes(session).single.contents ?? '', stored);
+    expect(field(), stored);
+
+    await tester.tap(find.byTooltip('Redo'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Redo'));
+    await settle(tester);
+    expect(notes(session).single.isLocked, isTrue);
+    await tester.tap(find.byTooltip('Unlock'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'Draft');
+    await tester.tap(find.byTooltip('Undo'));
+    await settle(tester);
+    expect(notes(session).single.isLocked, isTrue);
+    expect(field(), 'New');
+
+    await tester.tap(find.text('Done'));
+    await settle(tester);
+    expect(notes(session).single.contents, 'New');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('FR-ANNO-008 a locked note opens read only, with Unlock', (
     tester,
   ) async {

@@ -677,6 +677,108 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('FR-ANNO-008 undoing the lock of locked ink lets its menu go: '
+      'the next tap selects the ink (#316)', (tester) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    final ink = InkAnnotation(
+      id: 'ink',
+      pageIndex: 0,
+      strokes: [
+        InkStroke(const [PdfPoint(100, 600), PdfPoint(200, 600)]),
+      ],
+      width: 4,
+      byDoxa: true,
+    );
+    await tester.runAsync(() async {
+      await session.apply(AddAnnotations([ink]));
+      await session.apply(
+        UpdateAnnotation(
+          before: ink,
+          after: ink.copyWith(flags: ink.flags | Annotation.lockedFlag),
+        ),
+      );
+    });
+    await tester.pumpAndSettle();
+    final view = find.byType(ReaderView);
+    final reader = tester.widget<ReaderView>(view).controller;
+    final rect = reader.documentRect(0, const PdfRect(150, 600, 150, 600))!;
+    final onInk =
+        tester.getTopLeft(view) + (rect.topLeft - reader.offset) * reader.zoom;
+    Future<void> settleInk() async {
+      // Ink is drawn into its tiles again: let that real work finish, as
+      // pumpAndSettle cannot.
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      await tester.pump();
+    }
+
+    await tester.tapAt(onInk);
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('locked-menu')), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Undo'));
+    await settleInk();
+    expect(session.annotations.page(0)['ink']!.isLocked, isFalse);
+    expect(find.byKey(const ValueKey('locked-menu')), findsNothing);
+
+    await tester.tapAt(onInk);
+    await tester.pump(kDoubleTapTimeout);
+    await settleInk();
+    expect(find.byKey(const ValueKey('lasso-menu')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-ANNO-008 a redo that locks the ink the lasso holds lets '
+      'the selection go (#316)', (tester) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    final ink = InkAnnotation(
+      id: 'ink',
+      pageIndex: 0,
+      strokes: [
+        InkStroke(const [PdfPoint(100, 600), PdfPoint(200, 600)]),
+      ],
+      width: 4,
+      byDoxa: true,
+    );
+    await tester.runAsync(() async {
+      await session.apply(AddAnnotations([ink]));
+      await session.apply(
+        UpdateAnnotation(
+          before: ink,
+          after: ink.copyWith(flags: ink.flags | Annotation.lockedFlag),
+        ),
+      );
+      await session.undo();
+    });
+    await tester.pumpAndSettle();
+    final view = find.byType(ReaderView);
+    final reader = tester.widget<ReaderView>(view).controller;
+    final rect = reader.documentRect(0, const PdfRect(150, 600, 150, 600))!;
+    final onInk =
+        tester.getTopLeft(view) + (rect.topLeft - reader.offset) * reader.zoom;
+    Future<void> settleInk() async {
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      await tester.pump();
+    }
+
+    await tester.tapAt(onInk);
+    await tester.pump(kDoubleTapTimeout);
+    await settleInk();
+    expect(find.byKey(const ValueKey('lasso-menu')), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Redo'));
+    await settleInk();
+    expect(session.annotations.page(0)['ink']!.isLocked, isTrue);
+    expect(find.byKey(const ValueKey('lasso-menu')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('FR-MARK-005 a tap a few pixels off a markup still opens its '
       'menu; a tap far from it does not', (tester) async {
     await open(tester);
@@ -860,6 +962,45 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('FR-ANNO-008 a locked area highlight has no corner handles '
+      '(#316)', (tester) async {
+    final (:session, :tools, engine: _) = await open(tester);
+    await tester.tap(find.byKey(const ValueKey('tool-smartHighlighter')));
+    await tester.pumpAndSettle();
+    tools.updatePreset(
+      AnnotationTool.smartHighlighter,
+      tools.chosenIndex(AnnotationTool.smartHighlighter),
+      tools.preset(AnnotationTool.smartHighlighter)!.copyWith(area: true),
+    );
+    final gesture = await tester.startGesture(
+      charOnScreen(tester, 0) + const Offset(0, 60),
+      kind: PointerDeviceKind.stylus,
+    );
+    for (var i = 1; i <= 12; i++) {
+      await gesture.moveTo(charOnScreen(tester, i * 2) + const Offset(0, 160));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+    tools.select(null);
+    await tester.pumpAndSettle();
+    await tester.tapAt(charOnScreen(tester, 8) + const Offset(0, 110));
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('area-corner-2')), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('markup-menu')),
+        matching: find.byTooltip('Lock'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(markups(session).single.isLocked, isTrue);
+    expect(find.byKey(const ValueKey('markup-menu')), findsOneWidget);
+    expect(find.byKey(const ValueKey('area-corner-2')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets('#280 a finger tap near handwriting selects it with the '
       "lasso's box and menu; a tap far from it does not", (tester) async {
     final (session: _, tools: _, :onScreen) = await openWithInk(tester);

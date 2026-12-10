@@ -571,6 +571,8 @@ final class TextNote extends Annotation {
   @override
   String get subtype => 'Text';
 
+  /// A copy with the given fields changed. The `/Rect` changes only with
+  /// [at]: a note read from a file keeps its own (#316).
   TextNote copyWith({
     PdfPoint? at,
     int? color,
@@ -579,10 +581,12 @@ final class TextNote extends Annotation {
     String? contents,
     DateTime? modified,
     int? flags,
-  }) => TextNote(
+  }) => TextNote.fromRect(
     id: id,
     pageIndex: pageIndex,
-    at: at ?? this.at,
+    rect: at == null
+        ? rect
+        : PdfRect(at.x, at.y - iconSize, at.x + iconSize, at.y),
     color: color ?? this.color,
     opacity: opacity ?? this.opacity,
     author: author ?? this.author,
