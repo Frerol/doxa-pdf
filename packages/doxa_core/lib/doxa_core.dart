@@ -13,6 +13,7 @@ export 'src/annotation_export.dart';
 export 'src/annotation_history.dart';
 export 'src/annotation_id.dart';
 export 'src/annotation_json.dart' show AnnotationJson;
+export 'src/annotation_review.dart';
 export 'src/geometry.dart';
 export 'src/markup_merge.dart';
 export 'src/markup_selection.dart';
