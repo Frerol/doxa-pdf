@@ -616,6 +616,7 @@ class _PresetButton extends StatelessWidget {
               ),
               alignment: Alignment.center,
               child: Container(
+                key: ValueKey('preset-dot-${tool.name}-$index'),
                 width: dot,
                 height: dot,
                 decoration: BoxDecoration(
@@ -623,7 +624,11 @@ class _PresetButton extends StatelessWidget {
                   color: tool.hasColour
                       ? preset.color.withValues(alpha: preset.opacity)
                       : colours.onSurfaceVariant,
-                  border: Border.all(color: colours.outlineVariant),
+                  border: Border.all(
+                    color: tool.hasColour
+                        ? swatchBorder(preset.color, colours)
+                        : colours.outlineVariant,
+                  ),
                 ),
               ),
             ),

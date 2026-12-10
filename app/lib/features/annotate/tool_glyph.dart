@@ -77,6 +77,16 @@ double contrastRatio(Color a, Color b) {
 /// WCAG 2.1 SC 1.4.11: non-text elements need 3:1 against what is behind.
 const minimumGlyphContrast = 3.0;
 
+/// The border of a colour dot or swatch of [colour] on a panel of
+/// [scheme]: the text colour when the colour has less than 3:1 contrast
+/// with the panel, so black shows in the dark theme and near-white in the
+/// light one (#321); the quiet outline otherwise.
+Color swatchBorder(Color colour, ColorScheme scheme) =>
+    contrastRatio(colour.withValues(alpha: 1), scheme.surface) <
+        minimumGlyphContrast
+    ? scheme.onSurface
+    : scheme.outlineVariant;
+
 /// WCAG 2.1 SC 1.4.3: text needs 4.5:1; the letter on the highlighter's
 /// band is held to it.
 const minimumLetterContrast = 4.5;

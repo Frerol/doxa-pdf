@@ -100,6 +100,8 @@ Future<void> _dragToolbarTo(WidgetTester tester, ToolbarEdge edge) async {
 }
 
 void main() {
+  _darkPresetDotTest();
+
   testWidgets('FR-ANNO-009 a tool stays chosen until another is picked', (
     tester,
   ) async {
@@ -494,4 +496,53 @@ class _CountedState extends State<_Counted> {
 
   @override
   Widget build(BuildContext context) => const SizedBox.expand();
+}
+
+void _darkPresetDotTest() {
+  testWidgets('#321 a preset dot that would not stand out on the toolbar is '
+      'outlined in the text colour', (tester) async {
+    _screen(tester, const Size(1280, 800));
+    final tools = AnnotationTools()..select(AnnotationTool.pen);
+    addTearDown(tools.dispose);
+    tools.updatePreset(
+      AnnotationTool.pen,
+      0,
+      tools.presets(AnnotationTool.pen)[0].copyWith(colour: 0xFF000000),
+    );
+    tools.updatePreset(
+      AnnotationTool.pen,
+      1,
+      tools.presets(AnnotationTool.pen)[1].copyWith(colour: 0xFFFFD54F),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: AnnotationDock(
+            tools: tools,
+            history: null,
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Color border(int index) {
+      final dot = tester.widget<Container>(
+        find.byKey(ValueKey('preset-dot-pen-$index')),
+      );
+      return ((dot.decoration! as BoxDecoration).border! as Border).top.color;
+    }
+
+    final scheme = Theme.of(tester.element(find.byType(AnnotationDock)))
+        .colorScheme;
+    expect(border(0), scheme.onSurface);
+    expect(border(1), scheme.outlineVariant);
+  });
 }
