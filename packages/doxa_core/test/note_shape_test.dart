@@ -62,6 +62,23 @@ void main() {
     }
   });
 
+  test('FR-ANNO-008 a note read with its own /Rect keeps it when only its '
+      'flags change, so locking it is a lock-only edit (#316)', () {
+    final read = TextNote.fromRect(
+      id: 'n',
+      pageIndex: 0,
+      rect: const PdfRect(100, 500, 140, 530),
+      byDoxa: true,
+    );
+    final locked = read.copyWith(flags: read.flags | Annotation.lockedFlag);
+    expect(locked.rect, read.rect);
+    expect(lockedEdits(UpdateAnnotation(before: locked, after: read)), isEmpty);
+    expect(
+      read.copyWith(at: const PdfPoint(10, 50)).rect,
+      const PdfRect(10, 30, 30, 50),
+    );
+  });
+
   test('a moved or rotated note keeps its size and stays upright', () {
     final rotated = transformAnnotation(
       note,

@@ -131,6 +131,20 @@ void main() {
       }
     });
 
+    test('FR-ANNO-008 a locked markup is left alone: the new one is added '
+        'beside it, and merges with the unlocked ones (#316)', () {
+      final locked = markup('locked', [
+        chars(0, 4),
+      ]).copyWith(flags: Annotation.printFlag | Annotation.lockedFlag);
+      final open = markup('open', [chars(6, 9)]);
+      final added = markup('new', [chars(3, 7)]);
+      final command = addMergedMarkup(added, [locked, open]);
+      expect(lockedEdits(command), isEmpty);
+      final page = apply(command, [locked, open]);
+      expect(page.keys, unorderedEquals(['locked', 'new']));
+      expect(page['locked'], locked);
+    });
+
     test('a highlight across lines merges line by line, in reading order', () {
       final first = markup('a', [chars(5, 10, bottom: 700)]);
       final second = markup('b', [chars(0, 3, bottom: 685)]);

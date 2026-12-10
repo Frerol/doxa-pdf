@@ -57,7 +57,7 @@ class _MarkupHandlesState extends State<MarkupHandles> {
 
   TextMarkup? get _area =>
       switch (widget.reader.annotations.page(widget.page)[widget.id]) {
-        final TextMarkup markup when markup.area => markup,
+        final TextMarkup markup when markup.area && !markup.isLocked => markup,
         _ => null,
       };
 

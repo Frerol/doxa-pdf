@@ -50,6 +50,39 @@ class _NoteEditorState extends State<NoteEditor> {
   late final _text = TextEditingController(text: _note?.contents ?? '');
   bool _closed = false;
 
+  /// The note's text when the field last took it.
+  late String? _seen = _note?.contents;
+  bool _syncing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.reader.repaint.addListener(_noteChanged);
+  }
+
+  /// After an undo or redo changed the note under the editor, shows its
+  /// text, or the field would keep stale text and Done would write it back
+  /// (#316). A note locked meanwhile drops what was typed, which it can no
+  /// longer take. Checked after the frame: the reader can notify while it
+  /// is laid out, when the field may not rebuild.
+  void _noteChanged() {
+    if (_syncing) return;
+    _syncing = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncing = false;
+      final note = _note;
+      if (!mounted || _closed || note == null) return;
+      final contents = note.contents;
+      final stale =
+          contents != _seen ||
+          (note.isLocked && _text.text != (contents ?? ''));
+      _seen = contents;
+      if (stale && _text.text != (contents ?? '')) {
+        _text.text = contents ?? '';
+      }
+    });
+  }
+
   /// The sticky note or markup the note belongs to.
   Annotation? get _note =>
       switch (widget.reader.annotations.page(widget.page)[widget.id]) {
@@ -70,6 +103,7 @@ class _NoteEditorState extends State<NoteEditor> {
 
   @override
   void dispose() {
+    widget.reader.repaint.removeListener(_noteChanged);
     _commit();
     _text.dispose();
     super.dispose();

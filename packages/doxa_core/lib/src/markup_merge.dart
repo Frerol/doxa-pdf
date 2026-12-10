@@ -13,7 +13,9 @@ const markupTouchTolerance = 1.0;
 /// (FR-MARK-007).
 ///
 /// Only Doxa's own markups of the same kind, colour, opacity, author, line style and thickness
-/// merge, never area highlights, and never other apps' annotations.
+/// merge, never area highlights, never locked markups (FR-ANNO-008: a
+/// merge deletes them, which a lock refuses; #316), and never other apps'
+/// annotations.
 /// Merging is transitive: a new highlight that bridges two old ones takes
 /// both. The result undoes in one step: a [CommandGroup] that deletes the
 /// merged markups and adds one markup under [added]'s id, with one quad
@@ -35,6 +37,7 @@ AnnotationCommand addMergedMarkup(
           a.id != added.id &&
           a.pageIndex == added.pageIndex &&
           _mergeable(a) &&
+          !a.isLocked &&
           _sameStyle(a, added))
         a,
   ];

@@ -81,7 +81,14 @@ class LockedInkMenu extends StatelessWidget {
           _ => null,
         };
         final rect = ink == null ? null : reader.documentRect(page, ink.rect);
-        if (ink == null || rect == null) return const SizedBox.shrink();
+        if (ink == null || rect == null) {
+          // Unlocked or gone, as by an undo: the reader lets the menu go,
+          // or its next tap would only close this hidden menu (#316).
+          if (ink == null) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => onClose());
+          }
+          return const SizedBox.shrink();
+        }
         final screen = Rect.fromPoints(
           (rect.topLeft - reader.offset) * reader.zoom,
           (rect.bottomRight - reader.offset) * reader.zoom,
