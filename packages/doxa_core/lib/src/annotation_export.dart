@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'annotation.dart';
+import 'annotation_review.dart';
 
 /// An outline entry for grouping an export: its title, the zero-based page
 /// it starts on, and its depth (0 for top level), in document order.
@@ -87,10 +88,10 @@ final class AnnotationExport {
       }
       for (final a in group.items) {
         out.write('\n');
-        final quote = _quote(a);
+        final quote = reviewExcerpt(a);
         if (quote != null) out.write('> ${_escape(quote)}\n');
         if (a is InkAnnotation) out.write('*${strings.handwriting}*\n');
-        final note = _note(a);
+        final note = reviewNote(a);
         if (note != null) {
           if (quote != null) out.write('\n');
           // Each line of the note stays its own line.
@@ -116,10 +117,10 @@ final class AnnotationExport {
       }
       for (final a in group.items) {
         out.write('\n');
-        final quote = _quote(a);
+        final quote = reviewExcerpt(a);
         if (quote != null) out.write('"$quote"\n');
         if (a is InkAnnotation) out.write('[${strings.handwriting}]\n');
-        final note = _note(a);
+        final note = reviewNote(a);
         if (note != null) out.write('$note\n');
         final colour = _colourLabel(a);
         out.write(
@@ -136,23 +137,11 @@ final class AnnotationExport {
   String? _colourLabel(Annotation a) =>
       a.color == null ? null : colourLabels[a.color! & 0xFFFFFF];
 
-  /// The text a markup covers, as one paragraph.
-  static String? _quote(Annotation a) {
-    if (a is! TextMarkup) return null;
-    final text = a.text?.replaceAll(RegExp(r'\s*[\r\n]+\s*'), ' ').trim();
-    return text == null || text.isEmpty ? null : text;
-  }
-
-  static String? _note(Annotation a) {
-    final note = a.contents?.replaceAll('\r\n', '\n').trim();
-    return note == null || note.isEmpty ? null : note;
-  }
-
   bool _wanted(Annotation a, ExportOptions options) {
     final exported = switch (a) {
-      TextMarkup() => _quote(a) != null || _note(a) != null,
+      TextMarkup() => reviewExcerpt(a) != null || reviewNote(a) != null,
       InkAnnotation() => options.includeInk,
-      _ => _note(a) != null,
+      _ => reviewNote(a) != null,
     };
     if (!exported) return false;
     final rgb = a.color == null ? null : a.color! & 0xFFFFFF;
