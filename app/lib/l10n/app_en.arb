@@ -1113,7 +1113,9 @@
   "tabUnsaved": "{title}, unsaved changes",
   "@tabUnsaved": {
     "placeholders": {
-      "title": {"type": "String"}
+      "title": {
+        "type": "String"
+      }
     }
   },
   "annotationSave": "Save",
@@ -1308,5 +1310,41 @@
   "@annotationLock": {
     "description": "Locks an annotation against moving, restyling and deleting (FR-ANNO-008)."
   },
-  "annotationUnlock": "Unlock"
+  "annotationUnlock": "Unlock",
+  "annotationsTab": "Annotations",
+  "@annotationsTab": {
+    "description": "The side panel's tab listing all annotations (FR-ANNO-003)."
+  },
+  "reviewFilter": "Filter",
+  "@reviewFilter": {
+    "description": "Shows or hides the filter chips of the annotations list."
+  },
+  "reviewSort": "Sort",
+  "@reviewSort": {
+    "description": "The menu that orders the annotations list."
+  },
+  "reviewOrderPage": "By page",
+  "reviewOrderDate": "By date",
+  "@reviewOrderDate": {
+    "description": "Newest first."
+  },
+  "reviewClearFilters": "Clear filters",
+  "reviewNoAuthor": "No author",
+  "@reviewNoAuthor": {
+    "description": "Filter chip for annotations without an author."
+  },
+  "reviewEmpty": "No annotations yet.",
+  "reviewNoMatches": "No annotations match the filters.",
+  "reviewKindHighlight": "Highlight",
+  "reviewKindUnderline": "Underline",
+  "reviewKindStrikeout": "Strikethrough",
+  "reviewKindSquiggly": "Squiggly underline",
+  "reviewKindAreaHighlight": "Area highlight",
+  "reviewKindInk": "Handwriting",
+  "reviewKindLine": "Line",
+  "reviewKindArrow": "Arrow",
+  "reviewKindNote": "Note",
+  "reviewKindRectangle": "Rectangle",
+  "reviewKindEllipse": "Ellipse",
+  "reviewKindOther": "Other annotation"
 }

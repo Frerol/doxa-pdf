@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'package:doxa_core/doxa_core.dart' show Annotation;
 import 'package:doxa_engine/doxa_engine.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,23 +8,29 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../src/doxa_theme.dart';
 import '../../src/icons/tabler_icons.g.dart';
 import '../library/library_database.dart';
+import 'annotation_review_panel.dart';
 import 'reader_bookmarks.dart';
 import 'reader_controller.dart';
 
-/// Bookmark and contents navigation in the docked panel or on a full-screen
-/// phone route (FR-BOOK-001, FR-VIEW-007, UX §7).
+/// Bookmarks, contents and annotations in the docked panel or on a
+/// full-screen phone route (FR-BOOK-001, FR-VIEW-007, FR-ANNO-003, UX §7).
 class ReaderSidePanel extends StatefulWidget {
   const ReaderSidePanel({
     super.key,
     required this.controller,
     required this.onFollow,
     this.bookmarks,
+    this.onShowAnnotation,
     this.onClose,
   });
 
   final ReaderController controller;
   final ValueChanged<LinkTarget> onFollow;
   final ReaderBookmarks? bookmarks;
+
+  /// Shows an annotation tapped in the Annotations tab, which shows only
+  /// with it.
+  final ValueChanged<Annotation>? onShowAnnotation;
 
   /// On phones the panel shows a back button that closes the route.
   final VoidCallback? onClose;
@@ -34,11 +41,14 @@ class ReaderSidePanel extends StatefulWidget {
 
 enum _BookmarkAction { rename, delete }
 
+/// The panel's tabs, in their order (UX §7).
+enum _PanelTab { bookmarks, contents, annotations }
+
 class _ReaderSidePanelState extends State<ReaderSidePanel> {
   late final Future<List<OutlineNode>> _outline = widget.controller.engine
       .outline(widget.controller.document);
   final _expanded = <OutlineNode>{};
-  bool _showBookmarks = false;
+  _PanelTab _tab = _PanelTab.contents;
   bool _searching = false;
   String _query = '';
 
@@ -65,8 +75,19 @@ class _ReaderSidePanelState extends State<ReaderSidePanel> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final bookmarks = widget.bookmarks;
-    final showBookmarks = bookmarks != null && _showBookmarks;
+    final onShowAnnotation = widget.onShowAnnotation;
+    final tabs = [
+      if (bookmarks != null) _PanelTab.bookmarks,
+      _PanelTab.contents,
+      if (onShowAnnotation != null) _PanelTab.annotations,
+    ];
+    final tab = tabs.contains(_tab) ? _tab : _PanelTab.contents;
     final close = widget.onClose;
+    String title(_PanelTab tab) => switch (tab) {
+      _PanelTab.bookmarks => l10n.bookmarksTab,
+      _PanelTab.contents => l10n.outlineTab,
+      _PanelTab.annotations => l10n.annotationsTab,
+    };
     return Material(
       color: Theme.of(context).colorScheme.surface,
       child: Column(
@@ -75,7 +96,7 @@ class _ReaderSidePanelState extends State<ReaderSidePanel> {
           ListTile(
             leading: close == null ? const BackButton() : null,
             title: Text(
-              showBookmarks ? l10n.bookmarksTab : l10n.outlineTab,
+              title(tab),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -88,30 +109,33 @@ class _ReaderSidePanelState extends State<ReaderSidePanel> {
                     onPressed: close,
                   ),
           ),
-          if (bookmarks != null)
+          if (tabs.length > 1)
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                IconButton(
-                  icon: const Icon(TablerIcons.bookmark),
-                  tooltip: l10n.bookmarksTab,
-                  style: iconToggleStyle(context),
-                  isSelected: showBookmarks,
-                  onPressed: () => setState(() => _showBookmarks = true),
-                ),
-                IconButton(
-                  icon: const Icon(TablerIcons.listDetails),
-                  tooltip: l10n.outlineTab,
-                  style: iconToggleStyle(context),
-                  isSelected: !showBookmarks,
-                  onPressed: () => setState(() => _showBookmarks = false),
-                ),
+                for (final each in tabs)
+                  IconButton(
+                    icon: Icon(switch (each) {
+                      _PanelTab.bookmarks => TablerIcons.bookmark,
+                      _PanelTab.contents => TablerIcons.listDetails,
+                      _PanelTab.annotations => TablerIcons.highlight,
+                    }),
+                    tooltip: title(each),
+                    style: iconToggleStyle(context),
+                    isSelected: each == tab,
+                    onPressed: () => setState(() => _tab = each),
+                  ),
               ],
             ),
           Expanded(
-            child: showBookmarks
-                ? _bookmarkList(l10n, bookmarks)
-                : _contents(l10n),
+            child: switch (tab) {
+              _PanelTab.bookmarks => _bookmarkList(l10n, bookmarks!),
+              _PanelTab.contents => _contents(l10n),
+              _PanelTab.annotations => AnnotationReviewPanel(
+                controller: widget.controller,
+                onShow: onShowAnnotation!,
+              ),
+            },
           ),
         ],
       ),
