@@ -90,7 +90,10 @@ void main() {
   /// The reader on three pages with a highlight and an underline on the
   /// first and ink on the third, the side panel open on its Annotations
   /// tab.
-  Future<AnnotationSession> open(WidgetTester tester) async {
+  Future<AnnotationSession> open(
+    WidgetTester tester, {
+    AnnotationTools? tools,
+  }) async {
     tester.view
       ..physicalSize = const Size(1280, 800)
       ..devicePixelRatio = 1;
@@ -114,8 +117,10 @@ void main() {
         ],
       ),
     });
-    final tools = AnnotationTools();
-    addTearDown(tools.dispose);
+    if (tools == null) {
+      tools = AnnotationTools();
+      addTearDown(tools.dispose);
+    }
     final decoder = await FakeDecoder.create(tester);
     AnnotationSession? session;
     await tester.pumpWidget(
@@ -244,6 +249,42 @@ void main() {
     await settle(tester);
     expect(find.byKey(const ValueKey('markup-menu')), findsOneWidget);
     expect(find.byKey(const ValueKey('review-list')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-MARK-011 renaming a colour relabels the filter chip, the '
+      'rows and the markup menu at once', (tester) async {
+    final tools = AnnotationTools();
+    addTearDown(tools.dispose);
+    await tools.load();
+    await open(tester, tools: tools);
+    final hl = find.byKey(const ValueKey('review-row-hl'));
+    await tester.tap(find.byTooltip('Filter'));
+    await tester.pumpAndSettle();
+    final chip = find.byKey(const ValueKey('review-colour-${0xFFF19B}'));
+    expect(
+      find.descendant(of: chip, matching: find.text('#FFF19B')),
+      findsOneWidget,
+    );
+
+    await tester.runAsync(() => tools.colourLabels.rename(0xFFFFF19B, 'Exam'));
+    await tester.pumpAndSettle();
+    for (final where in [chip, hl]) {
+      expect(find.descendant(of: where, matching: find.text('Exam')), findsOne);
+    }
+    // The filter still picks the colour by its new name.
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(rows(tester), ['hl']);
+
+    await tester.tap(hl);
+    await settle(tester);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('markup-colour-label')))
+          .data,
+      'Exam',
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

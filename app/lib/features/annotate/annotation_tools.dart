@@ -365,6 +365,44 @@ final class MemoryPresetStore implements PresetStore {
   }
 }
 
+/// The names of study colours (FR-MARK-011), by colour 0xRRGGBB, shared by
+/// every document and kept in [PresetStore]. Listeners hear every change,
+/// from this app or from the database.
+final class StudyColourLabels extends ValueNotifier<Map<int, String>> {
+  StudyColourLabels(this._store) : super(const {});
+
+  final PresetStore _store;
+  StreamSubscription<Map<int, String>>? _watch;
+
+  /// The name of [colour] (its alpha is ignored), or null for none.
+  String? of(int colour) => value[colour & 0xFFFFFF];
+
+  /// Names [colour]; an empty or blank [label] removes its name.
+  Future<void> rename(int colour, String? label) {
+    final rgb = colour & 0xFFFFFF;
+    final name = label?.trim() ?? '';
+    // Shown at once; the store's echo confirms it.
+    final next = {...value}..remove(rgb);
+    if (name.isNotEmpty) next[rgb] = name;
+    value = Map.unmodifiable(next);
+    return _store.setColourLabel(rgb, name);
+  }
+
+  void _listen() {
+    _watch ??= _store.watchColourLabels().listen(
+      (labels) => value = Map.unmodifiable(labels),
+      onError: (Object error) =>
+          debugPrint('Doxa: cannot read colour labels: $error'),
+    );
+  }
+
+  @override
+  void dispose() {
+    unawaited(_watch?.cancel());
+    super.dispose();
+  }
+}
+
 /// The toolbar's state, shared by every open document: the active tool,
 /// each tool's presets and chosen preset, the dock edge and recent colours.
 ///
@@ -380,6 +418,7 @@ final class AnnotationTools extends ChangeNotifier {
     this._author,
   }) : _store = store ?? MemoryPresetStore(),
        _recent = List.of(recentColours) {
+    colourLabels = StudyColourLabels(_store);
     for (final tool in AnnotationTool.values) {
       _presets[tool] = defaultPresets(tool);
     }
@@ -395,6 +434,9 @@ final class AnnotationTools extends ChangeNotifier {
   })?
   onSettings;
   final String? Function()? _author;
+
+  /// The names of study colours (FR-MARK-011), read by [load].
+  late final StudyColourLabels colourLabels;
 
   /// The author new annotations carry in `/T`, read from Settings each time
   /// one is made (FR-ANNO-006); null for none.
@@ -442,8 +484,10 @@ final class AnnotationTools extends ChangeNotifier {
     return presets.isEmpty ? null : presets[chosenIndex(tool)];
   }
 
-  /// Reads saved presets; rows that do not fit a tool or slot are ignored.
+  /// Reads saved presets, and follows the colour labels; rows that do not
+  /// fit a tool or slot are ignored.
   Future<void> load() async {
+    colourLabels._listen();
     final rows = await _store.readPresets();
     for (final MapEntry(key: (name, slot), value: json) in rows.entries) {
       final tool = AnnotationTool.values.asNameMap()[name];
@@ -517,4 +561,10 @@ final class AnnotationTools extends ChangeNotifier {
 
   /// Completes when every preset change so far is saved; for tests.
   Future<void> flush() => _saving;
+
+  @override
+  void dispose() {
+    colourLabels.dispose();
+    super.dispose();
+  }
 }

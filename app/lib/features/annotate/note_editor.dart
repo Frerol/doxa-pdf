@@ -10,6 +10,7 @@ import '../../src/icons/tabler_icons.g.dart';
 import '../reader/reader_controller.dart';
 import 'annotation_lock.dart';
 import 'annotation_toolbar.dart';
+import 'annotation_tools.dart' show StudyColourLabels;
 import 'lasso_menu.dart';
 import 'markup_menu.dart';
 import 'preset_style_panel.dart';
@@ -32,6 +33,7 @@ class NoteEditor extends StatefulWidget {
     required this.id,
     required this.apply,
     required this.onClose,
+    this.colourLabels,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
 
@@ -40,6 +42,9 @@ class NoteEditor extends StatefulWidget {
   final String id;
   final Future<void> Function(AnnotationCommand) apply;
   final VoidCallback onClose;
+
+  /// The names of study colours, under the note's swatches (FR-MARK-011).
+  final StudyColourLabels? colourLabels;
   final DateTime Function() clock;
 
   @override
@@ -222,6 +227,7 @@ class _NoteEditorState extends State<NoteEditor> {
                         colours: presetSwatchesFor(highlights: true),
                         selected: 0xFF000000 | (note.color ?? 0),
                         onPick: (colour) => _recolour(note, colour),
+                        labels: widget.colourLabels,
                       ),
                     ),
                   Row(

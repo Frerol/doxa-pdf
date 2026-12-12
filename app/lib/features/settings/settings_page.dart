@@ -10,12 +10,14 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../src/app_version.dart';
 import '../../src/icons/dictionary_icon.dart';
 import '../../src/icons/tabler_icons.g.dart';
+import '../annotate/annotation_tools.dart';
 import '../dictionary/dictionaries_page.dart';
 import '../dictionary/dictionary_library.dart';
 import '../library/original_backups.dart';
 import '../reader/color_mode.dart';
 import '../reader/reader_geometry.dart';
 import 'app_settings.dart';
+import 'colour_labels_page.dart';
 import 'colour_picker.dart';
 import 'originals_page.dart';
 
@@ -55,6 +57,7 @@ typedef _Setting = ({
     BuildContext context,
     SettingsController settings,
     Future<bool> Function(String uri)? openUri,
+    AnnotationTools? tools,
   )
   build,
 });
@@ -68,7 +71,7 @@ final List<_Setting> _settings = [
     section: (l10n) => l10n.settingsAppearance,
     title: (l10n) => l10n.settingsTheme,
     description: (l10n) => l10n.settingsThemeHint,
-    build: (context, settings, _) {
+    build: (context, settings, _, _) {
       final l10n = AppLocalizations.of(context);
       return _ChoiceTile<ThemeMode>(
         title: l10n.settingsTheme,
@@ -89,7 +92,7 @@ final List<_Setting> _settings = [
     section: (l10n) => l10n.settingsAppearance,
     title: (l10n) => l10n.settingsDynamicColor,
     description: (l10n) => l10n.settingsDynamicColorHint,
-    build: (context, settings, _) {
+    build: (context, settings, _, _) {
       final l10n = AppLocalizations.of(context);
       return SwitchListTile(
         title: Text(l10n.settingsDynamicColor),
@@ -105,7 +108,7 @@ final List<_Setting> _settings = [
     section: (l10n) => l10n.settingsLanguage,
     title: (l10n) => l10n.settingsLanguage,
     description: (l10n) => l10n.settingsLanguageHint,
-    build: (context, settings, _) {
+    build: (context, settings, _, _) {
       final l10n = AppLocalizations.of(context);
       return _ChoiceTile<String>(
         title: l10n.settingsLanguage,
@@ -130,7 +133,7 @@ final List<_Setting> _settings = [
     section: (l10n) => l10n.settingsScreen,
     title: (l10n) => l10n.settingsKeepScreenOn,
     description: (l10n) => l10n.settingsKeepScreenOnHint,
-    build: (context, settings, _) {
+    build: (context, settings, _, _) {
       final l10n = AppLocalizations.of(context);
       return SwitchListTile(
         title: Text(l10n.settingsKeepScreenOn),
@@ -146,7 +149,7 @@ final List<_Setting> _settings = [
     section: (l10n) => l10n.settingsAnnotationSaving,
     title: (l10n) => l10n.settingsAnnotationSaving,
     description: (l10n) => l10n.settingsAnnotationSavingHint,
-    build: (context, settings, _) {
+    build: (context, settings, _, _) {
       final l10n = AppLocalizations.of(context);
       return _ChoiceTile<bool>(
         title: l10n.settingsAnnotationSaving,
@@ -166,7 +169,7 @@ final List<_Setting> _settings = [
     section: (l10n) => l10n.settingsAnnotationSaving,
     title: (l10n) => l10n.settingsBackupOriginals,
     description: (l10n) => l10n.settingsBackupOriginalsHint,
-    build: (context, settings, _) {
+    build: (context, settings, _, _) {
       final l10n = AppLocalizations.of(context);
       final scope = OriginalBackupsScope.scopeOf(context);
       return Column(
@@ -203,7 +206,7 @@ final List<_Setting> _settings = [
     section: (l10n) => l10n.settingsReading,
     title: (l10n) => l10n.settingsFitMode,
     description: (l10n) => l10n.settingsFitModeHint,
-    build: (context, settings, _) {
+    build: (context, settings, _, _) {
       final l10n = AppLocalizations.of(context);
       return _ChoiceTile<FitMode>(
         title: l10n.settingsFitMode,
@@ -223,7 +226,7 @@ final List<_Setting> _settings = [
     section: (l10n) => l10n.settingsReading,
     title: (l10n) => l10n.settingsZoomOutPastFit,
     description: (l10n) => l10n.settingsZoomOutPastFitHint,
-    build: (context, settings, _) {
+    build: (context, settings, _, _) {
       final l10n = AppLocalizations.of(context);
       return SwitchListTile(
         title: Text(l10n.settingsZoomOutPastFit),
@@ -239,7 +242,7 @@ final List<_Setting> _settings = [
     section: (l10n) => l10n.settingsReading,
     title: (l10n) => l10n.settingsPageColors,
     description: (l10n) => l10n.settingsPageColorsHint,
-    build: (context, settings, _) {
+    build: (context, settings, _, _) {
       final l10n = AppLocalizations.of(context);
       final value = settings.value;
       return Column(
@@ -270,7 +273,7 @@ final List<_Setting> _settings = [
     section: (l10n) => l10n.settingsPageTurning,
     title: (l10n) => l10n.optionTapZones,
     description: (l10n) => l10n.optionTapZonesHint,
-    build: (context, settings, _) {
+    build: (context, settings, _, _) {
       final l10n = AppLocalizations.of(context);
       return SwitchListTile(
         title: Text(l10n.optionTapZones),
@@ -286,7 +289,7 @@ final List<_Setting> _settings = [
     section: (l10n) => l10n.settingsPageTurning,
     title: (l10n) => l10n.optionKeepZoom,
     description: (l10n) => l10n.optionKeepZoomHint,
-    build: (context, settings, _) {
+    build: (context, settings, _, _) {
       final l10n = AppLocalizations.of(context);
       return SwitchListTile(
         title: Text(l10n.optionKeepZoom),
@@ -302,14 +305,15 @@ final List<_Setting> _settings = [
     section: (l10n) => l10n.settingsAuthorName,
     title: (l10n) => l10n.settingsAuthorName,
     description: (l10n) => l10n.settingsAuthorNameHint,
-    build: (context, settings, _) => _AuthorNameTile(settings),
+    build: (context, settings, _, _) => _AuthorNameTile(settings),
   ),
+  _colourLabelsSetting,
   (
     category: SettingsCategory.about,
     section: (l10n) => l10n.settingsSupport,
     title: (l10n) => l10n.settingsSupport,
     description: (l10n) => l10n.settingsSupportHint,
-    build: (context, _, openUri) {
+    build: (context, _, openUri, _) {
       final l10n = AppLocalizations.of(context);
       return ListTile(
         leading: const Icon(TablerIcons.coffee),
@@ -341,7 +345,7 @@ final List<_Setting> _settings = [
     title: (l10n) => l10n.settingsLicenses,
     description: (_) =>
         '$_applicationName $_displayVersion · open source licence license',
-    build: (context, _, _) => ListTile(
+    build: (context, _, _, _) => ListTile(
       leading: const Icon(TablerIcons.license),
       title: Text(AppLocalizations.of(context).settingsLicenses),
       subtitle: Text('$_applicationName $_displayVersion'),
@@ -360,6 +364,32 @@ final List<_Setting> _settings = [
   ),
 ];
 
+/// Colour labels (FR-MARK-011), offered where the annotation tools are.
+final _Setting _colourLabelsSetting = (
+  category: SettingsCategory.annotating,
+  section: (l10n) => l10n.settingsColourLabels,
+  title: (l10n) => l10n.settingsColourLabels,
+  description: (l10n) => l10n.settingsColourLabelsHint,
+  build: (context, _, _, tools) {
+    final l10n = AppLocalizations.of(context);
+    return ListTile(
+      title: Text(l10n.settingsColourLabels),
+      subtitle: Text(l10n.settingsColourLabelsHint),
+      trailing: const Icon(TablerIcons.chevronRight),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ColourLabelsPage(labels: tools!.colourLabels),
+        ),
+      ),
+    );
+  },
+);
+
+/// The settings that work with [tools]: colour labels need them.
+Iterable<_Setting> _available(AnnotationTools? tools) => _settings.where(
+  (setting) => tools != null || !identical(setting, _colourLabelsSetting),
+);
+
 String _categoryName(AppLocalizations l10n, SettingsCategory category) =>
     switch (category) {
       SettingsCategory.general => l10n.settingsGeneral,
@@ -375,10 +405,19 @@ String _searchKey(String text) => foldDiacritics(text.trim());
 /// App settings (docs/plan/05-ux-design.md §7 "Settings"): a search field,
 /// then the categories, each opening its own page.
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key, required this.settings, this.openUri});
+  const SettingsPage({
+    super.key,
+    required this.settings,
+    this.openUri,
+    this.tools,
+  });
 
   final Future<bool> Function(String uri)? openUri;
   final SettingsController settings;
+
+  /// The annotation tools, for the colour labels (FR-MARK-011); without
+  /// them that setting is not offered.
+  final AnnotationTools? tools;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -400,6 +439,7 @@ class _SettingsPageState extends State<SettingsPage> {
             category: category,
             settings: widget.settings,
             openUri: widget.openUri,
+            tools: widget.tools,
           ),
         ),
       );
@@ -471,7 +511,7 @@ class _SettingsPageState extends State<SettingsPage> {
           }
           bool matches(String text) => _searchKey(text).contains(query);
           final found = [
-            for (final setting in _settings)
+            for (final setting in _available(widget.tools))
               if (matches(setting.title(l10n)) ||
                   matches(setting.description(l10n)))
                 setting,
@@ -488,7 +528,12 @@ class _SettingsPageState extends State<SettingsPage> {
                     case final inCategory when inCategory.isNotEmpty) ...[
                   _Header(_categoryName(l10n, category)),
                   for (final setting in inCategory)
-                    setting.build(context, widget.settings, widget.openUri),
+                    setting.build(
+                      context,
+                      widget.settings,
+                      widget.openUri,
+                      widget.tools,
+                    ),
                 ],
               if (dictionariesFound)
                 _CategoryTile(
@@ -553,9 +598,11 @@ class _CategoryPage extends StatelessWidget {
     required this.category,
     required this.settings,
     required this.openUri,
+    required this.tools,
   });
 
   final Future<bool> Function(String uri)? openUri;
+  final AnnotationTools? tools;
 
   final SettingsCategory category;
   final SettingsController settings;
@@ -564,7 +611,7 @@ class _CategoryPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final inCategory = [
-      for (final setting in _settings)
+      for (final setting in _available(tools))
         if (setting.category == category) setting,
     ];
     return Scaffold(
@@ -576,7 +623,7 @@ class _CategoryPage extends StatelessWidget {
             for (final (i, setting) in inCategory.indexed) ...[
               if (_startsSection(inCategory, i, l10n))
                 _Header(setting.section(l10n)),
-              setting.build(context, settings, openUri),
+              setting.build(context, settings, openUri, tools),
             ],
           ],
         ),

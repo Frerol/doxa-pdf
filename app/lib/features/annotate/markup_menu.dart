@@ -13,6 +13,7 @@ import '../reader/reader_controller.dart';
 import '../settings/colour_picker.dart';
 import 'annotation_lock.dart';
 import 'annotation_toolbar.dart';
+import 'annotation_tools.dart' show StudyColourLabels;
 import 'lasso_menu.dart';
 import 'markup_input.dart';
 import 'preset_style_panel.dart';
@@ -75,6 +76,7 @@ class MarkupMenu extends StatelessWidget {
     required this.apply,
     required this.onClose,
     required this.onNote,
+    this.colourLabels,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
 
@@ -86,6 +88,9 @@ class MarkupMenu extends StatelessWidget {
 
   /// Opens the markup's note in the note editor (FR-NOTE-002).
   final VoidCallback onNote;
+
+  /// The names of study colours: the menu shows the markup's (FR-MARK-011).
+  final StudyColourLabels? colourLabels;
   final DateTime Function() clock;
 
   void _lock(TextMarkup markup, {required bool locked}) {
@@ -103,11 +108,15 @@ class MarkupMenu extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     // FollowView, not a ListenableBuilder: the reader notifies while it is
     // laid out when its size changes (#304).
-    return FollowView(
+    final follow = FollowView(
       view: reader.repaint,
       builder: (context) {
         final markup = _markup;
         if (markup == null) return const SizedBox.shrink();
+        final label = switch (markup.color) {
+          final colour? => colourLabels?.of(colour),
+          null => null,
+        };
         final rect = reader.documentRect(page, markup.rect);
         if (rect == null) return const SizedBox.shrink();
         final screen = Rect.fromPoints(
@@ -124,96 +133,100 @@ class MarkupMenu extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Row(
               mainAxisSize: MainAxisSize.min,
-              children: markup.isLocked
-                  ? [
-                      if (hasMarkupNote(markup))
+              children: [
+                if (label != null) _ColourLabelText(label),
+                ...markup.isLocked
+                    ? [
+                        if (hasMarkupNote(markup))
+                          IconButton(
+                            icon: const Icon(TablerIcons.dotsCircleHorizontal),
+                            tooltip: l10n.toolNote,
+                            onPressed: onNote,
+                          ),
                         IconButton(
+                          icon: const Icon(TablerIcons.lockOpen),
+                          tooltip: l10n.annotationUnlock,
+                          onPressed: () => _lock(markup, locked: false),
+                        ),
+                        IconButton(
+                          icon: const Icon(TablerIcons.x),
+                          tooltip: l10n.selectionClose,
+                          onPressed: onClose,
+                        ),
+                      ]
+                    : [
+                        // An area highlight covers no words to underline.
+                        for (final kind in MarkupKind.values)
+                          if (!markup.area || kind == markup.kind)
+                            IconButton(
+                              icon: ToolGlyph(
+                                tool: markupToolOf(kind),
+                                colour: annotationColor(markup)
+                                    .withValues(alpha: 1),
+                                background: markup.kind == kind
+                                    ? colours.secondaryContainer
+                                    : colours.surfaceContainerHigh,
+                              ),
+                              tooltip: markupLabel(l10n, kind),
+                              isSelected: markup.kind == kind,
+                              style: IconButton.styleFrom(
+                                backgroundColor: markup.kind == kind
+                                    ? colours.secondaryContainer
+                                    : null,
+                              ),
+                              onPressed: markup.kind == kind
+                                  ? null
+                                  : () => unawaited(
+                                      apply(
+                                        UpdateAnnotation(
+                                          before: markup,
+                                          after: markup.copyWith(kind: kind),
+                                        ),
+                                      ),
+                                    ),
+                            ),
+                        const SizedBox(
+                          height: 28,
+                          child: VerticalDivider(width: 9),
+                        ),
+                        IconButton(
+                          // The mark a markup with a note shows on the page.
                           icon: const Icon(TablerIcons.dotsCircleHorizontal),
                           tooltip: l10n.toolNote,
                           onPressed: onNote,
                         ),
-                      IconButton(
-                        icon: const Icon(TablerIcons.lockOpen),
-                        tooltip: l10n.annotationUnlock,
-                        onPressed: () => _lock(markup, locked: false),
-                      ),
-                      IconButton(
-                        icon: const Icon(TablerIcons.x),
-                        tooltip: l10n.selectionClose,
-                        onPressed: onClose,
-                      ),
-                    ]
-                  : [
-                      // An area highlight covers no words to underline.
-                      for (final kind in MarkupKind.values)
-                        if (!markup.area || kind == markup.kind)
-                          IconButton(
-                            icon: ToolGlyph(
-                              tool: markupToolOf(kind),
-                              colour: annotationColor(markup)
-                                  .withValues(alpha: 1),
-                              background: markup.kind == kind
-                                  ? colours.secondaryContainer
-                                  : colours.surfaceContainerHigh,
+                        IconButton(
+                          icon: const Icon(TablerIcons.palette),
+                          tooltip: l10n.toolStyle,
+                          onPressed: () => unawaited(
+                            showMarkupStylePanel(
+                              context,
+                              markup: () => _markup,
+                              apply: apply,
+                              colourLabels: colourLabels,
                             ),
-                            tooltip: markupLabel(l10n, kind),
-                            isSelected: markup.kind == kind,
-                            style: IconButton.styleFrom(
-                              backgroundColor: markup.kind == kind
-                                  ? colours.secondaryContainer
-                                  : null,
-                            ),
-                            onPressed: markup.kind == kind
-                                ? null
-                                : () => unawaited(
-                                    apply(
-                                      UpdateAnnotation(
-                                        before: markup,
-                                        after: markup.copyWith(kind: kind),
-                                      ),
-                                    ),
-                                  ),
-                          ),
-                      const SizedBox(
-                        height: 28,
-                        child: VerticalDivider(width: 9),
-                      ),
-                      IconButton(
-                        // The mark a markup with a note shows on the page.
-                        icon: const Icon(TablerIcons.dotsCircleHorizontal),
-                        tooltip: l10n.toolNote,
-                        onPressed: onNote,
-                      ),
-                      IconButton(
-                        icon: const Icon(TablerIcons.palette),
-                        tooltip: l10n.toolStyle,
-                        onPressed: () => unawaited(
-                          showMarkupStylePanel(
-                            context,
-                            markup: () => _markup,
-                            apply: apply,
                           ),
                         ),
-                      ),
-                      IconButton(
-                        icon: const Icon(TablerIcons.lock),
-                        tooltip: l10n.annotationLock,
-                        onPressed: () => _lock(markup, locked: true),
-                      ),
-                      IconButton(
-                        icon: const Icon(TablerIcons.trash),
-                        tooltip: l10n.markupDelete,
-                        onPressed: () {
-                          onClose();
-                          unawaited(apply(DeleteAnnotations([markup])));
-                        },
-                      ),
-                      IconButton(
-                        icon: const Icon(TablerIcons.x),
-                        tooltip: l10n.selectionClose,
-                        onPressed: onClose,
-                      ),
-                    ],
+                        IconButton(
+                          icon: const Icon(TablerIcons.lock),
+                          tooltip: l10n.annotationLock,
+                          onPressed: () => _lock(markup, locked: true),
+                        ),
+                        IconButton(
+                          icon: const Icon(TablerIcons.trash),
+                          tooltip: l10n.markupDelete,
+                          onPressed: () {
+                            onClose();
+                            unawaited(apply(DeleteAnnotations([markup])));
+                          },
+                        ),
+                        IconButton(
+                          icon: const Icon(TablerIcons.x),
+                          tooltip: l10n.selectionClose,
+                          onPressed: onClose,
+                        ),
+                      ],
+              ],
             ),
           ),
         );
@@ -232,7 +245,35 @@ class MarkupMenu extends StatelessWidget {
         );
       },
     );
+    final labels = colourLabels;
+    if (labels == null) return follow;
+    return ValueListenableBuilder(
+      valueListenable: labels,
+      builder: (context, _, _) => follow,
+    );
   }
+}
+
+/// The label of the markup's colour at the start of its menu (FR-MARK-011).
+class _ColourLabelText extends StatelessWidget {
+  const _ColourLabelText(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 120),
+    child: Padding(
+      padding: const EdgeInsets.only(left: 12, right: 4),
+      child: Text(
+        label,
+        key: const ValueKey('markup-colour-label'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.labelLarge,
+      ),
+    ),
+  );
 }
 
 /// The note of a markup under its menu (FR-NOTE-002): its first lines; a
@@ -278,8 +319,13 @@ Future<void> showMarkupStylePanel(
   BuildContext context, {
   required TextMarkup? Function() markup,
   required Future<void> Function(AnnotationCommand) apply,
+  StudyColourLabels? colourLabels,
 }) {
-  final panel = _MarkupStylePanel(markup: markup, apply: apply);
+  final panel = _MarkupStylePanel(
+    markup: markup,
+    apply: apply,
+    colourLabels: colourLabels,
+  );
   if (MediaQuery.sizeOf(context).width < compactToolbarWidth) {
     return showModalBottomSheet<void>(
       context: context,
@@ -300,10 +346,15 @@ Future<void> showMarkupStylePanel(
 }
 
 class _MarkupStylePanel extends StatefulWidget {
-  const _MarkupStylePanel({required this.markup, required this.apply});
+  const _MarkupStylePanel({
+    required this.markup,
+    required this.apply,
+    this.colourLabels,
+  });
 
   final TextMarkup? Function() markup;
   final Future<void> Function(AnnotationCommand) apply;
+  final StudyColourLabels? colourLabels;
 
   @override
   State<_MarkupStylePanel> createState() => _MarkupStylePanelState();
@@ -377,57 +428,31 @@ class _MarkupStylePanelState extends State<_MarkupStylePanel> {
           const SizedBox(height: 16),
           Text(l10n.toolStyleColour, style: text.labelLarge),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (final swatch in presetSwatchesFor(
-                highlights: markup.kind == MarkupKind.highlight,
-              ))
-                InkResponse(
-                  key: ValueKey('markup-swatch-$swatch'),
-                  onTap: () =>
-                      _change((m) => m.copyWith(color: swatch & 0xFFFFFF)),
-                  radius: 22,
-                  child: Semantics(
-                    button: true,
-                    selected: swatch == colour,
-                    label:
-                        '#${(swatch & 0xffffff).toRadixString(16).padLeft(6, '0')}',
-                    child: Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Color(swatch),
-                        border: Border.all(
-                          color: swatch == colour
-                              ? Theme.of(context).colorScheme.primary
-                              : Theme.of(context).colorScheme.outlineVariant,
-                          width: swatch == colour ? 3 : 1,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              IconButton.filledTonal(
-                icon: const Icon(TablerIcons.colorPicker),
-                tooltip: l10n.toolStyleCustomColour,
-                onPressed: () async {
-                  final picked = await showColourPicker(
-                    context,
-                    initial: Color(colour),
-                    title: l10n.toolStyleCustomColour,
+          ColourSwatches(
+            keyPrefix: 'markup-',
+            colours: presetSwatchesFor(
+              highlights: markup.kind == MarkupKind.highlight,
+            ),
+            selected: colour,
+            labels: widget.colourLabels,
+            onPick: (swatch) =>
+                _change((m) => m.copyWith(color: swatch & 0xFFFFFF)),
+            trailing: IconButton.filledTonal(
+              icon: const Icon(TablerIcons.colorPicker),
+              tooltip: l10n.toolStyleCustomColour,
+              onPressed: () async {
+                final picked = await showColourPicker(
+                  context,
+                  initial: Color(colour),
+                  title: l10n.toolStyleCustomColour,
+                );
+                if (picked != null) {
+                  _change(
+                    (m) => m.copyWith(color: picked.toARGB32() & 0xFFFFFF),
                   );
-                  if (picked != null) {
-                    _change(
-                      (m) => m.copyWith(color: picked.toARGB32() & 0xFFFFFF),
-                    );
-                  }
-                },
-              ),
-            ],
+                }
+              },
+            ),
           ),
           const SizedBox(height: 16),
           Row(

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../src/doxa_theme.dart';
 import '../../src/icons/tabler_icons.g.dart';
+import '../annotate/annotation_tools.dart' show StudyColourLabels;
 import '../library/library_database.dart';
 import 'annotation_review_panel.dart';
 import 'reader_bookmarks.dart';
@@ -23,6 +24,7 @@ class ReaderSidePanel extends StatefulWidget {
     this.onShowAnnotation,
     this.applyAnnotations,
     this.exportAnnotations,
+    this.colourLabels,
     this.onClose,
   });
 
@@ -40,6 +42,10 @@ class ReaderSidePanel extends StatefulWidget {
 
   /// Exports the review panel's selection (FR-ANNO-005).
   final ValueChanged<List<Annotation>>? exportAnnotations;
+
+  /// The names of study colours, for the Annotations tab's filters and
+  /// rows (FR-MARK-011).
+  final StudyColourLabels? colourLabels;
 
   /// On phones the panel shows a back button that closes the route.
   final VoidCallback? onClose;
@@ -140,18 +146,29 @@ class _ReaderSidePanelState extends State<ReaderSidePanel> {
             child: switch (tab) {
               _PanelTab.bookmarks => _bookmarkList(l10n, bookmarks!),
               _PanelTab.contents => _contents(l10n),
-              _PanelTab.annotations => AnnotationReviewPanel(
-                controller: widget.controller,
-                onShow: onShowAnnotation!,
-                apply: widget.applyAnnotations,
-                onExport: widget.exportAnnotations,
-              ),
+              _PanelTab.annotations => switch (widget.colourLabels) {
+                final labels? => ValueListenableBuilder(
+                  valueListenable: labels,
+                  builder: (context, names, _) =>
+                      _review(onShowAnnotation!, names),
+                ),
+                null => _review(onShowAnnotation!, const {}),
+              },
             },
           ),
         ],
       ),
     );
   }
+
+  Widget _review(ValueChanged<Annotation> onShow, Map<int, String> labels) =>
+      AnnotationReviewPanel(
+        controller: widget.controller,
+        onShow: onShow,
+        apply: widget.applyAnnotations,
+        onExport: widget.exportAnnotations,
+        colourLabels: labels,
+      );
 
   Widget _bookmarkList(AppLocalizations l10n, ReaderBookmarks bookmarks) =>
       StreamBuilder<List<BookmarkRow>>(
