@@ -280,10 +280,11 @@ void main() {
     await tester.tap(hl);
     await settle(tester);
     expect(
-      tester
-          .widget<Text>(find.byKey(const ValueKey('markup-colour-label')))
-          .data,
-      'Exam',
+      find.descendant(
+        of: find.byKey(const ValueKey('markup-colour-label')),
+        matching: find.text('Exam'),
+      ),
+      findsOneWidget,
     );
     await tester.pumpWidget(const SizedBox.shrink());
   });
