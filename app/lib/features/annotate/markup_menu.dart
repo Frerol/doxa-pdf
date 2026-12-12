@@ -134,7 +134,11 @@ class MarkupMenu extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (label != null) _ColourLabelText(label),
+                if (label != null)
+                  ColourLabelText(
+                    label,
+                    key: const ValueKey('markup-colour-label'),
+                  ),
                 ...markup.isLocked
                     ? [
                         if (hasMarkupNote(markup))
@@ -252,28 +256,6 @@ class MarkupMenu extends StatelessWidget {
       builder: (context, _, _) => follow,
     );
   }
-}
-
-/// The label of the markup's colour at the start of its menu (FR-MARK-011).
-class _ColourLabelText extends StatelessWidget {
-  const _ColourLabelText(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 120),
-    child: Padding(
-      padding: const EdgeInsets.only(left: 12, right: 4),
-      child: Text(
-        label,
-        key: const ValueKey('markup-colour-label'),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.labelLarge,
-      ),
-    ),
-  );
 }
 
 /// The note of a markup under its menu (FR-NOTE-002): its first lines; a
