@@ -83,92 +83,92 @@ class LassoMenu extends StatelessWidget {
         // Room for the rotation handle above the box.
         below: 0,
       ),
-      child: Material(
-        key: const ValueKey('lasso-menu'),
-        elevation: 4,
-        borderRadius: BorderRadius.circular(24),
-        color: colours.surfaceContainerHigh,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_sharedLabel(selection) case final label?)
-                ColourLabelText(
-                  label,
-                  key: const ValueKey('lasso-colour-label'),
-                ),
-              IconButton(
-                icon: const Icon(TablerIcons.palette),
-                tooltip: l10n.toolStyle,
-                onPressed: () => unawaited(
-                  showLassoStylePanel(
-                    context,
-                    lasso: lasso,
-                    apply: apply,
-                    colourLabels: tools.colourLabels,
+      child: withColourLabel(
+        _sharedLabel(selection),
+        key: const ValueKey('lasso-colour-label'),
+        child: Material(
+          key: const ValueKey('lasso-menu'),
+          elevation: 4,
+          borderRadius: BorderRadius.circular(24),
+          color: colours.surfaceContainerHigh,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: const Icon(TablerIcons.palette),
+                  tooltip: l10n.toolStyle,
+                  onPressed: () => unawaited(
+                    showLassoStylePanel(
+                      context,
+                      lasso: lasso,
+                      apply: apply,
+                      colourLabels: tools.colourLabels,
+                    ),
                   ),
                 ),
-              ),
-              // Snapping is also in the lasso tool's options.
-              ListenableBuilder(
-                listenable: tools,
-                builder: (context, _) => IconButton(
-                  key: const ValueKey('lasso-snap'),
-                  icon: const Icon(TablerIcons.angle),
-                  tooltip: l10n.lassoRotationSnap,
-                  isSelected: tools.lassoRotationSnap,
-                  style: IconButton.styleFrom(
-                    backgroundColor: tools.lassoRotationSnap
-                        ? colours.secondaryContainer
-                        : null,
+                // Snapping is also in the lasso tool's options.
+                ListenableBuilder(
+                  listenable: tools,
+                  builder: (context, _) => IconButton(
+                    key: const ValueKey('lasso-snap'),
+                    icon: const Icon(TablerIcons.angle),
+                    tooltip: l10n.lassoRotationSnap,
+                    isSelected: tools.lassoRotationSnap,
+                    style: IconButton.styleFrom(
+                      backgroundColor: tools.lassoRotationSnap
+                          ? colours.secondaryContainer
+                          : null,
+                    ),
+                    onPressed: () =>
+                        tools.lassoRotationSnap = !tools.lassoRotationSnap,
                   ),
-                  onPressed: () =>
-                      tools.lassoRotationSnap = !tools.lassoRotationSnap,
                 ),
-              ),
-              IconButton(
-                icon: const Icon(TablerIcons.copy),
-                tooltip: l10n.selectionCopy,
-                onPressed: () {
-                  tools.clipboard = List.unmodifiable(selection.annotations);
-                  ScaffoldMessenger.maybeOf(context)
-                      ?.showSnackBar(SnackBar(content: Text(l10n.lassoCopied)));
-                },
-              ),
-              IconButton(
-                icon: const Icon(TablerIcons.stackForward),
-                tooltip: l10n.lassoBringForward,
-                onPressed: () => _reorder(selection, forward: true),
-              ),
-              IconButton(
-                icon: const Icon(TablerIcons.stackBackward),
-                tooltip: l10n.lassoSendBack,
-                onPressed: () => _reorder(selection, forward: false),
-              ),
-              IconButton(
-                icon: const Icon(TablerIcons.lock),
-                tooltip: l10n.annotationLock,
-                // The lasso never holds locked annotations: it lets go.
-                onPressed: () {
-                  lasso.clear();
-                  final command = lockCommand(
-                    selection.annotations,
-                    locked: true,
-                    now: DateTime.now(),
-                  );
-                  if (command != null) unawaited(apply(command));
-                },
-              ),
-              IconButton(
-                icon: const Icon(TablerIcons.trash),
-                tooltip: l10n.markupDelete,
-                onPressed: () {
-                  lasso.clear();
-                  unawaited(apply(DeleteAnnotations(selection.annotations)));
-                },
-              ),
-            ],
+                IconButton(
+                  icon: const Icon(TablerIcons.copy),
+                  tooltip: l10n.selectionCopy,
+                  onPressed: () {
+                    tools.clipboard = List.unmodifiable(selection.annotations);
+                    ScaffoldMessenger.maybeOf(
+                      context,
+                    )?.showSnackBar(SnackBar(content: Text(l10n.lassoCopied)));
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(TablerIcons.stackForward),
+                  tooltip: l10n.lassoBringForward,
+                  onPressed: () => _reorder(selection, forward: true),
+                ),
+                IconButton(
+                  icon: const Icon(TablerIcons.stackBackward),
+                  tooltip: l10n.lassoSendBack,
+                  onPressed: () => _reorder(selection, forward: false),
+                ),
+                IconButton(
+                  icon: const Icon(TablerIcons.lock),
+                  tooltip: l10n.annotationLock,
+                  // The lasso never holds locked annotations: it lets go.
+                  onPressed: () {
+                    lasso.clear();
+                    final command = lockCommand(
+                      selection.annotations,
+                      locked: true,
+                      now: DateTime.now(),
+                    );
+                    if (command != null) unawaited(apply(command));
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(TablerIcons.trash),
+                  tooltip: l10n.markupDelete,
+                  onPressed: () {
+                    lasso.clear();
+                    unawaited(apply(DeleteAnnotations(selection.annotations)));
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -513,23 +513,52 @@ class _FollowViewState extends State<FollowView> {
   Widget build(BuildContext context) => widget.builder(context);
 }
 
-/// The label of a colour at the start of a floating menu (FR-MARK-011).
-class ColourLabelText extends StatelessWidget {
-  const ColourLabelText(this.label, {super.key});
+/// [child], a floating menu, under a small tag with [label], the name of
+/// its colour (FR-MARK-011), at its start: the tag keeps the menu as wide
+/// as without it (maintainer decision 2026-12-12). Without a label, the
+/// menu alone.
+Widget withColourLabel(
+  String? label, {
+  required Key key,
+  required Widget child,
+}) {
+  if (label == null) return child;
+  return Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      ColourLabelTag(label, key: key),
+      const SizedBox(height: 6),
+      child,
+    ],
+  );
+}
+
+/// The name of a colour above a floating menu (FR-MARK-011).
+class ColourLabelTag extends StatelessWidget {
+  const ColourLabelTag(this.label, {super.key});
 
   final String label;
 
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 120),
-    child: Padding(
-      padding: const EdgeInsets.only(left: 12, right: 4),
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.labelLarge,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 240),
+      child: Material(
+        elevation: 4,
+        borderRadius: BorderRadius.circular(12),
+        color: theme.colorScheme.surfaceContainerHigh,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelLarge,
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

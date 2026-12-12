@@ -200,10 +200,16 @@ void _darkSwatchTest() {
       'Definition',
     );
 
+    final bar = find.byKey(const ValueKey('lasso-menu'));
+    final labelledWidth = tester.getSize(bar).width;
+
     // Two colours have no one label.
     lasso.select(0, [marker('a', yellow), marker('b', green)]);
     await tester.pumpAndSettle();
     expect(label, findsNothing);
+    // The label sits above the bar, so it never widens it (it would not
+    // fit beside the docked panel).
+    expect(tester.getSize(bar).width, labelledWidth);
 
     await tester.tap(find.byTooltip('Style'));
     await tester.pumpAndSettle();

@@ -134,11 +134,6 @@ class MarkupMenu extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (label != null)
-                  ColourLabelText(
-                    label,
-                    key: const ValueKey('markup-colour-label'),
-                  ),
                 ...markup.isLocked
                     ? [
                         if (hasMarkupNote(markup))
@@ -236,16 +231,20 @@ class MarkupMenu extends StatelessWidget {
         );
         return CustomSingleChildLayout(
           delegate: FloatingBarLayout(screen, MediaQuery.paddingOf(context)),
-          child: hasMarkupNote(markup)
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    menu,
-                    const SizedBox(height: 8),
-                    _NoteCard(text: markup.contents!.trim(), onTap: onNote),
-                  ],
-                )
-              : menu,
+          child: withColourLabel(
+            label,
+            key: const ValueKey('markup-colour-label'),
+            child: hasMarkupNote(markup)
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      menu,
+                      const SizedBox(height: 8),
+                      _NoteCard(text: markup.contents!.trim(), onTap: onNote),
+                    ],
+                  )
+                : menu,
+          ),
         );
       },
     );
