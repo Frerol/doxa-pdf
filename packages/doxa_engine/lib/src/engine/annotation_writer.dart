@@ -52,7 +52,7 @@ final class AnnotationWriter {
             'Already on page ${annotation.pageIndex}: ${annotation.id}',
           );
         }
-        _create(page, annotation);
+        _create(page, annotation, doc);
       });
     }
   }
@@ -60,45 +60,46 @@ final class AnnotationWriter {
   /// Changes the annotation with [annotation]'s id to match it, and
   /// returns it as the page now holds it. A foreign annotation without
   /// `/NM` gets one, so its id changes.
-  Annotation update(Pointer<fpdf_document_t__> doc, Annotation annotation) =>
-      _onPage(doc, annotation.pageIndex, (page) {
-        final pageIndex = annotation.pageIndex;
-        final index = _find(page, pageIndex, annotation.id);
-        if (index == null) {
-          throw PdfEngineException(
-            EngineErrorKind.unknownAnnotation,
-            'Not on page $pageIndex: ${annotation.id}',
-          );
-        }
-        final current = _readAt(page, pageIndex, index)!;
-        if (current.byDoxa) {
-          if (!annotation.byDoxa ||
-              annotation.runtimeType != current.runtimeType) {
-            throw PdfEngineException(
-              EngineErrorKind.unsupportedEdit,
-              'A Doxa annotation keeps its kind: ${annotation.id}',
-            );
-          }
-          // Doxa's own annotations hold nothing Doxa did not write, so a
-          // rebuild loses nothing.
-          final tail = _ownedFrom(page, pageIndex, index + 1);
-          _rebuild(page, [index, ...tail.keys], [annotation, ...tail.values]);
-          final rebuilt = _find(page, pageIndex, annotation.id)!;
-          return _readAt(page, pageIndex, rebuilt)!;
-        }
-        final annot = _pdf.FPDFPage_GetAnnot(page, index);
-        try {
-          _patchForeign(annot, current, annotation);
-          final id = _reader.idOf(annot, pageIndex, index);
-          return _reader.readOne(annot, pageIndex, index) ??
-              (throw PdfEngineException(
-                EngineErrorKind.documentError,
-                'Cannot read back $id',
-              ));
-        } finally {
-          _pdf.FPDFPage_CloseAnnot(annot);
-        }
-      });
+  Annotation update(
+    Pointer<fpdf_document_t__> doc,
+    Annotation annotation,
+  ) => _onPage(doc, annotation.pageIndex, (page) {
+    final pageIndex = annotation.pageIndex;
+    final index = _find(page, pageIndex, annotation.id);
+    if (index == null) {
+      throw PdfEngineException(
+        EngineErrorKind.unknownAnnotation,
+        'Not on page $pageIndex: ${annotation.id}',
+      );
+    }
+    final current = _readAt(page, pageIndex, index)!;
+    if (current.byDoxa) {
+      if (!annotation.byDoxa || annotation.runtimeType != current.runtimeType) {
+        throw PdfEngineException(
+          EngineErrorKind.unsupportedEdit,
+          'A Doxa annotation keeps its kind: ${annotation.id}',
+        );
+      }
+      // Doxa's own annotations hold nothing Doxa did not write, so a
+      // rebuild loses nothing.
+      final tail = _ownedFrom(page, pageIndex, index + 1);
+      _rebuild(page, [index, ...tail.keys], [annotation, ...tail.values], doc);
+      final rebuilt = _find(page, pageIndex, annotation.id)!;
+      return _readAt(page, pageIndex, rebuilt)!;
+    }
+    final annot = _pdf.FPDFPage_GetAnnot(page, index);
+    try {
+      _patchForeign(annot, current, annotation);
+      final id = _reader.idOf(annot, pageIndex, index);
+      return _reader.readOne(annot, pageIndex, index) ??
+          (throw PdfEngineException(
+            EngineErrorKind.documentError,
+            'Cannot read back $id',
+          ));
+    } finally {
+      _pdf.FPDFPage_CloseAnnot(annot);
+    }
+  });
 
   /// Rebuilds Doxa's annotations in [ids] order on the editing page.
   void reorder(
@@ -120,7 +121,7 @@ final class AnnotationWriter {
     if (ids.indexed.every((entry) => entry.$2 == current[entry.$1].id)) {
       return;
     }
-    _rebuild(page, owned.keys, ids.map((id) => byId[id]!));
+    _rebuild(page, owned.keys, ids.map((id) => byId[id]!), doc);
   });
 
   Map<int, Annotation> _ownedFrom(_Page page, int pageIndex, int start) {
@@ -144,11 +145,12 @@ final class AnnotationWriter {
     _Page page,
     Iterable<int> originals,
     Iterable<Annotation> replacements,
+    Pointer<fpdf_document_t__> doc,
   ) {
     final count = _pdf.FPDFPage_GetAnnotCount(page);
     try {
       for (final annotation in replacements) {
-        _create(page, annotation);
+        _create(page, annotation, doc);
       }
     } catch (_) {
       final added = _pdf.FPDFPage_GetAnnotCount(page) - count;
@@ -326,7 +328,11 @@ final class AnnotationWriter {
     }
   }
 
-  void _create(_Page page, Annotation annotation) {
+  void _create(
+    _Page page,
+    Annotation annotation,
+    Pointer<fpdf_document_t__> doc,
+  ) {
     switch (annotation) {
       case TextMarkup():
         _createMarkup(page, annotation);
@@ -336,6 +342,8 @@ final class AnnotationWriter {
         _createNote(page, annotation);
       case ShapeAnnotation():
         _createShape(page, annotation);
+      case StampAnnotation():
+        _createStamp(page, annotation, doc);
       case OtherAnnotation():
         throw PdfEngineException(
           EngineErrorKind.unsupportedEdit,
@@ -651,6 +659,406 @@ final class AnnotationWriter {
 
   static String _hexOf(int rgb) =>
       (rgb & 0xFFFFFF).toRadixString(16).padLeft(6, '0');
+
+  /// A stamp (FR-NOTE-006): a symbol as vector paths, or a rounded frame
+  /// with the text in Helvetica-Bold. Every dictionary value comes first;
+  /// the appearance is page objects appended last, as for ink (ADR-0008).
+  void _createStamp(
+    _Page page,
+    StampAnnotation stamp,
+    Pointer<fpdf_document_t__> doc,
+  ) {
+    if (stamp.symbol == null && !stampTextFitsStandardFont(stamp.text!)) {
+      throw ArgumentError.value(
+        stamp.text,
+        'text',
+        'Not in Helvetica-Bold\'s standard encoding',
+      );
+    }
+    final annot = _pdf.FPDFPage_CreateAnnot(page, FPDF_ANNOT_STAMP);
+    _check(annot != nullptr, 'CreateAnnot');
+    try {
+      _setRect(annot, stamp.rect);
+      final color = stamp.color ?? 0x000000;
+      _setColor(annot, color, stamp.opacity);
+      _setCommon(annot, stamp);
+      _setString(annot, DoxaMarker.colorKey, _hexOf(color));
+      _setString(annot, DoxaMarker.stampKey, stamp.stampMarker);
+      switch (stamp.symbol) {
+        case final symbol?:
+          _setStampSymbol(annot, stamp, symbol, color);
+        case null:
+          _setStampText(annot, stamp, doc, color);
+      }
+    } finally {
+      _pdf.FPDFPage_CloseAnnot(annot);
+    }
+  }
+
+  static int _alpha(double opacity) => (opacity.clamp(0.0, 1.0) * 255).round();
+
+  /// The symbol drawn in a square of [StampAnnotation.rect]'s smaller side,
+  /// centred in the rectangle, as original geometry in [color].
+  void _setStampSymbol(
+    _Annot annot,
+    StampAnnotation stamp,
+    StampSymbol symbol,
+    int color,
+  ) {
+    final r = stamp.rect.normalized();
+    final side = math.min(r.width, r.height);
+    if (!(side > 0)) return;
+    final cx = (r.left + r.right) / 2, cy = (r.bottom + r.top) / 2;
+    final left = cx - side / 2, bottom = cy - side / 2;
+    PdfPoint p(double fx, double fy) =>
+        PdfPoint(left + fx * side, bottom + fy * side);
+    final width = 0.12 * side;
+    final alpha = _alpha(stamp.opacity);
+    switch (symbol) {
+      case StampSymbol.check:
+        _appendStrokePath(annot, p(0.16, 0.52), color, alpha, width, (path) {
+          _lineTo(path, p(0.40, 0.26));
+          _lineTo(path, p(0.84, 0.76));
+        });
+      case StampSymbol.cross:
+        _appendStrokePath(annot, p(0.24, 0.24), color, alpha, width, (path) {
+          _lineTo(path, p(0.76, 0.76));
+          _moveTo(path, p(0.24, 0.76));
+          _lineTo(path, p(0.76, 0.24));
+        });
+      case StampSymbol.question:
+        _appendStrokePath(annot, p(0.30, 0.70), color, alpha, width, (path) {
+          _bezierTo(path, p(0.30, 0.92), p(0.70, 0.92), p(0.70, 0.70));
+          _bezierTo(path, p(0.70, 0.56), p(0.52, 0.56), p(0.52, 0.42));
+          _lineTo(path, p(0.52, 0.34));
+        });
+        _appendFilledDot(annot, p(0.52, 0.18), 0.07 * side, color, alpha);
+      case StampSymbol.exclamation:
+        _appendStrokePath(annot, p(0.50, 0.76), color, alpha, width, (path) {
+          _lineTo(path, p(0.50, 0.36));
+        });
+        _appendFilledDot(annot, p(0.50, 0.18), 0.07 * side, color, alpha);
+    }
+  }
+
+  /// A rounded frame inset by half its 6 %-of-height stroke, with a corner
+  /// radius of 20 % of the height, and the text inside it.
+  void _setStampText(
+    _Annot annot,
+    StampAnnotation stamp,
+    Pointer<fpdf_document_t__> doc,
+    int color,
+  ) {
+    final r = stamp.rect.normalized();
+    if (!(r.width > 0) || !(r.height > 0)) return;
+    final alpha = _alpha(stamp.opacity);
+    final stroke = 0.06 * r.height;
+    final inset = stroke / 2;
+    final frame = PdfRect(
+      r.left + inset,
+      r.bottom + inset,
+      r.right - inset,
+      r.top - inset,
+    ).normalized();
+    if (frame.width > 0 && frame.height > 0) {
+      final radius = math.min(
+        0.20 * r.height,
+        math.min(frame.width, frame.height) / 2,
+      );
+      _appendRoundedFrame(annot, frame, radius, color, alpha, stroke);
+    }
+
+    final padding = 0.15 * r.height;
+    final availableWidth = r.width - 2 * padding;
+    final availableHeight = r.height - 2 * padding;
+    if (!(availableWidth > 0) || !(availableHeight > 0)) return;
+    _appendStampTextObject(
+      annot,
+      doc,
+      stamp.text!,
+      r,
+      availableWidth,
+      availableHeight,
+      color,
+      alpha,
+    );
+  }
+
+  /// A rounded rectangle path stroked with [width] points.
+  void _appendRoundedFrame(
+    _Annot annot,
+    PdfRect frame,
+    double radius,
+    int color,
+    int alpha,
+    double width,
+  ) {
+    final l = frame.left, b = frame.bottom;
+    final right = frame.right, t = frame.top;
+    final rr = right - radius, lr = l + radius;
+    final tb = b + radius, tt = t - radius;
+    const k = 0.5523;
+    final c = k * radius;
+    _appendStrokePath(annot, PdfPoint(lr, t), color, alpha, width, (path) {
+      _lineTo(path, PdfPoint(rr, t));
+      _bezierTo(
+        path,
+        PdfPoint(rr + c, t),
+        PdfPoint(right, tt + c),
+        PdfPoint(right, tt),
+      );
+      _lineTo(path, PdfPoint(right, tb));
+      _bezierTo(
+        path,
+        PdfPoint(right, tb - c),
+        PdfPoint(rr + c, b),
+        PdfPoint(rr, b),
+      );
+      _lineTo(path, PdfPoint(lr, b));
+      _bezierTo(
+        path,
+        PdfPoint(lr - c, b),
+        PdfPoint(l, tb - c),
+        PdfPoint(l, tb),
+      );
+      _lineTo(path, PdfPoint(l, tt));
+      _bezierTo(
+        path,
+        PdfPoint(l, tt + c),
+        PdfPoint(lr - c, t),
+        PdfPoint(lr, t),
+      );
+      _check(_pdf.FPDFPath_Close(path) != 0, 'Path_Close');
+    });
+  }
+
+  /// [text] in Helvetica-Bold, scaled to the largest size that fits inside
+  /// [rect] with the given padding, centred, in [color].
+  void _appendStampTextObject(
+    _Annot annot,
+    Pointer<fpdf_document_t__> doc,
+    String text,
+    PdfRect rect,
+    double availableWidth,
+    double availableHeight,
+    int color,
+    int alpha,
+  ) {
+    final name = 'Helvetica-Bold'.toNativeUtf8().cast<Char>();
+    Pointer<fpdf_font_t__> font = nullptr;
+    try {
+      font = _pdf.FPDFText_LoadStandardFont(doc, name);
+      _check(font != nullptr, 'LoadStandardFont');
+      // Created at size 1 so its natural bounds give the scale.
+      final object = _pdf.FPDFPageObj_CreateTextObj(doc, font, 1);
+      _check(object != nullptr, 'CreateTextObj');
+      var appended = false;
+      try {
+        final utf16 = text.toNativeUtf16().cast<UnsignedShort>();
+        try {
+          _check(_pdf.FPDFText_SetText(object, utf16) != 0, 'Text_SetText');
+        } finally {
+          calloc.free(utf16);
+        }
+        final left = calloc<Float>(), bottom = calloc<Float>();
+        final right = calloc<Float>(), top = calloc<Float>();
+        try {
+          _check(
+            _pdf.FPDFPageObj_GetBounds(object, left, bottom, right, top) != 0,
+            'PageObj_GetBounds',
+          );
+          final width = right.value - left.value;
+          final height = top.value - bottom.value;
+          if (width > 0 && height > 0) {
+            final scale = math.min(
+              availableWidth / width,
+              availableHeight / height,
+            );
+            final cx = (left.value + right.value) / 2;
+            final cy = (bottom.value + top.value) / 2;
+            _pdf.FPDFPageObj_Transform(
+              object,
+              scale,
+              0,
+              0,
+              scale,
+              (rect.left + rect.right) / 2 - scale * cx,
+              (rect.bottom + rect.top) / 2 - scale * cy,
+            );
+          }
+        } finally {
+          calloc
+            ..free(left)
+            ..free(bottom)
+            ..free(right)
+            ..free(top);
+        }
+        _check(
+          _pdf.FPDFPageObj_SetFillColor(
+                object,
+                color >> 16 & 0xFF,
+                color >> 8 & 0xFF,
+                color & 0xFF,
+                alpha,
+              ) !=
+              0,
+          'PageObj_SetFillColor',
+        );
+        appended = _pdf.FPDFAnnot_AppendObject(annot, object) != 0;
+        _check(appended, 'AppendObject');
+      } finally {
+        if (!appended) _pdf.FPDFPageObj_Destroy(object);
+      }
+    } finally {
+      if (font != nullptr) _pdf.FPDFFont_Close(font);
+      calloc.free(name);
+    }
+  }
+
+  /// A stroke-only path with round caps and joins: a check, a cross or the
+  /// hook of a question mark.
+  void _appendStrokePath(
+    _Annot annot,
+    PdfPoint start,
+    int color,
+    int alpha,
+    double width,
+    void Function(Pointer<fpdf_pageobject_t__> path) draw,
+  ) {
+    final path = _newPath(start);
+    var appended = false;
+    try {
+      draw(path);
+      _check(
+        _pdf.FPDFPath_SetDrawMode(path, FPDF_FILLMODE_NONE, 1) != 0,
+        'Path_SetDrawMode',
+      );
+      _check(
+        _pdf.FPDFPageObj_SetStrokeColor(
+              path,
+              color >> 16 & 0xFF,
+              color >> 8 & 0xFF,
+              color & 0xFF,
+              alpha,
+            ) !=
+            0,
+        'PageObj_SetStrokeColor',
+      );
+      _check(
+        _pdf.FPDFPageObj_SetStrokeWidth(path, width) != 0,
+        'PageObj_SetStrokeWidth',
+      );
+      _check(
+        _pdf.FPDFPageObj_SetLineCap(path, FPDF_LINECAP_ROUND) != 0,
+        'PageObj_SetLineCap',
+      );
+      _check(
+        _pdf.FPDFPageObj_SetLineJoin(path, FPDF_LINEJOIN_ROUND) != 0,
+        'PageObj_SetLineJoin',
+      );
+      appended = _pdf.FPDFAnnot_AppendObject(annot, path) != 0;
+      _check(appended, 'AppendObject');
+    } finally {
+      if (!appended) _pdf.FPDFPageObj_Destroy(path);
+    }
+  }
+
+  /// A filled circle, the dot of a question or exclamation mark.
+  void _appendFilledDot(
+    _Annot annot,
+    PdfPoint center,
+    double radius,
+    int color,
+    int alpha,
+  ) {
+    final path = _newPath(PdfPoint(center.x + radius, center.y));
+    var appended = false;
+    try {
+      const k = 0.5523;
+      final cx = center.x, cy = center.y, c = k * radius;
+      _bezierTo(
+        path,
+        PdfPoint(cx + radius, cy + c),
+        PdfPoint(cx + c, cy + radius),
+        PdfPoint(cx, cy + radius),
+      );
+      _bezierTo(
+        path,
+        PdfPoint(cx - c, cy + radius),
+        PdfPoint(cx - radius, cy + c),
+        PdfPoint(cx - radius, cy),
+      );
+      _bezierTo(
+        path,
+        PdfPoint(cx - radius, cy - c),
+        PdfPoint(cx - c, cy - radius),
+        PdfPoint(cx, cy - radius),
+      );
+      _bezierTo(
+        path,
+        PdfPoint(cx + c, cy - radius),
+        PdfPoint(cx + radius, cy - c),
+        PdfPoint(cx + radius, cy),
+      );
+      _check(_pdf.FPDFPath_Close(path) != 0, 'Path_Close');
+      _check(
+        _pdf.FPDFPath_SetDrawMode(path, FPDF_FILLMODE_WINDING, 0) != 0,
+        'Path_SetDrawMode',
+      );
+      _check(
+        _pdf.FPDFPageObj_SetFillColor(
+              path,
+              color >> 16 & 0xFF,
+              color >> 8 & 0xFF,
+              color & 0xFF,
+              alpha,
+            ) !=
+            0,
+        'PageObj_SetFillColor',
+      );
+      appended = _pdf.FPDFAnnot_AppendObject(annot, path) != 0;
+      _check(appended, 'AppendObject');
+    } finally {
+      if (!appended) _pdf.FPDFPageObj_Destroy(path);
+    }
+  }
+
+  Pointer<fpdf_pageobject_t__> _newPath(PdfPoint at) {
+    final path = _pdf.FPDFPageObj_CreateNewPath(_round(at.x), _round(at.y));
+    _check(path != nullptr, 'CreateNewPath');
+    return path;
+  }
+
+  void _moveTo(Pointer<fpdf_pageobject_t__> path, PdfPoint at) => _check(
+    _pdf.FPDFPath_MoveTo(path, _round(at.x), _round(at.y)) != 0,
+    'Path_MoveTo',
+  );
+
+  void _lineTo(Pointer<fpdf_pageobject_t__> path, PdfPoint at) => _check(
+    _pdf.FPDFPath_LineTo(path, _round(at.x), _round(at.y)) != 0,
+    'Path_LineTo',
+  );
+
+  void _bezierTo(
+    Pointer<fpdf_pageobject_t__> path,
+    PdfPoint c1,
+    PdfPoint c2,
+    PdfPoint end,
+  ) => _check(
+    _pdf.FPDFPath_BezierTo(
+          path,
+          _round(c1.x),
+          _round(c1.y),
+          _round(c2.x),
+          _round(c2.y),
+          _round(end.x),
+          _round(end.y),
+        ) !=
+        0,
+    'Path_BezierTo',
+  );
+
+  static double _round(double v) => (v * 100).roundToDouble() / 100;
 
   static String _channels(int rgb) => [
     for (final shift in [16, 8, 0])

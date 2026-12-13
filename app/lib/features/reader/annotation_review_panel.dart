@@ -46,6 +46,7 @@ IconData reviewKindIcon(ReviewKind kind) => switch (kind) {
   ReviewKind.note => TablerIcons.message,
   ReviewKind.rectangle => TablerIcons.square,
   ReviewKind.ellipse => TablerIcons.oval,
+  ReviewKind.stamp => TablerIcons.certificate,
   ReviewKind.other => TablerIcons.note,
 };
 
@@ -62,6 +63,7 @@ String reviewKindName(AppLocalizations l10n, ReviewKind kind) => switch (kind) {
   ReviewKind.note => l10n.reviewKindNote,
   ReviewKind.rectangle => l10n.reviewKindRectangle,
   ReviewKind.ellipse => l10n.reviewKindEllipse,
+  ReviewKind.stamp => l10n.reviewKindStamp,
   ReviewKind.other => l10n.reviewKindOther,
 };
 
@@ -158,6 +160,7 @@ class _AnnotationReviewPanelState extends State<AnnotationReviewPanel> {
               final InkAnnotation i => i.copyWith(color: rgb, modified: now),
               final TextNote n => n.copyWith(color: rgb, modified: now),
               final ShapeAnnotation s => s.copyWith(color: rgb, modified: now),
+              final StampAnnotation s => s.copyWith(color: rgb, modified: now),
               _ => a,
             },
           ),

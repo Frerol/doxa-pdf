@@ -67,6 +67,10 @@ abstract final class AnnotationJson {
         'fill': ?fill,
         if (lineStyle != InkLineStyle.solid) 'lineStyle': lineStyle.name,
       },
+      StampAnnotation(:final symbol, :final text) => {
+        if (symbol != null) 'symbol': symbol.name,
+        'text': ?text,
+      },
       OtherAnnotation() => const {},
     },
   };
@@ -208,6 +212,32 @@ abstract final class AnnotationJson {
                 orElse: () =>
                     throw FormatException('Unknown line style', styleName),
               ),
+        color: color,
+        opacity: opacity,
+        author: author,
+        contents: contents,
+        modified: modified,
+        flags: flags,
+        byDoxa: byDoxa,
+      );
+    }
+    if (byDoxa && subtype == 'Stamp') {
+      final symbolName = _optional<String>(map, 'symbol');
+      final text = _optional<String>(map, 'text');
+      final symbol = symbolName == null
+          ? null
+          : StampSymbol.values.asNameMap()[symbolName] ??
+                (throw FormatException('Unknown stamp symbol', symbolName));
+      if ((symbol == null) == (text == null) ||
+          (text != null && text.trim().isEmpty)) {
+        throw const FormatException('A stamp has a symbol or a text');
+      }
+      return StampAnnotation(
+        id: id,
+        pageIndex: pageIndex,
+        rect: rect,
+        symbol: symbol,
+        text: text,
         color: color,
         opacity: opacity,
         author: author,
