@@ -16,7 +16,7 @@ dependencies:
   doxa_engine: ^0.0.1
   doxa_ink: ^0.0.1
   doxa_platform: ^0.0.1
-  drift: ^2.35.4
+  drift: ^2.36.0
   flutter:
     sdk: flutter
   flutter_localizations:
