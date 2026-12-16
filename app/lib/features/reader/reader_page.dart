@@ -29,6 +29,8 @@ import '../annotate/note_editor.dart';
 import '../annotate/note_input.dart';
 import '../annotate/pen_input.dart';
 import '../annotate/pen_keyboard.dart';
+import '../annotate/stamp_input.dart';
+import '../annotate/stamp_preview.dart';
 import '../annotate/tool_glyph.dart';
 import '../annotate/tool_input.dart';
 import '../dictionary/dictionary_library.dart';
@@ -216,6 +218,7 @@ class _ReaderPageState extends State<ReaderPage> {
 
   /// The note tool's input, which also places notes on a finger tap.
   NoteInput? _notes;
+  StampInput? _stamps;
 
   /// Opens the note editor on a sticky note or on a markup's note.
   void _showNote(Annotation note) {
@@ -379,9 +382,13 @@ class _ReaderPageState extends State<ReaderPage> {
       _showNote(note);
       return true;
     }
-    // The note tool places a note under a finger tap (FR-NOTE-001).
+    // The note tool places a note under a finger tap (FR-NOTE-001), the
+    // stamp tool a stamp (FR-NOTE-006).
     if (widget.tools?.active?.kind == ToolKind.note) {
       return _notes?.placeAt(position) ?? false;
+    }
+    if (widget.tools?.active?.kind == ToolKind.stamp) {
+      return _stamps?.placeAt(position) ?? false;
     }
     final hit = _annotationUnder(c, position);
     switch (hit) {
@@ -439,7 +446,9 @@ class _ReaderPageState extends State<ReaderPage> {
     }
     if (noteAt(c, position) != null) return true;
     if (markupNoteAt(c, position) != null) return true;
-    if (widget.tools?.active?.kind == ToolKind.note) return true;
+    if (widget.tools?.active?.kind case ToolKind.note || ToolKind.stamp) {
+      return true;
+    }
     return _annotationUnder(c, position) != null;
   }
 
@@ -592,6 +601,13 @@ class _ReaderPageState extends State<ReaderPage> {
           apply: () => _recorder(controller),
           onPlaced: _showNote,
           onNote: _showNote,
+        ),
+        _stamps = StampInput(
+          reader: controller,
+          tools: tools,
+          apply: () => _recorder(controller),
+          builtInText: (key) =>
+              stampBuiltInText(AppLocalizations.of(context), key),
         ),
         _lasso = LassoInput(
           reader: controller,

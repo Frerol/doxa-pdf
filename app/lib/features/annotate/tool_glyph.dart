@@ -146,6 +146,8 @@ class ToolGlyphPainter extends CustomPainter {
         // when the colour is too faint to be seen.
         _centred(canvas, TablerIconsFilled.message, s, colour);
         if (outlined) _centred(canvas, TablerIcons.message, s, foreground);
+      case AnnotationTool.stamp:
+        _centred(canvas, TablerIcons.rubberStamp, s, foreground);
       case AnnotationTool.eraser:
         _centred(canvas, TablerIcons.eraser, s, foreground);
       case AnnotationTool.select:

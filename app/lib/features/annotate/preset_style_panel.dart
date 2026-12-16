@@ -15,6 +15,8 @@ import 'annotation_toolbar.dart';
 import 'annotation_tools.dart';
 import 'colour_label_dialog.dart';
 import 'markup_input.dart';
+import 'stamp_input.dart' show stampSymbolSide, stampTextHeight;
+import 'stamp_preview.dart';
 import 'tool_glyph.dart' show swatchBorder;
 
 /// The study palette for highlights, or colours for lines and handwriting.
@@ -134,6 +136,7 @@ class PresetStylePanel extends StatelessWidget {
                         tool: tool,
                         preset: preset,
                         sample: l10n.toolStyleSample,
+                        stampText: stampChoiceText(l10n, preset.stamp),
                       ),
                     ),
                   ),
@@ -256,11 +259,52 @@ class PresetStylePanel extends StatelessWidget {
                 ..._penSettings(context, preset, update),
               if (tool == AnnotationTool.eraser)
                 ..._eraserSettings(context, preset, update),
+              if (tool == AnnotationTool.stamp)
+                ..._stampSettings(context, preset, update),
             ],
           ),
         );
       },
     );
+  }
+
+  /// Which stamp the preset places (FR-NOTE-006): the symbols, then
+  /// "Important" and "Review". Picking one also gives it its colour (✓
+  /// green, ✗ red, ? blue, ! orange, texts red; maintainer decision
+  /// 2026-12-16), which the swatches above can change.
+  List<Widget> _stampSettings(
+    BuildContext context,
+    ToolPreset preset,
+    void Function(ToolPreset) update,
+  ) {
+    final l10n = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    return [
+      const SizedBox(height: 16),
+      Text(l10n.toolStyleStamp, style: text.labelLarge),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final choice in StampChoice.builtIn)
+            ChoiceChip(
+              key: ValueKey('stamp-choice-$choice'),
+              label: Text(
+                StampChoice.symbolOf(choice)?.character ??
+                    stampBuiltInText(l10n, choice),
+              ),
+              selected: preset.stamp == choice,
+              onSelected: (_) => update(
+                preset.copyWith(
+                  stamp: choice,
+                  colour: StampChoice.defaultColour(choice),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ];
   }
 
   /// Whole strokes or the part under the eraser (FR-INK-005), and whether
@@ -541,11 +585,15 @@ class PresetPreviewPainter extends CustomPainter {
     required this.tool,
     required this.preset,
     required this.sample,
+    this.stampText,
   });
 
   final AnnotationTool tool;
   final ToolPreset preset;
   final String sample;
+
+  /// The text of the preset's stamp, when it is a text stamp.
+  final String? stampText;
 
   // Points to logical pixels in the preview, about a page at 100 %.
   static const _scale = 1.3;
@@ -579,6 +627,24 @@ class PresetPreviewPainter extends CustomPainter {
           RRect.fromRectAndRadius(rect, const Radius.circular(6)),
           Paint()..color = colour,
         );
+      case ToolKind.stamp:
+        // At its placed size, as on a page at 100 %.
+        final height =
+            (StampChoice.symbolOf(preset.stamp) != null
+                ? stampSymbolSide
+                : stampTextHeight) *
+            _scale;
+        final box = Size(size.width - 32, height);
+        canvas
+          ..save()
+          ..translate(16, (size.height - height) / 2);
+        StampPreviewPainter(
+          stamp: preset.stamp,
+          text: stampText,
+          colour: preset.colour,
+          opacity: preset.opacity,
+        ).paint(canvas, box);
+        canvas.restore();
       case ToolKind.lasso:
         break;
     }

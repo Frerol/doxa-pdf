@@ -1499,5 +1499,21 @@
   "noteTapToType": "Tap with your finger to type",
   "@noteTapToType": {
     "description": "Placeholder of a note's empty text field after a pen touch, instead of noteHint: the keyboard only opens on a finger tap (#315)."
+  },
+  "toolStamp": "Stamp",
+  "@toolStamp": {
+    "description": "The stamp tool in the annotation toolbar (FR-NOTE-006)."
+  },
+  "toolStyleStamp": "Stamp",
+  "@toolStyleStamp": {
+    "description": "Heading of the stamp chooser in the stamp tool's style panel (FR-NOTE-006)."
+  },
+  "stampImportant": "Important",
+  "@stampImportant": {
+    "description": "A built-in text stamp (FR-NOTE-006). The placed stamp keeps this text in the language it was placed in."
+  },
+  "stampReview": "Review",
+  "@stampReview": {
+    "description": "A built-in text stamp: to be reviewed later (FR-NOTE-006). The placed stamp keeps this text."
   }
 }

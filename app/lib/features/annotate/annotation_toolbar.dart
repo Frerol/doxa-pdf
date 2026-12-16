@@ -9,6 +9,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../src/icons/tabler_icons.g.dart';
 import 'annotation_tools.dart';
 import 'preset_style_panel.dart';
+import 'stamp_preview.dart';
 import 'tool_glyph.dart';
 
 /// Undo and redo for the tool row; the reader's annotation session.
@@ -34,6 +35,7 @@ String toolLabel(AppLocalizations l10n, AnnotationTool tool) => switch (tool) {
   AnnotationTool.select => l10n.toolSelect,
   AnnotationTool.lasso => l10n.toolLasso,
   AnnotationTool.note => l10n.toolNote,
+  AnnotationTool.stamp => l10n.toolStamp,
 };
 
 /// The page area with the annotation tool row docked at one of its edges
@@ -615,22 +617,38 @@ class _PresetButton extends StatelessWidget {
                 ),
               ),
               alignment: Alignment.center,
-              child: Container(
-                key: ValueKey('preset-dot-${tool.name}-$index'),
-                width: dot,
-                height: dot,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: tool.hasColour
-                      ? preset.color.withValues(alpha: preset.opacity)
-                      : colours.onSurfaceVariant,
-                  border: Border.all(
-                    color: tool.hasColour
-                        ? swatchBorder(preset.color, colours)
-                        : colours.outlineVariant,
-                  ),
-                ),
-              ),
+              // A stamp preset shows its stamp: the symbol, or the first
+              // letter of its text in its frame.
+              child: tool == AnnotationTool.stamp
+                  ? SizedBox.square(
+                      key: ValueKey('preset-dot-${tool.name}-$index'),
+                      dimension: 22,
+                      child: CustomPaint(
+                        painter: StampPreviewPainter(
+                          stamp: preset.stamp,
+                          text: stampChoiceText(l10n, preset.stamp),
+                          colour: preset.colour,
+                          opacity: preset.opacity,
+                          initialOnly: true,
+                        ),
+                      ),
+                    )
+                  : Container(
+                      key: ValueKey('preset-dot-${tool.name}-$index'),
+                      width: dot,
+                      height: dot,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: tool.hasColour
+                            ? preset.color.withValues(alpha: preset.opacity)
+                            : colours.onSurfaceVariant,
+                        border: Border.all(
+                          color: tool.hasColour
+                              ? swatchBorder(preset.color, colours)
+                              : colours.outlineVariant,
+                        ),
+                      ),
+                    ),
             ),
           ),
         ),

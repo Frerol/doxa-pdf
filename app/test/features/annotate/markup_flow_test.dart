@@ -724,6 +724,49 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('FR-NOTE-006 with the stamp tool, a finger tap and a stylus '
+      'tap each place a stamp there; a finger drag places none (#345)', (
+    tester,
+  ) async {
+    final (:session, :tools, engine: _) = await open(tester);
+    tools.select(AnnotationTool.stamp);
+    await tester.pumpAndSettle();
+    final view = find.byType(ReaderView);
+    final reader = tester.widget<ReaderView>(view).controller;
+    Offset at(PdfPoint p) {
+      final rect = reader.documentRect(0, PdfRect(p.x, p.y, p.x, p.y))!;
+      return tester.getTopLeft(view) +
+          (rect.topLeft - reader.offset) * reader.zoom;
+    }
+
+    List<StampAnnotation> stamps() => session.annotations
+        .page(0)
+        .values
+        .whereType<StampAnnotation>()
+        .toList();
+
+    await tester.tapAt(at(const PdfPoint(150, 600)));
+    // A single tap: the page waits to see that no second one follows.
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    expect(stamps(), hasLength(1));
+    final first = stamps().single.rect;
+    expect((first.left + first.right) / 2, closeTo(150, 1));
+    expect((first.bottom + first.top) / 2, closeTo(600, 1));
+
+    await tester.tapAt(
+      at(const PdfPoint(300, 500)),
+      kind: PointerDeviceKind.stylus,
+    );
+    await tester.pumpAndSettle();
+    expect(stamps(), hasLength(2));
+
+    await tester.dragFrom(at(const PdfPoint(300, 300)), const Offset(0, -80));
+    await tester.pumpAndSettle();
+    expect(stamps(), hasLength(2));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('FR-NOTE-006 a tap on a stamp selects it with the lasso box; '
       'on a locked stamp it opens the menu that unlocks it (#344)', (
     tester,

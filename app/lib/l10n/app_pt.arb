@@ -401,5 +401,9 @@
   "settingsNotes": "Notas",
   "settingsNotePenHandwriting": "Escrever nas notas com a caneta",
   "settingsNotePenHandwritingHint": "A caneta escreve à mão no texto da nota. Desligado, a caneta não escreve no campo e um toque com o dedo abre o teclado",
-  "noteTapToType": "Toque com o dedo para digitar"
+  "noteTapToType": "Toque com o dedo para digitar",
+  "toolStamp": "Carimbo",
+  "toolStyleStamp": "Carimbo",
+  "stampImportant": "Importante",
+  "stampReview": "Revisar"
 }

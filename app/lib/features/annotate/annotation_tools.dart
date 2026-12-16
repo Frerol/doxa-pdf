@@ -20,7 +20,9 @@ enum AnnotationTool {
   // The pen selects with a tap (#280).
   select(ToolKind.lasso),
   lasso(ToolKind.lasso),
-  note(ToolKind.note);
+  note(ToolKind.note),
+  // The text box tool (#194) comes between the note and the stamp.
+  stamp(ToolKind.stamp);
 
   const AnnotationTool(this.kind);
   final ToolKind kind;
@@ -49,7 +51,7 @@ enum AnnotationTool {
   };
 }
 
-enum ToolKind { markup, pen, eraser, lasso, note }
+enum ToolKind { markup, pen, eraser, lasso, note, stamp }
 
 /// Whether the eraser removes the entire ink annotation or cuts its strokes.
 enum EraserMode { stroke, partial }
@@ -92,6 +94,7 @@ final class ToolPreset {
     this.eraserMode = EraserMode.partial,
     this.inkOnly = true,
     this.area = false,
+    this.stamp = StampChoice.check,
     this.extra = const {},
   });
 
@@ -128,6 +131,9 @@ final class ToolPreset {
   /// Whether the text highlighter draws a rectangle instead of marking
   /// words: an area highlight, for figures and scanned pages (FR-MARK-009).
   final bool area;
+
+  /// What the stamp tool places, as a [StampChoice] key (FR-NOTE-006).
+  final String stamp;
   final Map<String, Object?> extra;
 
   static const _known = {
@@ -143,6 +149,7 @@ final class ToolPreset {
     'eraserMode',
     'inkOnly',
     'area',
+    'stamp',
   };
 
   Color get color => Color(colour);
@@ -160,6 +167,7 @@ final class ToolPreset {
     EraserMode? eraserMode,
     bool? inkOnly,
     bool? area,
+    String? stamp,
   }) => ToolPreset(
     colour: colour ?? this.colour,
     width: width ?? this.width,
@@ -173,6 +181,7 @@ final class ToolPreset {
     eraserMode: eraserMode ?? this.eraserMode,
     inkOnly: inkOnly ?? this.inkOnly,
     area: area ?? this.area,
+    stamp: stamp ?? this.stamp,
     extra: extra,
   );
 
@@ -190,6 +199,7 @@ final class ToolPreset {
     'eraserMode': eraserMode.name,
     'inkOnly': inkOnly,
     'area': area,
+    'stamp': stamp,
   };
 
   /// Broken values fall back to [fallback]'s, so a damaged row never hides
@@ -206,6 +216,7 @@ final class ToolPreset {
     final straightLine = json['straightLine'];
     final inkOnly = json['inkOnly'];
     final area = json['area'];
+    final stamp = json['stamp'];
     return ToolPreset(
       colour: colour is int && colour >= 0 && colour <= 0xffffffff
           ? colour | 0xff000000
@@ -231,6 +242,9 @@ final class ToolPreset {
           _named(EraserMode.values, json['eraserMode']) ?? fallback.eraserMode,
       inkOnly: inkOnly is bool ? inkOnly : fallback.inkOnly,
       area: area is bool ? area : fallback.area,
+      stamp: stamp is String && StampChoice.isValid(stamp)
+          ? stamp
+          : fallback.stamp,
       extra: {
         for (final entry in json.entries)
           if (!_known.contains(entry.key)) entry.key: entry.value,
@@ -256,6 +270,7 @@ final class ToolPreset {
       eraserMode == other.eraserMode &&
       inkOnly == other.inkOnly &&
       area == other.area &&
+      stamp == other.stamp &&
       _sameExtra(extra, other.extra);
 
   static bool _sameExtra(Map<String, Object?> a, Map<String, Object?> b) =>
@@ -275,6 +290,7 @@ final class ToolPreset {
     eraserMode,
     inkOnly,
     area,
+    stamp,
   );
 }
 
@@ -312,8 +328,63 @@ List<ToolPreset> defaultPresets(AnnotationTool tool) => switch (tool) {
   AnnotationTool.note => [
     for (final colour in _highlights) ToolPreset(colour: colour),
   ],
+  // ✓ green, ✗ red, ? blue, ! orange (maintainer decision 2026-12-16).
+  AnnotationTool.stamp => [
+    for (final choice in [
+      StampChoice.check,
+      StampChoice.cross,
+      StampChoice.question,
+      StampChoice.exclamation,
+    ])
+      ToolPreset(colour: StampChoice.defaultColour(choice), stamp: choice),
+  ],
   AnnotationTool.select || AnnotationTool.lasso => const [],
 };
+
+/// The stamps the stamp tool can place, by key (FR-NOTE-006): a symbol,
+/// a built-in text shown in the app's language, or the user's own text
+/// (`text:` and the text, #346).
+abstract final class StampChoice {
+  static const check = 'symbol:check';
+  static const cross = 'symbol:cross';
+  static const question = 'symbol:question';
+  static const exclamation = 'symbol:exclamation';
+  static const important = 'builtin:important';
+  static const review = 'builtin:review';
+
+  /// The symbols, then the built-in texts, as the style panel offers them.
+  static const builtIn = [
+    check,
+    cross,
+    question,
+    exclamation,
+    important,
+    review,
+  ];
+
+  /// Whether [key] names a stamp this version can place.
+  static bool isValid(String key) =>
+      builtIn.contains(key) ||
+      (key.startsWith(DoxaMarker.stampTextPrefix) &&
+          key.substring(DoxaMarker.stampTextPrefix.length).trim().isNotEmpty);
+
+  /// The symbol [key] names, or null for a text.
+  static StampSymbol? symbolOf(String key) =>
+      key.startsWith(DoxaMarker.stampSymbolPrefix)
+      ? StampSymbol.values.asNameMap()[key.substring(
+          DoxaMarker.stampSymbolPrefix.length,
+        )]
+      : null;
+
+  /// The colour a stamp starts with: ✓ green, ✗ red, ? blue, ! orange,
+  /// texts red (maintainer decision 2026-12-16).
+  static int defaultColour(String key) => switch (key) {
+    check => 0xFF2F9E44,
+    question => 0xFF1971C2,
+    exclamation => 0xFFF08C00,
+    _ => 0xFFE03131,
+  };
+}
 
 /// Where presets are kept; `presets` table in the library database
 /// (docs/plan/03-architecture.md §7), or memory in tests.
