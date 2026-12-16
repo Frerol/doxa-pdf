@@ -174,6 +174,54 @@ void main() {
 }
 
 void _darkSwatchTest() {
+  testWidgets('FR-MARK-011 the menu shows the label of a selection of one '
+      'named colour, and its style panel the labels under the swatches', (
+    tester,
+  ) async {
+    final (:h, :lasso) = await _menu(tester);
+    final yellow = StudyPalette.defaults().colors.first.argb;
+    final green = StudyPalette.defaults().colors[1].argb;
+    await tester.runAsync(
+      () => h.tools.colourLabels.rename(yellow, 'Definition'),
+    );
+    InkAnnotation marker(String id, int colour) => _ink(
+      id,
+      100,
+      300,
+    ).copyWith(tool: InkTool.highlighter, color: colour & 0xFFFFFF);
+    final label = find.byKey(const ValueKey('lasso-colour-label'));
+
+    lasso.select(0, [marker('a', yellow), marker('b', yellow)]);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(find.descendant(of: label, matching: find.byType(Text)))
+          .data,
+      'Definition',
+    );
+
+    final bar = find.byKey(const ValueKey('lasso-menu'));
+    final labelledWidth = tester.getSize(bar).width;
+
+    // Two colours have no one label.
+    lasso.select(0, [marker('a', yellow), marker('b', green)]);
+    await tester.pumpAndSettle();
+    expect(label, findsNothing);
+    // The label sits above the bar, so it never widens it (it would not
+    // fit beside the docked panel).
+    expect(tester.getSize(bar).width, labelledWidth);
+
+    await tester.tap(find.byTooltip('Style'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.text('Definition'),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('#321 in the dark theme, the lasso style panel outlines the '
       'near-black swatch in the text colour', (tester) async {
     final (:h, :lasso) = await _menu(tester);

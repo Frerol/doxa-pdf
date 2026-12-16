@@ -1056,6 +1056,7 @@ class _ReaderPageState extends State<ReaderPage> {
         displayName: session.displayName,
         cacheDirectory: cache,
         only: only,
+        colourLabels: widget.tools?.colourLabels.value ?? const {},
       ),
     );
   }
@@ -1138,6 +1139,7 @@ class _ReaderPageState extends State<ReaderPage> {
               onShowAnnotation: (a) => Navigator.of(context).pop(a),
               applyAnnotations: _panelRecorder(controller),
               exportAnnotations: _selectionExport(),
+              colourLabels: widget.tools?.colourLabels,
             ),
           ),
         ),
@@ -1224,6 +1226,7 @@ class _ReaderPageState extends State<ReaderPage> {
                     unawaited(_showAnnotation(controller, a)),
                 applyAnnotations: _panelRecorder(controller),
                 exportAnnotations: _selectionExport(),
+                colourLabels: widget.tools?.colourLabels,
               ),
             ),
           ),
@@ -1323,8 +1326,11 @@ class _ReaderPageState extends State<ReaderPage> {
           onSettings: switch (widget.settings) {
             final settings? => () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) =>
-                    SettingsPage(settings: settings, openUri: widget.openUri),
+                builder: (_) => SettingsPage(
+                  settings: settings,
+                  openUri: widget.openUri,
+                  tools: widget.tools,
+                ),
               ),
             ),
             null => null,
@@ -1510,6 +1516,7 @@ class _ReaderPageState extends State<ReaderPage> {
                       page: tapped.page,
                       id: tapped.id,
                       apply: record,
+                      colourLabels: widget.tools?.colourLabels,
                       onClose: () => setState(() => _tappedMarkup = null),
                       onNote: () {
                         final markup = c.annotations.page(
@@ -1541,6 +1548,7 @@ class _ReaderPageState extends State<ReaderPage> {
                       page: open.page,
                       id: open.id,
                       apply: record,
+                      colourLabels: widget.tools?.colourLabels,
                       onClose: () => setState(() => _openNote = null),
                     ),
                   ),

@@ -945,7 +945,7 @@
   "@settingsAnnotating": {
     "description": "Settings category: settings of the annotation tools."
   },
-  "settingsAnnotatingSummary": "Author name",
+  "settingsAnnotatingSummary": "Author name, colour labels",
   "@settingsAnnotatingSummary": {
     "description": "Subtitle of the Annotating settings category."
   },
@@ -1455,5 +1455,33 @@
   "annotationsShow": "Show",
   "@annotationsShow": {
     "description": "Show or hide all annotations (FR-ANNO-004)."
+  },
+  "colourLabelTitle": "Colour label",
+  "@colourLabelTitle": {
+    "description": "Title of the dialog that names a study colour (FR-MARK-011)."
+  },
+  "colourLabelHint": "For example, Definition",
+  "@colourLabelHint": {
+    "description": "Placeholder of the colour label field (FR-MARK-011)."
+  },
+  "colourLabelHelper": "Leave it empty to show the colour only",
+  "@colourLabelHelper": {
+    "description": "Help under the colour label field (FR-MARK-011)."
+  },
+  "colourLabelRename": "rename the colour",
+  "@colourLabelRename": {
+    "description": "Screen reader hint of a long press on a colour swatch: it renames the colour (FR-MARK-011)."
+  },
+  "settingsColourLabels": "Colour labels",
+  "@settingsColourLabels": {
+    "description": "Setting: names of the study colours (FR-MARK-011)."
+  },
+  "settingsColourLabelsHint": "Name the study colours, such as Definition or Exam, to filter and export by them",
+  "@settingsColourLabelsHint": {
+    "description": "Description of the colour labels setting (FR-MARK-011)."
+  },
+  "colourLabelNone": "No label",
+  "@colourLabelNone": {
+    "description": "A study colour that has no label yet (FR-MARK-011)."
   }
 }

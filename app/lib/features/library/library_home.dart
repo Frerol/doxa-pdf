@@ -744,8 +744,11 @@ class _LibraryHomeState extends State<LibraryHome> {
       tooltip: l10n.settingsTitle,
       onPressed: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) =>
-              SettingsPage(settings: widget.settings, openUri: widget.openUri),
+          builder: (_) => SettingsPage(
+            settings: widget.settings,
+            openUri: widget.openUri,
+            tools: _tools,
+          ),
         ),
       ),
     ),

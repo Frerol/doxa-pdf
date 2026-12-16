@@ -321,7 +321,8 @@ Every answer to #228's questionnaire was its recommended option, except where th
   A row's icon and ink keep their real colour; when it has less than 3:1 contrast with the panel (black ink at night, a pale yellow by day),
   they get a thin outline in the panel's text colour. The filter chips' swatches are always outlined (maintainer decision, 2026-12-10).
 - **Colour labels (FR-MARK-011):** edited in Settings › Annotations › "Colour labels" and by a long press on a swatch in a style panel; the
-  label shows under the swatch.
+  label shows under the swatch. The markup and selection menus show the label of their colour in a small tag above the bar, at its start,
+  so the bar stays as wide as without it (maintainer decision 2026-12-12, after trying it on the tablet).
 - **Show or hide all annotations (FR-ANNO-004):** a "Hide annotations" switch in View options. Doxa's annotations stop being drawn and the
   pages render again without other apps'. It lasts while the document is open and is not saved; the file does not change. While hidden,
   the tools mark nothing: picking one says "Annotations are hidden. Show them to annotate." with a **Show** action.

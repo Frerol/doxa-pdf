@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:doxa_core/doxa_core.dart';
@@ -12,6 +13,7 @@ import '../reader/annotation_layer.dart';
 import '../settings/colour_picker.dart';
 import 'annotation_toolbar.dart';
 import 'annotation_tools.dart';
+import 'colour_label_dialog.dart';
 import 'markup_input.dart';
 import 'tool_glyph.dart' show swatchBorder;
 
@@ -144,6 +146,7 @@ class PresetStylePanel extends StatelessWidget {
                 ColourSwatches(
                   colours: presetSwatchesFor(highlights: tool.highlights),
                   selected: preset.colour,
+                  labels: tools.colourLabels,
                   onPick: (colour) => update(preset.copyWith(colour: colour)),
                   trailing: IconButton.filledTonal(
                     key: const ValueKey('custom-colour'),
@@ -168,6 +171,7 @@ class PresetStylePanel extends StatelessWidget {
                   ColourSwatches(
                     colours: tools.recentColours,
                     selected: preset.colour,
+                    labels: tools.colourLabels,
                     onPick: (colour) => update(preset.copyWith(colour: colour)),
                   ),
                 ],
@@ -390,6 +394,9 @@ class PresetStylePanel extends StatelessWidget {
 /// A colour with less than 3:1 contrast against the panel is outlined in
 /// the text colour, as the tool icons are (#210, #321), so black shows in
 /// the dark theme and near-white in the light one.
+///
+/// With [labels], a colour's label shows under its swatch and a long press
+/// renames it (FR-MARK-011).
 class ColourSwatches extends StatelessWidget {
   const ColourSwatches({
     super.key,
@@ -397,60 +404,135 @@ class ColourSwatches extends StatelessWidget {
     required this.selected,
     required this.onPick,
     this.trailing,
+    this.labels,
+    this.keyPrefix = '',
   });
 
   final List<int> colours;
   final int selected;
   final ValueChanged<int> onPick;
   final Widget? trailing;
+  final StudyColourLabels? labels;
+
+  /// Put before each swatch's `swatch-<colour>` key.
+  final String keyPrefix;
+
+  /// The width of a swatch with its label under it.
+  static const labelledWidth = 60.0;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final labels = this.labels;
+    if (labels == null) return _row(context, const {});
+    return ValueListenableBuilder(
+      valueListenable: labels,
+      builder: (context, names, _) => _row(context, names),
+    );
+  }
+
+  Widget _row(BuildContext context, Map<int, String> names) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final labels = this.labels;
+    // Only a row with labels offers to rename, so only it needs the words.
+    final renameHint = labels == null
+        ? ''
+        : AppLocalizations.of(context).colourLabelRename;
+    String? name(int colour) => names[colour & 0xFFFFFF];
+    final labelled = colours.any((colour) => name(colour) != null);
     return Wrap(
-      spacing: 8,
+      spacing: labelled ? 4 : 8,
       runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
+      crossAxisAlignment: labelled
+          ? WrapCrossAlignment.start
+          : WrapCrossAlignment.center,
       children: [
         for (final colour in colours)
-          Semantics(
-            label: '#${(colour & 0xffffff).toRadixString(16).padLeft(6, '0')}',
-            button: true,
-            selected: colour == selected,
-            child: InkResponse(
-              key: ValueKey('swatch-$colour'),
-              onTap: () => onPick(colour),
-              radius: 22,
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Color(colour),
-                  border: Border.all(
-                    color: colour == selected
-                        ? scheme.primary
-                        : swatchBorder(Color(colour), scheme),
-                    width: colour == selected ? 3 : 1,
-                  ),
-                ),
-                child: colour == selected
-                    ? Icon(
-                        TablerIcons.check,
-                        size: 18,
-                        color: Color(colour).computeLuminance() > 0.4
-                            ? Colors.black
-                            : Colors.white,
-                      )
-                    : null,
-              ),
-            ),
+          _swatch(
+            colour,
+            scheme,
+            semantic: name(colour) ?? hexColour(colour),
+            label: labelled
+                ? SizedBox(
+                    width: labelledWidth,
+                    child: Text(
+                      name(colour) ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelSmall,
+                    ),
+                  )
+                : null,
+            onLongPress: labels == null
+                ? null
+                : () => unawaited(renameColour(context, labels, colour)),
+            longPressHint: renameHint,
           ),
         ?trailing,
       ],
     );
   }
+
+  Widget _swatch(
+    int colour,
+    ColorScheme scheme, {
+    required String semantic,
+    required Widget? label,
+    required VoidCallback? onLongPress,
+    required String longPressHint,
+  }) {
+    final circle = InkResponse(
+      key: ValueKey('${keyPrefix}swatch-$colour'),
+      onTap: () => onPick(colour),
+      onLongPress: onLongPress,
+      radius: 22,
+      child: Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Color(colour),
+          border: Border.all(
+            color: colour == selected
+                ? scheme.primary
+                : swatchBorder(Color(colour), scheme),
+            width: colour == selected ? 3 : 1,
+          ),
+        ),
+        child: colour == selected
+            ? Icon(
+                TablerIcons.check,
+                size: 18,
+                color: Color(colour).computeLuminance() > 0.4
+                    ? Colors.black
+                    : Colors.white,
+              )
+            : null,
+      ),
+    );
+    return Semantics(
+      label: semantic,
+      button: true,
+      selected: colour == selected,
+      onLongPressHint: onLongPress == null ? null : longPressHint,
+      child: label == null
+          ? circle
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                circle,
+                const SizedBox(height: 2),
+                ExcludeSemantics(child: label),
+              ],
+            ),
+    );
+  }
 }
+
+/// [colour] as `#rrggbb`, for a colour without a label.
+String hexColour(int colour) =>
+    '#${(colour & 0xffffff).toRadixString(16).padLeft(6, '0')}';
 
 /// Draws what a preset will leave on a page: a sample line of text with
 /// the markup, a stroke, an eraser tip or a note.

@@ -215,7 +215,7 @@
   "settingsViewing": "Visualização",
   "settingsViewingSummary": "Cores da página e mudança de página",
   "settingsAnnotating": "Anotação",
-  "settingsAnnotatingSummary": "Nome do autor",
+  "settingsAnnotatingSummary": "Nome do autor, rótulos de cor",
   "settingsAuthorName": "Nome do autor",
   "settingsAuthorNameHint": "Aparece em outros leitores como autor das suas novas anotações",
   "settingsDictionariesSummary": "Dicionários offline para consultar palavras",
@@ -390,5 +390,12 @@
   "viewHideAnnotations": "Ocultar anotações",
   "viewHideAnnotationsHint": "Para uma leitura limpa. O arquivo não muda.",
   "annotationsHiddenHint": "As anotações estão ocultas. Mostre-as para anotar.",
-  "annotationsShow": "Mostrar"
+  "annotationsShow": "Mostrar",
+  "colourLabelTitle": "Rótulo da cor",
+  "colourLabelHint": "Por exemplo, Definição",
+  "colourLabelHelper": "Deixe vazio para mostrar só a cor",
+  "colourLabelRename": "renomear a cor",
+  "settingsColourLabels": "Rótulos de cor",
+  "settingsColourLabelsHint": "Dê nomes às cores de estudo, como Definição ou Prova, para filtrar e exportar por elas",
+  "colourLabelNone": "Sem rótulo"
 }
