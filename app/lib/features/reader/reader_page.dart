@@ -51,6 +51,7 @@ import 'reader_chrome.dart';
 import 'reader_controller.dart';
 import 'reader_geometry.dart';
 import 'reader_view.dart';
+import 'search_results_list.dart';
 import 'search_session.dart';
 import 'text_selection.dart';
 import 'thumbnail_grid.dart';
@@ -457,6 +458,9 @@ class _ReaderPageState extends State<ReaderPage> {
   static const _tapReach = 12.0;
 
   bool _searchOpen = false;
+
+  /// Bumped to open the docked panel's Search tab (FR-TEXT-003).
+  int _searchTabRequest = 0;
 
   PageColorMode _localColorMode = PageColorMode.normal;
 
@@ -1161,6 +1165,8 @@ class _ReaderPageState extends State<ReaderPage> {
               applyAnnotations: _panelRecorder(controller),
               exportAnnotations: _selectionExport(),
               colourLabels: widget.tools?.colourLabels,
+              search: _searchOpen ? _search : null,
+              onSearchResult: () => Navigator.of(context).pop(),
             ),
           ),
         ),
@@ -1173,6 +1179,35 @@ class _ReaderPageState extends State<ReaderPage> {
       case final Annotation a:
         await _showAnnotation(controller, a);
     }
+  }
+
+  /// The search results (FR-TEXT-003): the docked panel's Search tab on
+  /// wide screens, a bottom sheet on phones that a tap on a hit closes.
+  Future<void> _showSearchResults(ReaderController controller) async {
+    final search = _search;
+    if (search == null) return;
+    if (MediaQuery.sizeOf(context).width >= _panelBesideWidth) {
+      if (!_panelOpen) controller.keepScaleOnNextResize();
+      setState(() {
+        _panelOpen = true;
+        _searchTabRequest++;
+      });
+      return;
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (context) => SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.6,
+        child: SearchSessionResults(
+          session: search,
+          pageLabel: controller.pageLabel,
+          onSelected: () => Navigator.of(context).pop(),
+        ),
+      ),
+    );
   }
 
   Future<void> _openThumbnails(ReaderController controller) async {
@@ -1256,6 +1291,8 @@ class _ReaderPageState extends State<ReaderPage> {
                     applyAnnotations: _panelRecorder(controller),
                     exportAnnotations: _selectionExport(),
                     colourLabels: widget.tools?.colourLabels,
+                    search: _searchOpen ? _search : null,
+                    searchTabRequest: _searchTabRequest,
                   ),
                 ),
               ),
@@ -1385,6 +1422,7 @@ class _ReaderPageState extends State<ReaderPage> {
           : _searchOpen && _search != null
           ? _SearchBar(
               session: _search!,
+              onShowResults: () => unawaited(_showSearchResults(controller!)),
               onClose: () => setState(() {
                 _search!.close();
                 _searchOpen = false;
@@ -1740,9 +1778,16 @@ class _Message extends StatelessWidget {
 /// The search bar (FR-TEXT-001, FR-TEXT-002): query, options, result count
 /// and next/previous.
 class _SearchBar extends StatefulWidget implements PreferredSizeWidget {
-  const _SearchBar({required this.session, required this.onClose});
+  const _SearchBar({
+    required this.session,
+    required this.onClose,
+    required this.onShowResults,
+  });
   final SearchSession session;
   final VoidCallback onClose;
+
+  /// Opens the results list (FR-TEXT-003).
+  final VoidCallback onShowResults;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -1830,6 +1875,12 @@ class _SearchBarState extends State<_SearchBar> {
                 icon: const Icon(TablerIcons.chevronDown),
                 tooltip: l10n.searchNext,
                 onPressed: status.count == 0 ? null : session.next,
+              ),
+              IconButton(
+                key: const ValueKey('search-show-results'),
+                icon: const Icon(TablerIcons.listSearch),
+                tooltip: l10n.searchShowResults,
+                onPressed: status.active ? widget.onShowResults : null,
               ),
             ],
           ),

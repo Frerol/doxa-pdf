@@ -12,9 +12,12 @@ import '../library/library_database.dart';
 import 'annotation_review_panel.dart';
 import 'reader_bookmarks.dart';
 import 'reader_controller.dart';
+import 'search_results_list.dart';
+import 'search_session.dart';
 
-/// Bookmarks, contents and annotations in the docked panel or on a
-/// full-screen phone route (FR-BOOK-001, FR-VIEW-007, FR-ANNO-003, UX §7).
+/// Search results, bookmarks, contents and annotations in the docked panel
+/// or on a full-screen phone route (FR-TEXT-003, FR-BOOK-001, FR-VIEW-007,
+/// FR-ANNO-003, UX §7).
 class ReaderSidePanel extends StatefulWidget {
   const ReaderSidePanel({
     super.key,
@@ -25,6 +28,9 @@ class ReaderSidePanel extends StatefulWidget {
     this.applyAnnotations,
     this.exportAnnotations,
     this.colourLabels,
+    this.search,
+    this.onSearchResult,
+    this.searchTabRequest = 0,
     this.onClose,
   });
 
@@ -47,6 +53,16 @@ class ReaderSidePanel extends StatefulWidget {
   /// rows (FR-MARK-011).
   final StudyColourLabels? colourLabels;
 
+  /// The open search, whose results the Search tab lists; the tab shows
+  /// only while search is open, and opens when it appears.
+  final SearchSession? search;
+
+  /// After a tap in the Search tab has shown its hit.
+  final VoidCallback? onSearchResult;
+
+  /// A change opens the Search tab (the search bar's results button).
+  final int searchTabRequest;
+
   /// On phones the panel shows a back button that closes the route.
   final VoidCallback? onClose;
 
@@ -57,15 +73,27 @@ class ReaderSidePanel extends StatefulWidget {
 enum _BookmarkAction { rename, delete }
 
 /// The panel's tabs, in their order (UX §7).
-enum _PanelTab { bookmarks, contents, annotations }
+enum _PanelTab { search, bookmarks, contents, annotations }
 
 class _ReaderSidePanelState extends State<ReaderSidePanel> {
   late final Future<List<OutlineNode>> _outline = widget.controller.engine
       .outline(widget.controller.document);
   final _expanded = <OutlineNode>{};
-  _PanelTab _tab = _PanelTab.contents;
+  late _PanelTab _tab = widget.search != null
+      ? _PanelTab.search
+      : _PanelTab.contents;
   bool _searching = false;
   String _query = '';
+
+  @override
+  void didUpdateWidget(ReaderSidePanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.search != null &&
+        (oldWidget.search == null ||
+            widget.searchTabRequest != oldWidget.searchTabRequest)) {
+      _tab = _PanelTab.search;
+    }
+  }
 
   Iterable<OutlineNode> _descendants(List<OutlineNode> nodes) sync* {
     for (final node in nodes) {
@@ -91,7 +119,9 @@ class _ReaderSidePanelState extends State<ReaderSidePanel> {
     final l10n = AppLocalizations.of(context);
     final bookmarks = widget.bookmarks;
     final onShowAnnotation = widget.onShowAnnotation;
+    final search = widget.search;
     final tabs = [
+      if (search != null) _PanelTab.search,
       if (bookmarks != null) _PanelTab.bookmarks,
       _PanelTab.contents,
       if (onShowAnnotation != null) _PanelTab.annotations,
@@ -99,6 +129,7 @@ class _ReaderSidePanelState extends State<ReaderSidePanel> {
     final tab = tabs.contains(_tab) ? _tab : _PanelTab.contents;
     final close = widget.onClose;
     String title(_PanelTab tab) => switch (tab) {
+      _PanelTab.search => l10n.searchTooltip,
       _PanelTab.bookmarks => l10n.bookmarksTab,
       _PanelTab.contents => l10n.outlineTab,
       _PanelTab.annotations => l10n.annotationsTab,
@@ -131,6 +162,7 @@ class _ReaderSidePanelState extends State<ReaderSidePanel> {
                 for (final each in tabs)
                   IconButton(
                     icon: Icon(switch (each) {
+                      _PanelTab.search => TablerIcons.search,
                       _PanelTab.bookmarks => TablerIcons.bookmark,
                       _PanelTab.contents => TablerIcons.listDetails,
                       _PanelTab.annotations => TablerIcons.highlight,
@@ -144,6 +176,11 @@ class _ReaderSidePanelState extends State<ReaderSidePanel> {
             ),
           Expanded(
             child: switch (tab) {
+              _PanelTab.search => SearchSessionResults(
+                session: search!,
+                pageLabel: widget.controller.pageLabel,
+                onSelected: widget.onSearchResult,
+              ),
               _PanelTab.bookmarks => _bookmarkList(l10n, bookmarks!),
               _PanelTab.contents => _contents(l10n),
               _PanelTab.annotations => switch (widget.colourLabels) {

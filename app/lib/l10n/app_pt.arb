@@ -412,5 +412,6 @@
   "stampNewHint": "Texto do carimbo",
   "stampNewAdd": "Adicionar",
   "stampTextUnsupported": "Carimbos aceitam só letras latinas, algarismos e símbolos comuns.",
-  "stampDelete": "Excluir “{text}”"
+  "stampDelete": "Excluir “{text}”",
+  "searchShowResults": "Todos os resultados"
 }

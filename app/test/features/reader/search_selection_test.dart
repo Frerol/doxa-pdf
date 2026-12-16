@@ -9,6 +9,7 @@ import 'package:doxa_pdf/features/reader/reader_controller.dart';
 import 'package:doxa_pdf/features/reader/reader_geometry.dart';
 import 'package:doxa_pdf/features/reader/reader_page.dart';
 import 'package:doxa_pdf/features/reader/reader_view.dart';
+import 'package:doxa_pdf/features/reader/search_results_list.dart';
 import 'package:doxa_pdf/features/reader/search_session.dart';
 import 'package:doxa_pdf/features/reader/text_selection.dart';
 import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
@@ -126,6 +127,31 @@ void main() {
       expect(search.status.value.count, 0);
       expect(search.status.value.active, isTrue);
     });
+
+    testWidgets('FR-TEXT-003 a picked hit becomes current and is shown; the '
+        'hits stay one list until they change', (tester) async {
+      final reader = await controllerFor(tester);
+      final search = SearchSession(reader);
+      addTearDown(search.dispose);
+      search.start(const SearchQuery('acao'));
+      await settle(tester);
+      final hits = search.hits;
+      expect(identical(search.hits, hits), isTrue);
+      expect(search.currentHit!.pageIndex, 0);
+      search.select(hits[2]);
+      expect(search.currentHit, hits[2]);
+      expect(search.status.value.current, 2);
+      await settle(tester);
+      expect(reader.currentPage, 4);
+      expect(reader.highlights(HighlightLayer.currentHit, 4), isNotEmpty);
+      // Stepping on publishes again, with the same hits.
+      search.next();
+      expect(identical(search.hits, hits), isTrue);
+      search.start(const SearchQuery('nothing'));
+      await settle(tester);
+      expect(identical(search.hits, hits), isFalse);
+      expect(search.hits.map((h) => h.pageIndex), [1, 3, 5]);
+    });
   });
 
   group('TextSelectionController (FR-TEXT-004)', () {
@@ -203,9 +229,14 @@ void main() {
   });
 
   group('page', () {
-    Future<void> show(WidgetTester tester, {TransitionBuilder? builder}) async {
+    Future<void> show(
+      WidgetTester tester, {
+      TransitionBuilder? builder,
+      Size size = const Size(612, 1000),
+      FakeDocument? document,
+    }) async {
       tester.view
-        ..physicalSize = const Size(612, 1000)
+        ..physicalSize = size
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final decoder = await FakeDecoder.create(tester);
@@ -219,7 +250,7 @@ void main() {
           locale: const Locale('en'),
           builder: builder,
           home: ReaderPage(
-            engine: Future.value(FakePdfEngine({'doc.pdf': doc()})),
+            engine: Future.value(FakePdfEngine({'doc.pdf': document ?? doc()})),
             source: const FileSource('doc.pdf'),
             title: 'doc.pdf',
             decoder: decoder.call,
@@ -263,6 +294,98 @@ void main() {
       await settle(tester);
       expect(find.byTooltip('Search'), findsOneWidget);
       expect(find.byType(ReaderView), findsOneWidget);
+    });
+
+    Future<void> searchFor(WidgetTester tester, String text) async {
+      await tester.tap(find.byTooltip('Search'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), text);
+      await tester.pump(const Duration(milliseconds: 350));
+      await settle(tester);
+    }
+
+    testWidgets('FR-TEXT-003 on a wide screen, the results open in the '
+        "panel's Search tab; a tap shows the hit and the tab goes with "
+        'search', (tester) async {
+      await show(tester, size: const Size(1000, 800));
+      await searchFor(tester, 'acao');
+      expect(find.text('1 of 3'), findsOneWidget);
+      expect(find.byType(SearchResultsList), findsNothing);
+
+      await tester.tap(find.byTooltip('All results'));
+      await settle(tester);
+      expect(find.byType(SearchResultsList), findsOneWidget);
+      expect(find.text('3 results'), findsOneWidget);
+      for (final page in [1, 3, 5]) {
+        expect(find.text('Page $page'), findsOneWidget);
+      }
+      await tester.tap(find.byKey(const ValueKey('search-hit-4-0')));
+      await settle(tester);
+      expect(find.text('3 of 3'), findsOneWidget);
+      // The panel stays, to pick another.
+      expect(find.byType(SearchResultsList), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Close search'));
+      await settle(tester);
+      expect(find.byType(SearchResultsList), findsNothing);
+      // The panel stays open on another tab.
+      await tester.tap(find.byTooltip('Contents'));
+      await settle(tester);
+      // Search opened again with the panel open: its tab comes first.
+      await searchFor(tester, 'acao');
+      expect(find.byType(SearchResultsList), findsOneWidget);
+    });
+
+    testWidgets('FR-TEXT-003 on a phone, the results open in a sheet that a '
+        'tap on a hit closes, and it opens again where it was left', (
+      tester,
+    ) async {
+      await show(
+        tester,
+        size: const Size(400, 800),
+        document: FakeDocument(
+          pages: [for (var i = 0; i < 40; i++) const FakePage(text: 'acao')],
+        ),
+      );
+      await searchFor(tester, 'acao');
+      await tester.tap(find.byTooltip('All results'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
+      final list = find.descendant(
+        of: find.byKey(const ValueKey('search-results-list')),
+        matching: find.byType(Scrollable),
+      );
+      final row = find.byKey(const ValueKey('search-hit-12-0'));
+      await tester.scrollUntilVisible(row, 100, scrollable: list);
+      await tester.pumpAndSettle();
+      final offset = tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.byKey(const ValueKey('search-results-list')),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position
+          .pixels;
+      expect(offset, greaterThan(0));
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      await settle(tester);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.text('13 of 40'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('All results'));
+      await tester.pumpAndSettle();
+      final again = tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.byKey(const ValueKey('search-results-list')),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position
+          .pixels;
+      expect(again, offset);
     });
 
     testWidgets('long press selects; Copy puts the text on the clipboard', (

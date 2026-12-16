@@ -1553,5 +1553,9 @@
         "type": "String"
       }
     }
+  },
+  "searchShowResults": "All results",
+  "@searchShowResults": {
+    "description": "Tooltip of the search bar's button that opens the list of results with their snippets (FR-TEXT-003)."
   }
 }

@@ -7,6 +7,7 @@ import 'package:doxa_engine/doxa_engine.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'reader_controller.dart';
+import 'search_results_list.dart';
 
 /// What the search bar shows.
 final class SearchStatus {
@@ -41,6 +42,16 @@ final class SearchSession {
   final ReaderController reader;
   final status = ValueNotifier(const SearchStatus());
 
+  /// The snippets of the results list (FR-TEXT-003), kept while search is
+  /// open: page text does not depend on the query.
+  late final snippets = SearchSnippets(
+    (page) => reader.engine.pageText(reader.document, page),
+  );
+
+  /// Where the results list was scrolled, so it opens there again; a new
+  /// search starts it at the top.
+  double resultsOffset = 0;
+
   final _hits = <SearchHit>[];
   final _byPage = <int, List<PdfRect>>{};
   SearchQuery? _query;
@@ -52,7 +63,11 @@ final class SearchSession {
   Timer? _debounce;
   Timer? _publishTimer;
 
-  List<SearchHit> get hits => List.unmodifiable(_hits);
+  List<SearchHit> _published = const [];
+
+  /// The hits as last published with [status]: the same list until the
+  /// next publish, so the results list regroups only when they change.
+  List<SearchHit> get hits => _published;
   SearchHit? get currentHit =>
       _current >= 0 && _current < _hits.length ? _hits[_current] : null;
 
@@ -87,6 +102,7 @@ final class SearchSession {
     _active = query.text.trim().isNotEmpty;
     _searching = _active;
     _startPage = reader.currentPage;
+    resultsOffset = 0;
     _publish();
     if (!_active) return;
     _subscription = reader.engine
@@ -116,6 +132,16 @@ final class SearchSession {
     _publish();
   }
 
+  /// Makes [hit] the current hit and shows it, as a tap in the results
+  /// list does.
+  void select(SearchHit hit) {
+    final index = _hits.indexOf(hit);
+    if (index < 0) return;
+    _current = index;
+    _showCurrent();
+    _publish();
+  }
+
   void next() => _move(1);
   void previous() => _move(-1);
 
@@ -141,6 +167,9 @@ final class SearchSession {
   void _publish() {
     _publishTimer?.cancel();
     _publishTimer = null;
+    if (_published.length != _hits.length || _hits.isEmpty) {
+      _published = List.unmodifiable(_hits);
+    }
     reader.setHighlights(HighlightLayer.searchHits, Map.of(_byPage));
     final hit = currentHit;
     reader.setHighlights(
@@ -172,6 +201,8 @@ final class SearchSession {
     _current = -1;
     _active = false;
     _searching = false;
+    resultsOffset = 0;
+    snippets.clear();
     _publish();
   }
 

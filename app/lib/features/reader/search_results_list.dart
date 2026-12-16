@@ -6,6 +6,7 @@ import 'package:doxa_engine/doxa_engine.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import 'search_session.dart';
 
 /// Loads and caches the snippet of each hit; one page text request per page.
 final class SearchSnippets {
@@ -36,6 +37,61 @@ final class SearchSnippets {
 
   /// Forgets every cached page (a new search or a changed document).
   void clear() => _pages.clear();
+}
+
+/// The results list of a [SearchSession], as the side panel's Search tab
+/// and the phone's sheet show it (FR-TEXT-003). A tap makes the hit the
+/// current one and shows it; the list opens where it was left.
+class SearchSessionResults extends StatefulWidget {
+  const SearchSessionResults({
+    super.key,
+    required this.session,
+    required this.pageLabel,
+    this.onSelected,
+  });
+
+  final SearchSession session;
+  final String Function(int pageIndex) pageLabel;
+
+  /// After a tap has made its hit current (the phone's sheet closes).
+  final VoidCallback? onSelected;
+
+  @override
+  State<SearchSessionResults> createState() => _SearchSessionResultsState();
+}
+
+class _SearchSessionResultsState extends State<SearchSessionResults> {
+  late final _scroll = ScrollController(
+    initialScrollOffset: widget.session.resultsOffset,
+  )..addListener(_keepOffset);
+
+  void _keepOffset() => widget.session.resultsOffset = _scroll.offset;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = widget.session;
+    return ValueListenableBuilder(
+      valueListenable: session.status,
+      builder: (context, status, _) => SearchResultsList(
+        hits: session.hits,
+        current: session.currentHit,
+        searching: status.searching,
+        snippets: session.snippets,
+        pageLabel: widget.pageLabel,
+        scrollController: _scroll,
+        onSelect: (hit) {
+          session.select(hit);
+          widget.onSelected?.call();
+        },
+      ),
+    );
+  }
 }
 
 /// The search results list of the side panel (FR-TEXT-003): hits grouped by
