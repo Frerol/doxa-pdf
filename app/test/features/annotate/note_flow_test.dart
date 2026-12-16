@@ -14,6 +14,7 @@ import 'package:doxa_pdf/features/reader/reader_controller.dart';
 import 'package:doxa_pdf/features/reader/reader_geometry.dart';
 import 'package:doxa_pdf/features/reader/reader_page.dart';
 import 'package:doxa_pdf/features/reader/reader_view.dart';
+import 'package:doxa_pdf/features/settings/app_settings.dart';
 import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
 import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
 import 'package:drift/native.dart';
@@ -50,7 +51,11 @@ void main() {
   Future<
     ({AnnotationSession session, AnnotationTools tools, FakePdfEngine engine})
   >
-  open(WidgetTester tester, {List<FakePage>? pages}) async {
+  open(
+    WidgetTester tester, {
+    List<FakePage>? pages,
+    SettingsController? settings,
+  }) async {
     tester.view
       ..physicalSize = const Size(1280, 800)
       ..devicePixelRatio = 1;
@@ -89,6 +94,7 @@ void main() {
           journalLocation: row.uri,
           openedIdentity: _identity,
           tools: tools,
+          settings: settings,
           onAnnotationSession: (opened) => session = opened,
         ),
       ),
@@ -224,6 +230,74 @@ void main() {
       lessThanOrEqualTo(keyboardTop),
     );
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  group('#315 the keyboard after a pen touch', () {
+    const tapToType = 'Tap with your finger to type';
+    Finder field() => find.byKey(const ValueKey('note-text'));
+    bool penWrites(WidgetTester tester) =>
+        tester.widget<TextField>(field()).stylusHandwritingEnabled;
+    List<String> keyboardCalls(WidgetTester tester) => [
+      for (final call in tester.testTextInput.log)
+        if (call.method == 'TextInput.show' || call.method == 'TextInput.hide')
+          call.method,
+    ];
+
+    testWidgets('FR-NOTE-001 a note placed with the pen has a placeholder '
+        'that says to tap with a finger; the pen never writes in the field, '
+        'and a finger tap hides and shows the keyboard, which brings back the '
+        'usual placeholder', (tester) async {
+      await open(tester);
+      await pickNoteTool(tester);
+      await tester.tapAt(onPage(tester), kind: PointerDeviceKind.stylus);
+      await settle(tester);
+      expect(tester.widget<TextField>(field()).decoration?.hintText, tapToType);
+      expect(penWrites(tester), isFalse);
+
+      tester.testTextInput.log.clear();
+      await tester.tap(field());
+      await tester.pump(const Duration(milliseconds: 100));
+      final calls = keyboardCalls(tester);
+      expect(
+        calls.lastIndexOf('TextInput.show'),
+        greaterThan(calls.indexOf('TextInput.hide')),
+      );
+      expect(calls, contains('TextInput.hide'));
+      await tester.pumpAndSettle();
+      expect(find.text(tapToType), findsNothing);
+      expect(find.text('Write a note'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('FR-NOTE-001 after a finger, the editor shows no hint and a '
+        'finger tap leaves the keyboard up', (tester) async {
+      await open(tester);
+      await pickNoteTool(tester);
+      await tester.tapAt(onPage(tester));
+      // A single tap: the page waits to see that no second one follows.
+      await tester.pump(kDoubleTapTimeout);
+      await settle(tester);
+      expect(find.text(tapToType), findsNothing);
+
+      tester.testTextInput.log.clear();
+      await tester.tap(field());
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(keyboardCalls(tester), isNot(contains('TextInput.hide')));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('FR-NOTE-001 with pen handwriting on in Settings, the pen '
+        'writes in the field and the editor shows no hint', (tester) async {
+      final settings = SettingsController(MemorySettingsStore());
+      settings.update(settings.value.copyWith(notePenHandwriting: true));
+      await open(tester, settings: settings);
+      await pickNoteTool(tester);
+      await tester.tapAt(onPage(tester), kind: PointerDeviceKind.stylus);
+      await settle(tester);
+      expect(penWrites(tester), isTrue);
+      expect(find.text(tapToType), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   });
 
   testWidgets('FR-NOTE-001 a finger tap with the note tool places a note, '

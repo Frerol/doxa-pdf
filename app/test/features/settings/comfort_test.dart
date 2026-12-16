@@ -84,6 +84,7 @@ void main() {
         recentColours: [0xFF7048E8, 0xFFE03131],
         lassoRotationSnap: false,
         authorName: 'Placeholder Author',
+        notePenHandwriting: true,
       );
       final copy = AppSettings.fromJson(settings.toJson());
       expect(copy.toJson(), settings.toJson());

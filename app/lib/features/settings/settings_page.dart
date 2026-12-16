@@ -309,6 +309,22 @@ final List<_Setting> _settings = [
   ),
   _colourLabelsSetting,
   (
+    category: SettingsCategory.annotating,
+    section: (l10n) => l10n.settingsNotes,
+    title: (l10n) => l10n.settingsNotePenHandwriting,
+    description: (l10n) => l10n.settingsNotePenHandwritingHint,
+    build: (context, settings, _, _) {
+      final l10n = AppLocalizations.of(context);
+      return SwitchListTile(
+        title: Text(l10n.settingsNotePenHandwriting),
+        subtitle: Text(l10n.settingsNotePenHandwritingHint),
+        value: settings.value.notePenHandwriting,
+        onChanged: (on) =>
+            settings.update(settings.value.copyWith(notePenHandwriting: on)),
+      );
+    },
+  ),
+  (
     category: SettingsCategory.about,
     section: (l10n) => l10n.settingsSupport,
     title: (l10n) => l10n.settingsSupport,

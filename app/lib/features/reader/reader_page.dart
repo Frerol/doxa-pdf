@@ -28,6 +28,7 @@ import '../annotate/markup_menu.dart';
 import '../annotate/note_editor.dart';
 import '../annotate/note_input.dart';
 import '../annotate/pen_input.dart';
+import '../annotate/pen_keyboard.dart';
 import '../annotate/tool_glyph.dart';
 import '../annotate/tool_input.dart';
 import '../dictionary/dictionary_library.dart';
@@ -476,6 +477,8 @@ class _ReaderPageState extends State<ReaderPage> {
   @override
   void initState() {
     super.initState();
+    // Before any note opens: a pen that opens one leaves no keyboard (#315).
+    PenKeyboard.install();
     _bindBookmarks();
     _lifecycle = AppLifecycleListener(
       onHide: () {
@@ -1564,6 +1567,8 @@ class _ReaderPageState extends State<ReaderPage> {
                       id: open.id,
                       apply: record,
                       colourLabels: widget.tools?.colourLabels,
+                      penHandwriting:
+                          widget.settings?.value.notePenHandwriting ?? false,
                       onClose: () => setState(() => _openNote = null),
                     ),
                   ),

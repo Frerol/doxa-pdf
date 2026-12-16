@@ -215,7 +215,7 @@
   "settingsViewing": "Visualização",
   "settingsViewingSummary": "Cores da página e mudança de página",
   "settingsAnnotating": "Anotação",
-  "settingsAnnotatingSummary": "Nome do autor, rótulos de cor",
+  "settingsAnnotatingSummary": "Nome do autor, rótulos de cor, notas",
   "settingsAuthorName": "Nome do autor",
   "settingsAuthorNameHint": "Aparece em outros leitores como autor das suas novas anotações",
   "settingsDictionariesSummary": "Dicionários offline para consultar palavras",
@@ -397,5 +397,9 @@
   "colourLabelRename": "renomear a cor",
   "settingsColourLabels": "Rótulos de cor",
   "settingsColourLabelsHint": "Dê nomes às cores de estudo, como Definição ou Prova, para filtrar e exportar por elas",
-  "colourLabelNone": "Sem rótulo"
+  "colourLabelNone": "Sem rótulo",
+  "settingsNotes": "Notas",
+  "settingsNotePenHandwriting": "Escrever nas notas com a caneta",
+  "settingsNotePenHandwritingHint": "A caneta escreve à mão no texto da nota. Desligado, a caneta não escreve no campo e um toque com o dedo abre o teclado",
+  "noteTapToType": "Toque com o dedo para digitar"
 }
