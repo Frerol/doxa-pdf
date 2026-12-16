@@ -262,17 +262,15 @@ class _NoteEditorState extends State<NoteEditor> {
           ),
         );
         final padding = MediaQuery.paddingOf(context);
+        // The reader does not shrink for the keyboard, which covers its
+        // bottom (#337): the editor keeps clear of it.
+        final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+        final bottom = keyboard > padding.bottom ? keyboard : padding.bottom;
         if (MediaQuery.sizeOf(context).width < compactToolbarWidth) {
-          final keyboard = MediaQuery.viewInsetsOf(context).bottom;
           return Align(
             alignment: Alignment.bottomCenter,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                8,
-                0,
-                8,
-                8 + (keyboard > padding.bottom ? keyboard : padding.bottom),
-              ),
+              padding: EdgeInsets.fromLTRB(8, 0, 8, 8 + bottom),
               child: card,
             ),
           );
@@ -282,7 +280,7 @@ class _NoteEditorState extends State<NoteEditor> {
           (box.bottomRight - reader.offset) * reader.zoom,
         );
         return CustomSingleChildLayout(
-          delegate: FloatingBarLayout(screen, padding),
+          delegate: FloatingBarLayout(screen, padding.copyWith(bottom: bottom)),
           child: SizedBox(width: 360, child: card),
         );
       },
