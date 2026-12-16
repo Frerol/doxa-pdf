@@ -93,6 +93,7 @@
   "selectionCopied": "Texto copiado.",
   "selectionClose": "Limpar seleção",
   "searchResults": "{count, plural, =1{1 resultado} other{{count} resultados}}",
+  "searchResultsPage": "Página {label}",
   "settingsTitle": "Configurações",
   "settingsAppearance": "Aparência",
   "themeSystem": "Sistema",

@@ -345,6 +345,15 @@
       }
     }
   },
+  "searchResultsPage": "Page {label}",
+  "@searchResultsPage": {
+    "description": "Header of a page's hits in the search results list.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "settingsTitle": "Settings",
   "@settingsTitle": {
     "description": "Title of the settings screen and its button."
