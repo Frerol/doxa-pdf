@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:doxa_core/doxa_core.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
@@ -13,6 +14,7 @@ import 'annotation_toolbar.dart';
 import 'annotation_tools.dart' show StudyColourLabels;
 import 'lasso_menu.dart';
 import 'markup_menu.dart';
+import 'pen_keyboard.dart';
 import 'preset_style_panel.dart';
 
 /// The editor of a sticky note (FR-NOTE-001) or of a markup's note
@@ -34,6 +36,7 @@ class NoteEditor extends StatefulWidget {
     required this.apply,
     required this.onClose,
     this.colourLabels,
+    this.penHandwriting = false,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
 
@@ -45,6 +48,11 @@ class NoteEditor extends StatefulWidget {
 
   /// The names of study colours, under the note's swatches (FR-MARK-011).
   final StudyColourLabels? colourLabels;
+
+  /// Whether the pen writes by hand into the text (#315). Off, the pen never
+  /// writes in it, and after a pen touch the field says to tap with a
+  /// finger, which brings the keyboard.
+  final bool penHandwriting;
   final DateTime Function() clock;
 
   @override
@@ -59,9 +67,13 @@ class _NoteEditorState extends State<NoteEditor> {
   late String? _seen = _note?.contents;
   bool _syncing = false;
 
+  /// A finger touched the field after a pen (#315).
+  bool _fingerAfterPen = false;
+
   @override
   void initState() {
     super.initState();
+    PenKeyboard.install();
     widget.reader.repaint.addListener(_noteChanged);
   }
 
@@ -208,16 +220,40 @@ class _NoteEditorState extends State<NoteEditor> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  TextField(
-                    controller: _text,
-                    readOnly: note.isLocked,
-                    autofocus: !note.isLocked && (note.contents ?? '').isEmpty,
-                    minLines: 3,
-                    maxLines: 8,
-                    keyboardType: TextInputType.multiline,
-                    decoration: InputDecoration(
-                      hintText: l10n.noteHint,
-                      border: InputBorder.none,
+                  Listener(
+                    // After a pen, the keyboard app keeps its pen mode and
+                    // shows no keyboard; a finger brings it back (#315).
+                    onPointerDown: (event) => _fingerAfterPen =
+                        event.kind == PointerDeviceKind.touch &&
+                        PenKeyboard.afterPen,
+                    onPointerUp: (_) {
+                      if (!_fingerAfterPen || note.isLocked) return;
+                      _fingerAfterPen = false;
+                      unawaited(PenKeyboard.reshow());
+                    },
+                    child: ValueListenableBuilder(
+                      valueListenable: PenKeyboard.lastUp,
+                      builder: (context, _, _) => TextField(
+                        key: const ValueKey('note-text'),
+                        controller: _text,
+                        readOnly: note.isLocked,
+                        autofocus:
+                            !note.isLocked && (note.contents ?? '').isEmpty,
+                        minLines: 3,
+                        maxLines: 8,
+                        keyboardType: TextInputType.multiline,
+                        stylusHandwritingEnabled: widget.penHandwriting,
+                        decoration: InputDecoration(
+                          hintText: l10n.noteHint,
+                          helperText:
+                              !widget.penHandwriting &&
+                                  !note.isLocked &&
+                                  PenKeyboard.afterPen
+                              ? l10n.noteTapToType
+                              : null,
+                          border: InputBorder.none,
+                        ),
+                      ),
                     ),
                   ),
                   if (note is TextNote && !note.isLocked)

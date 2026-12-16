@@ -945,7 +945,7 @@
   "@settingsAnnotating": {
     "description": "Settings category: settings of the annotation tools."
   },
-  "settingsAnnotatingSummary": "Author name, colour labels",
+  "settingsAnnotatingSummary": "Author name, colour labels, notes",
   "@settingsAnnotatingSummary": {
     "description": "Subtitle of the Annotating settings category."
   },
@@ -1483,5 +1483,21 @@
   "colourLabelNone": "No label",
   "@colourLabelNone": {
     "description": "A study colour that has no label yet (FR-MARK-011)."
+  },
+  "settingsNotes": "Notes",
+  "@settingsNotes": {
+    "description": "Settings section about sticky notes and markup notes (#315)."
+  },
+  "settingsNotePenHandwriting": "Write in notes with the pen",
+  "@settingsNotePenHandwriting": {
+    "description": "Setting: the pen writes by hand into a note's text field (#315)."
+  },
+  "settingsNotePenHandwritingHint": "The pen writes by hand in a note's text. Off, the pen never writes in it and a finger tap opens the keyboard",
+  "@settingsNotePenHandwritingHint": {
+    "description": "Description of the pen handwriting setting (#315)."
+  },
+  "noteTapToType": "Tap with your finger to type",
+  "@noteTapToType": {
+    "description": "Under a note's text field after a pen touch: the keyboard only opens on a finger tap (#315)."
   }
 }

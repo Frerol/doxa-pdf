@@ -33,6 +33,7 @@ final class AppSettings {
     this.recentColours = const [],
     this.lassoRotationSnap = true,
     this.authorName = '',
+    this.notePenHandwriting = false,
   });
 
   final ThemeMode themeMode;
@@ -81,6 +82,11 @@ final class AppSettings {
   /// The name new annotations carry in `/T` (FR-ANNO-006); empty by default.
   final String authorName;
 
+  /// Whether the pen writes by hand into a note's text (#315). Off by
+  /// default (maintainer decision 2026-12-16): the pen never types into the
+  /// field, and a finger tap brings the keyboard.
+  final bool notePenHandwriting;
+
   /// [authorName] for a new annotation, or null while it is blank, so no
   /// `/T` is written.
   String? get annotationAuthor {
@@ -108,6 +114,7 @@ final class AppSettings {
     List<int>? recentColours,
     bool? lassoRotationSnap,
     String? authorName,
+    bool? notePenHandwriting,
   }) => AppSettings(
     themeMode: themeMode ?? this.themeMode,
     dynamicColor: dynamicColor ?? this.dynamicColor,
@@ -128,6 +135,7 @@ final class AppSettings {
     recentColours: recentColours ?? this.recentColours,
     lassoRotationSnap: lassoRotationSnap ?? this.lassoRotationSnap,
     authorName: authorName ?? this.authorName,
+    notePenHandwriting: notePenHandwriting ?? this.notePenHandwriting,
   );
 
   Map<String, Object?> toJson() => {
@@ -150,6 +158,7 @@ final class AppSettings {
     'recentColours': recentColours,
     'lassoRotationSnap': lassoRotationSnap,
     'authorName': authorName,
+    'notePenHandwriting': notePenHandwriting,
   };
 
   /// Reads settings written by [toJson]; unknown or broken values fall back
@@ -208,6 +217,10 @@ final class AppSettings {
           : defaults.recentColours,
       lassoRotationSnap: pick('lassoRotationSnap', defaults.lassoRotationSnap),
       authorName: pick('authorName', defaults.authorName),
+      notePenHandwriting: pick(
+        'notePenHandwriting',
+        defaults.notePenHandwriting,
+      ),
     );
   }
 }
