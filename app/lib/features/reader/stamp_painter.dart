@@ -94,19 +94,7 @@ void _paintText(ui.Canvas canvas, StampAnnotation stamp, ui.Color colour) {
   var text = _texts[stamp];
   if (text == null || (text.text as TextSpan?)?.style?.color != colour) {
     text?.dispose();
-    text = _texts[stamp] = TextPainter(
-      text: TextSpan(
-        text: stamp.text,
-        style: TextStyle(
-          fontSize: 100,
-          fontWeight: FontWeight.bold,
-          color: colour,
-          height: 1,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-    )..layout();
+    text = _texts[stamp] = _layOut(stamp.text!, colour);
   }
   if (!(text.width > 0) || !(text.height > 0)) return;
   final scale = math.min(area.width / text.width, area.height / text.height);
@@ -117,4 +105,32 @@ void _paintText(ui.Canvas canvas, StampAnnotation stamp, ui.Color colour) {
     ..scale(scale, -scale);
   text.paint(canvas, Offset(-text.width / 2, -text.height / 2));
   canvas.restore();
+}
+
+/// [text] laid out at a size of 100, as text stamps draw it before they
+/// scale it to fit.
+TextPainter _layOut(String text, ui.Color colour) => TextPainter(
+  text: TextSpan(
+    text: text,
+    style: TextStyle(
+      fontSize: 100,
+      fontWeight: FontWeight.bold,
+      color: colour,
+      height: 1,
+    ),
+  ),
+  textDirection: TextDirection.ltr,
+  maxLines: 1,
+)..layout();
+
+/// The width, in PDF points, of a text stamp of [height] that fits [text]
+/// at full height between its paddings (FR-NOTE-006).
+double stampTextWidth(String text, double height) {
+  final painter = _layOut(text, const ui.Color(0xFF000000));
+  final area = height * (1 - 2 * stampTextPadding);
+  final width = painter.height > 0
+      ? painter.width * area / painter.height
+      : 0.0;
+  painter.dispose();
+  return width + 2 * stampTextPadding * height;
 }

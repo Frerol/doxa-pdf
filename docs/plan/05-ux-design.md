@@ -310,7 +310,13 @@ Every answer to #228's questionnaire was its recommended option, except where th
 - **Shape recognition (FR-INK-010):** holding the pen still for **0.5 s** at the end of a stroke turns it into the shape, with a short
   vibration; on by default, switched in the pen's style panel.
 - **Stamps (FR-NOTE-006):** a "Stamp" button after the text box; ✓, ✗, ? and ! as its presets; "Important", "Review" and the user's text
-  stamps in its style panel.
+  stamps in its style panel. Maintainer decisions (2026-12-16, #345):
+  - A tap places the preset's stamp centred on it, with the stylus, the mouse or a finger, as with the note tool; a finger drag still scrolls.
+    The tool stays on, one stamp per tap.
+  - Symbols are 24 pt squares; text stamps are 20 pt high and as wide as their text. The lasso resizes a placed stamp.
+  - ✓ green, ✗ red, ? blue, ! orange; "Important" and "Review" red. Picking a stamp in the style panel gives the preset that colour,
+    which the swatches can change.
+  - A built-in text is placed in the app's language, and the stamp keeps it.
 
 **Review**
 - **Annotations panel (FR-ANNO-003):** each row has the type icon in the annotation's colour, the text excerpt (two lines, or a thumbnail of
