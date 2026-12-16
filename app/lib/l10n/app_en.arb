@@ -1498,6 +1498,6 @@
   },
   "noteTapToType": "Tap with your finger to type",
   "@noteTapToType": {
-    "description": "Under a note's text field after a pen touch: the keyboard only opens on a finger tap (#315)."
+    "description": "Placeholder of a note's empty text field after a pen touch, instead of noteHint: the keyboard only opens on a finger tap (#315)."
   }
 }

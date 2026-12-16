@@ -244,13 +244,14 @@ class _NoteEditorState extends State<NoteEditor> {
                         keyboardType: TextInputType.multiline,
                         stylusHandwritingEnabled: widget.penHandwriting,
                         decoration: InputDecoration(
-                          hintText: l10n.noteHint,
-                          helperText:
+                          // After a pen touch the placeholder says how to
+                          // get the keyboard (#315).
+                          hintText:
                               !widget.penHandwriting &&
                                   !note.isLocked &&
                                   PenKeyboard.afterPen
                               ? l10n.noteTapToType
-                              : null,
+                              : l10n.noteHint,
                           border: InputBorder.none,
                         ),
                       ),

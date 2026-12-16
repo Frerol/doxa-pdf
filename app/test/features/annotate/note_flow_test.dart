@@ -243,14 +243,15 @@ void main() {
           call.method,
     ];
 
-    testWidgets('FR-NOTE-001 a note placed with the pen says to tap with a '
-        'finger; the pen never writes in the field, and a finger tap hides '
-        'and shows the keyboard, which ends the hint', (tester) async {
+    testWidgets('FR-NOTE-001 a note placed with the pen has a placeholder '
+        'that says to tap with a finger; the pen never writes in the field, '
+        'and a finger tap hides and shows the keyboard, which brings back the '
+        'usual placeholder', (tester) async {
       await open(tester);
       await pickNoteTool(tester);
       await tester.tapAt(onPage(tester), kind: PointerDeviceKind.stylus);
       await settle(tester);
-      expect(find.text(tapToType), findsOneWidget);
+      expect(tester.widget<TextField>(field()).decoration?.hintText, tapToType);
       expect(penWrites(tester), isFalse);
 
       tester.testTextInput.log.clear();
@@ -264,6 +265,7 @@ void main() {
       expect(calls, contains('TextInput.hide'));
       await tester.pumpAndSettle();
       expect(find.text(tapToType), findsNothing);
+      expect(find.text('Write a note'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
