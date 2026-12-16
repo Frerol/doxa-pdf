@@ -276,7 +276,8 @@ class PasteMenu extends StatelessWidget {
     );
   }
 
-  /// The copied ink and notes, new and centred on [target], then selected.
+  /// The copied ink, notes and stamps, new and centred on [target], then
+  /// selected.
   void _paste(PasteTarget target) {
     final copied = tools.clipboard;
     lasso.pasteAt.value = null;
@@ -314,6 +315,19 @@ class PasteMenu extends StatelessWidget {
             id: DoxaMarker.newId(),
             pageIndex: target.page,
             at: a.at,
+            color: a.color,
+            opacity: a.opacity,
+            contents: a.contents,
+            author: tools.author,
+            modified: now,
+            byDoxa: true,
+          ),
+          final StampAnnotation a => StampAnnotation(
+            id: DoxaMarker.newId(),
+            pageIndex: target.page,
+            rect: a.rect,
+            symbol: a.symbol,
+            text: a.text,
             color: a.color,
             opacity: a.opacity,
             contents: a.contents,
@@ -359,8 +373,13 @@ Future<void> showLassoStylePanel(
       if (selection == null) return const SizedBox.shrink();
       final first = selection.annotations.first;
       final inks = selection.annotations.whereType<InkAnnotation>().toList();
-      // Notes take the highlighter colours, as their presets do.
-      final highlights = inks.every((a) => a.tool == InkTool.highlighter);
+      // Notes take the highlighter colours, as their presets do; stamps
+      // the line colours.
+      final highlights = selection.annotations.every(
+        (a) =>
+            a is TextNote ||
+            (a is InkAnnotation && a.tool == InkTool.highlighter),
+      );
       final colour = 0xFF000000 | (first.color ?? 0);
       return SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
@@ -384,6 +403,9 @@ Future<void> showLassoStylePanel(
                 (a) => switch (a) {
                   final InkAnnotation a => a.copyWith(color: swatch & 0xFFFFFF),
                   final TextNote a => a.copyWith(color: swatch & 0xFFFFFF),
+                  final StampAnnotation a => a.copyWith(
+                    color: swatch & 0xFFFFFF,
+                  ),
                   _ => a,
                 },
               ),

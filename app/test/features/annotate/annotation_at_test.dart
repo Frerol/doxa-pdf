@@ -92,4 +92,28 @@ void main() {
     expect(annotationAt([locked], const PdfPoint(50, 50), 8)?.id, 'locked');
     expect(annotationAt([foreign], const PdfPoint(50, 50), 8), isNull);
   });
+
+  test('FR-NOTE-006 a tap anywhere inside a Doxa stamp picks it, a little '
+      'beyond its edge within reach; never a foreign stamp', () {
+    StampAnnotation stamp(String id, {bool byDoxa = true}) => StampAnnotation(
+      id: id,
+      pageIndex: 0,
+      rect: const PdfRect(10, 10, 60, 30),
+      text: 'Review',
+      byDoxa: byDoxa,
+    );
+    final own = stamp('own');
+    // Inside, far from every edge: a frame-only hit test would miss it.
+    expect(annotationAt([own], const PdfPoint(35, 20), 1)?.id, 'own');
+    expect(annotationAt([own], const PdfPoint(63, 20), 4)?.id, 'own');
+    expect(annotationAt([own], const PdfPoint(70, 20), 4), isNull);
+    expect(
+      annotationAt(
+        [stamp('foreign', byDoxa: false)],
+        const PdfPoint(35, 20),
+        4,
+      ),
+      isNull,
+    );
+  });
 }

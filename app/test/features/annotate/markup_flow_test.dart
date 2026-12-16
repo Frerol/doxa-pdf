@@ -724,6 +724,82 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('FR-NOTE-006 a tap on a stamp selects it with the lasso box; '
+      'on a locked stamp it opens the menu that unlocks it (#344)', (
+    tester,
+  ) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    final stamp = StampAnnotation(
+      id: DoxaMarker.newId(),
+      pageIndex: 0,
+      rect: const PdfRect(120, 560, 200, 600),
+      text: 'Review',
+      color: 0xE03131,
+      byDoxa: true,
+    );
+    await tester.runAsync(() => session.apply(AddAnnotations([stamp])));
+    await tester.pumpAndSettle();
+    final view = find.byType(ReaderView);
+    final reader = tester.widget<ReaderView>(view).controller;
+    // The middle of the stamp, far from its frame.
+    final rect = reader.documentRect(0, const PdfRect(160, 580, 160, 580))!;
+    final onStamp =
+        tester.getTopLeft(view) + (rect.topLeft - reader.offset) * reader.zoom;
+
+    // The page draws it: its frame's left side is red on the white page.
+    final frame = reader.documentRect(
+      0,
+      const PdfRect(120.6, 580, 120.6, 580),
+    )!;
+    // The capture is of the whole screen.
+    final onFrame =
+        tester.getTopLeft(view) + (frame.topLeft - reader.offset) * reader.zoom;
+    final pixels = (await tester.runAsync(() async {
+      final image = await captureImage(view.evaluate().single);
+      final bytes = await image.toByteData();
+      final width = image.width;
+      image.dispose();
+      return (bytes: bytes!, width: width);
+    }))!;
+    final i = (onFrame.dy.round() * pixels.width + onFrame.dx.round()) * 4;
+    final (r, g, b) = (
+      pixels.bytes.getUint8(i),
+      pixels.bytes.getUint8(i + 1),
+      pixels.bytes.getUint8(i + 2),
+    );
+    expect(r, greaterThan(150));
+    expect(g, lessThan(120));
+    expect(b, lessThan(120));
+
+    await tester.tapAt(onStamp);
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('lasso-menu')), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Lock'));
+    await tester.pumpAndSettle();
+    expect(session.annotations.page(0)[stamp.id]!.isLocked, isTrue);
+    expect(find.byKey(const ValueKey('lasso-menu')), findsNothing);
+
+    await tester.tapAt(onStamp);
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    final menu = find.byKey(const ValueKey('locked-menu'));
+    expect(menu, findsOneWidget);
+    await tester.tap(
+      find.descendant(of: menu, matching: find.byTooltip('Unlock')),
+    );
+    // The journal and the page are updated with real work: let it finish,
+    // as pumpAndSettle cannot.
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await tester.pump();
+    expect(session.annotations.page(0)[stamp.id]!.isLocked, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('FR-ANNO-008 undoing the lock of locked ink lets its menu go: '
       'the next tap selects the ink (#316)', (tester) async {
     final (:session, tools: _, engine: _) = await open(tester);

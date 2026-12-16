@@ -15,6 +15,7 @@ import 'annotation_layer.dart';
 import 'frame_probe.dart';
 import 'reader_controller.dart';
 import 'reader_geometry.dart';
+import 'stamp_painter.dart';
 import 'text_selection.dart';
 
 /// Width of each edge tap zone, as a fraction of the view width.
@@ -826,6 +827,17 @@ class ReaderPainter extends CustomPainter {
       }
       canvas.restore();
     }
+    // Stamps (FR-NOTE-006) over ink, as the render instance hides them.
+    final stamps = drawn.whereType<StampAnnotation>();
+    if (stamps.isNotEmpty) {
+      canvas
+        ..save()
+        ..transform(matrix);
+      for (final stamp in stamps) {
+        paintStamp(canvas, stamp, tint);
+      }
+      canvas.restore();
+    }
     // The marks of markups with a note (FR-NOTE-002), then sticky notes,
     // over everything else and the same size at every zoom.
     for (final markup in drawn.whereType<TextMarkup>()) {
@@ -957,6 +969,8 @@ class LiveStrokePainter extends CustomPainter {
       for (final a in lasso.moving) {
         if (a is InkAnnotation) {
           canvas.drawPath(inkPath(a), inkPaint(a, controller.annotationTint));
+        } else if (a is StampAnnotation) {
+          paintStamp(canvas, a, controller.annotationTint);
         }
       }
       canvas.restore();

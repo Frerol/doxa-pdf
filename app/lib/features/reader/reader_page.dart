@@ -260,10 +260,10 @@ class _ReaderPageState extends State<ReaderPage> {
         _showNote(a);
       case TextMarkup(:final id, pageIndex: final page):
         setState(() => _tappedMarkup = (page: page, id: id));
-      case InkAnnotation(isLocked: true):
+      case InkAnnotation(isLocked: true) || StampAnnotation(isLocked: true):
         setState(() => _lockedInk = (page: a.pageIndex, id: a.id));
-      case final InkAnnotation ink:
-        _lasso?.select(ink.pageIndex, [ink]);
+      case InkAnnotation() || StampAnnotation():
+        _lasso?.select(a.pageIndex, [a]);
       default:
         break;
     }
@@ -390,22 +390,24 @@ class _ReaderPageState extends State<ReaderPage> {
         _lasso?.clear();
         setState(() => _tappedMarkup = (page: page, id: id));
         return true;
-      // The lasso never holds locked ink: its menu only unlocks it.
-      case final InkAnnotation ink when ink.isLocked:
+      // The lasso never holds locked ink or stamps: their menu only
+      // unlocks them.
+      case final Annotation a when a.isLocked && lockedMenuFor(a):
         _selection?.clear();
         _lasso?.clear();
-        setState(() => _lockedInk = (page: ink.pageIndex, id: ink.id));
+        setState(() => _lockedInk = (page: a.pageIndex, id: a.id));
         return true;
-      case final InkAnnotation ink:
+      case final Annotation a when a is InkAnnotation || a is StampAnnotation:
         _selection?.clear();
-        _lasso?.select(ink.pageIndex, [ink]);
+        _lasso?.select(a.pageIndex, [a]);
         return true;
       default:
         return false;
     }
   }
 
-  /// The markup or Doxa's ink a tap at [position] selects, if any.
+  /// The markup, or Doxa's ink or stamp, a tap at [position] selects, if
+  /// any.
   Annotation? _annotationUnder(ReaderController c, Offset position) {
     final layout = c.layout;
     if (layout == null) return null;
@@ -1550,7 +1552,7 @@ class _ReaderPageState extends State<ReaderPage> {
                   final record?,
                 ))
                   Positioned.fill(
-                    child: LockedInkMenu(
+                    child: LockedAnnotationMenu(
                       reader: c,
                       page: locked.page,
                       id: locked.id,
