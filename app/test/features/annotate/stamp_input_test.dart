@@ -112,6 +112,21 @@ void main() {
     expect(important.rect.width, greaterThan(important.rect.height));
   });
 
+  testWidgets('FR-NOTE-006 a preset of a deleted custom stamp still places '
+      'its text (#346)', (tester) async {
+    final s = await _setUp(tester);
+    final tools = s.h.tools;
+    await tools.customStamps.add('See later');
+    tools.updatePreset(
+      AnnotationTool.stamp,
+      0,
+      tools.presets(AnnotationTool.stamp)[0].copyWith(stamp: 'text:See later'),
+    );
+    await tools.customStamps.remove('See later');
+    await _tap(tester, s, const PdfPoint(200, 300));
+    expect(_placed(s).text, 'See later');
+  });
+
   testWidgets('FR-NOTE-006 a drag places nothing, a finger never places '
       'through the input, and nothing lands off the page', (tester) async {
     final s = await _setUp(tester);

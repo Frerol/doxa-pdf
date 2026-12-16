@@ -1515,5 +1515,34 @@
   "stampReview": "Review",
   "@stampReview": {
     "description": "A built-in text stamp: to be reviewed later (FR-NOTE-006). The placed stamp keeps this text."
+  },
+  "stampNew": "New text stamp",
+  "@stampNew": {
+    "description": "Chip in the stamp tool's style panel that adds the user's own text stamp (FR-NOTE-006)."
+  },
+  "stampNewTitle": "New text stamp",
+  "@stampNewTitle": {
+    "description": "Title of the dialog that asks for the text of a new stamp (FR-NOTE-006)."
+  },
+  "stampNewHint": "Stamp text",
+  "@stampNewHint": {
+    "description": "Placeholder of the text field in the new text stamp dialog."
+  },
+  "stampNewAdd": "Add",
+  "@stampNewAdd": {
+    "description": "Button that adds the new text stamp."
+  },
+  "stampTextUnsupported": "Stamps can use Latin letters, digits and common symbols only.",
+  "@stampTextUnsupported": {
+    "description": "Error in the new text stamp dialog: the text has characters the stamp's standard PDF font (Helvetica-Bold, WinAnsi encoding) cannot write, such as Greek, Cyrillic, Asian scripts or emoji."
+  },
+  "stampDelete": "Delete “{text}”",
+  "@stampDelete": {
+    "description": "Tooltip of the delete button on a custom text stamp's chip. Stamps already placed keep their text.",
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
   }
 }

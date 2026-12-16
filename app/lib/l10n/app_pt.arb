@@ -405,5 +405,11 @@
   "toolStamp": "Carimbo",
   "toolStyleStamp": "Carimbo",
   "stampImportant": "Importante",
-  "stampReview": "Revisar"
+  "stampReview": "Revisar",
+  "stampNew": "Novo carimbo de texto",
+  "stampNewTitle": "Novo carimbo de texto",
+  "stampNewHint": "Texto do carimbo",
+  "stampNewAdd": "Adicionar",
+  "stampTextUnsupported": "Carimbos aceitam só letras latinas, algarismos e símbolos comuns.",
+  "stampDelete": "Excluir “{text}”"
 }
