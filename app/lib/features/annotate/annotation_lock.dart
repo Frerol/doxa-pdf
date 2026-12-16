@@ -50,11 +50,15 @@ AnnotationCommand? lockCommand(
   return changes.length == 1 ? changes.single : CommandGroup(changes);
 }
 
-/// The menu of a tapped locked ink annotation (FR-ANNO-008): the lasso
-/// never selects it, so this is where it is unlocked. It follows the ink
-/// while the view moves and closes once the ink is unlocked or gone.
-class LockedInkMenu extends StatelessWidget {
-  const LockedInkMenu({
+/// The menu of a tapped locked ink annotation or stamp (FR-ANNO-008): the
+/// lasso never selects it, so this is where it is unlocked. It follows the
+/// annotation while the view moves and closes once it is unlocked or gone.
+/// Whether a tap on [a], once locked, opens [LockedAnnotationMenu]: ink
+/// and stamps, which the lasso would otherwise select.
+bool lockedMenuFor(Annotation a) => a is InkAnnotation || a is StampAnnotation;
+
+class LockedAnnotationMenu extends StatelessWidget {
+  const LockedAnnotationMenu({
     super.key,
     required this.reader,
     required this.page,
@@ -78,7 +82,7 @@ class LockedInkMenu extends StatelessWidget {
       view: reader.repaint,
       builder: (context) {
         final ink = switch (reader.annotations.page(page)[id]) {
-          final InkAnnotation a when a.isLocked => a,
+          final a? when a.isLocked && lockedMenuFor(a) => a,
           _ => null,
         };
         final rect = ink == null ? null : reader.documentRect(page, ink.rect);

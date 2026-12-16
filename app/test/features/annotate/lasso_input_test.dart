@@ -24,6 +24,21 @@ InkAnnotation _ink(String id, double x, double y, {bool byDoxa = true}) =>
       byDoxa: byDoxa,
     );
 
+StampAnnotation _stamp(
+  String id,
+  PdfRect rect, {
+  bool byDoxa = true,
+  int flags = Annotation.printFlag,
+}) => StampAnnotation(
+  id: id,
+  pageIndex: 0,
+  rect: rect,
+  symbol: StampSymbol.check,
+  color: 0x2F9E44,
+  flags: flags,
+  byDoxa: byDoxa,
+);
+
 typedef _Lasso = ({PenHarness h, LassoInput lasso});
 
 /// Freehand ink and an arrow (FR-NOTE-004), which must stay an arrow.
@@ -32,10 +47,15 @@ const _shapes = <InkShape?>[null, InkShape.arrow];
 /// The suffix of a test name for [shape].
 String _as(InkShape? shape) => shape == null ? '' : ' (${shape.name})';
 
-Future<_Lasso> _setUp(WidgetTester tester, {InkShape? shape}) async {
+Future<_Lasso> _setUp(
+  WidgetTester tester, {
+  InkShape? shape,
+  List<Annotation> more = const [],
+}) async {
   final h = await penHarness(tester, const FakePage(width: 400, height: 600));
   h.reader.annotations.apply(
     AddAnnotations([
+      ...more,
       _ink('inside', 100, 300).copyWith(shape: () => shape),
       _ink('outside', 250, 450),
       _ink('foreign', 110, 320, byDoxa: false),
@@ -291,6 +311,124 @@ void main() {
     final now = math.atan2(b[1].y - b[0].y, b[1].x - b[0].x);
     final total = (now - was).abs() % (2 * math.pi);
     expect(math.min(total, 2 * math.pi - total), closeTo(_radians(45), 1e-9));
+  });
+
+  group('FR-NOTE-006 stamps (#344)', () {
+    final inside = _stamp('stamp', const PdfRect(180, 340, 204, 364));
+
+    testWidgets('the lasso selects Doxa stamps whose centre is inside it, '
+        'never foreign or locked ones', (tester) async {
+      final l = await _setUp(
+        tester,
+        more: [
+          inside,
+          _stamp(
+            'foreign-stamp',
+            const PdfRect(70, 270, 94, 294),
+            byDoxa: false,
+          ),
+          _stamp(
+            'locked-stamp',
+            const PdfRect(70, 360, 94, 384),
+            flags: Annotation.printFlag | Annotation.lockedFlag,
+          ),
+          // Its corner is inside the lasso, its centre is not.
+          _stamp('edge-stamp', const PdfRect(230, 390, 260, 420)),
+        ],
+      );
+      await _drag(tester, l, _around);
+      expect(l.lasso.selection.value!.annotations.map((a) => a.id).toSet(), {
+        'inside',
+        'stamp',
+      });
+    });
+
+    testWidgets('a drag inside the box moves a stamp in one undo step, and '
+        'a corner resizes it', (tester) async {
+      final l = await _setUp(tester, more: [inside]);
+      l.lasso.select(0, [inside]);
+      await tester.pump();
+      await _drag(
+        tester,
+        l,
+        _line(const PdfPoint(192, 352), const PdfPoint(222, 332)),
+      );
+      final move =
+          (l.h.recorded.single as CommandGroup).commands.single
+              as UpdateAnnotation;
+      final moved = move.after as StampAnnotation;
+      expect(moved.rect.left - inside.rect.left, closeTo(30, 0.5));
+      expect(moved.rect.bottom - inside.rect.bottom, closeTo(-20, 0.5));
+      expect(moved.rect.width, closeTo(inside.rect.width, 1e-9));
+      expect(moved.symbol, StampSymbol.check);
+      expect(l.h.reader.annotations.page(0)['stamp'], moved);
+
+      final [corner, _, opposite, _] = l.lasso.selection.value!.box;
+      await _drag(
+        tester,
+        l,
+        _line(
+          corner,
+          PdfPoint(
+            opposite.x + (corner.x - opposite.x) * 2,
+            opposite.y + (corner.y - opposite.y) * 2,
+          ),
+        ),
+      );
+      final resized =
+          ((l.h.recorded.last as CommandGroup).commands.single
+                      as UpdateAnnotation)
+                  .after
+              as StampAnnotation;
+      expect(resized.rect.width, closeTo(moved.rect.width * 2, 0.5));
+      expect(resized.rect.height, closeTo(moved.rect.height * 2, 0.5));
+    });
+
+    testWidgets('turning a selection by 45° keeps its stamps upright and '
+        'their size; only their centre moves', (tester) async {
+      final l = await _setUp(tester, more: [inside]);
+      final ink = l.h.reader.annotations.page(0)['inside']!;
+      l.lasso.select(0, [ink, inside]);
+      await tester.pump();
+      final corners = [
+        for (final p in l.lasso.selection.value!.box) screenOf(l.h.reader, p),
+      ];
+      final handle = lassoRotateHandle(corners);
+      final centre =
+          corners.reduce((a, b) => a + b) / corners.length.toDouble();
+      final arm = handle - centre;
+      l.lasso.start(sampleAt(handle), PointerDeviceKind.stylus);
+      for (var i = 1; i <= 10; i++) {
+        final t = i / 10 * _radians(45);
+        l.lasso.update(
+          sampleAt(
+            centre +
+                Offset(
+                  arm.dx * math.cos(t) - arm.dy * math.sin(t),
+                  arm.dx * math.sin(t) + arm.dy * math.cos(t),
+                ),
+          ),
+        );
+      }
+      l.lasso.end();
+      await tester.pump();
+      final turned = (l.h.recorded.single as CommandGroup).commands
+          .whereType<UpdateAnnotation>()
+          .map((u) => u.after)
+          .whereType<StampAnnotation>()
+          .single;
+      expect(turned.rect.width, closeTo(inside.rect.width, 1e-9));
+      expect(turned.rect.height, closeTo(inside.rect.height, 1e-9));
+      final was = PdfPoint(
+        (inside.rect.left + inside.rect.right) / 2,
+        (inside.rect.bottom + inside.rect.top) / 2,
+      );
+      final now = PdfPoint(
+        (turned.rect.left + turned.rect.right) / 2,
+        (turned.rect.bottom + turned.rect.top) / 2,
+      );
+      expect((now.x - was.x).abs() + (now.y - was.y).abs(), greaterThan(10));
+    });
   });
 
   testWidgets('a tap outside the box clears the selection', (tester) async {

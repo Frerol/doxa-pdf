@@ -20,6 +20,7 @@ export 'src/markup_selection.dart';
 export 'src/page_transform.dart';
 export 'src/pdf_affine.dart';
 export 'src/pdf_date.dart';
+export 'src/stamp_geometry.dart';
 export 'src/study_palette.dart';
 
 /// Name of this package, used by smoke tests until real APIs land.

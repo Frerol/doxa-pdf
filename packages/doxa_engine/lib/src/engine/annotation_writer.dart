@@ -698,87 +698,82 @@ final class AnnotationWriter {
   static int _alpha(double opacity) => (opacity.clamp(0.0, 1.0) * 255).round();
 
   /// The symbol drawn in a square of [StampAnnotation.rect]'s smaller side,
-  /// centred in the rectangle, as original geometry in [color].
+  /// centred in the rectangle, from [stampSymbolShape] in [color].
   void _setStampSymbol(
     _Annot annot,
     StampAnnotation stamp,
     StampSymbol symbol,
     int color,
   ) {
-    final r = stamp.rect.normalized();
-    final side = math.min(r.width, r.height);
+    final square = stampSymbolSquare(stamp.rect);
+    final side = square.width;
     if (!(side > 0)) return;
-    final cx = (r.left + r.right) / 2, cy = (r.bottom + r.top) / 2;
-    final left = cx - side / 2, bottom = cy - side / 2;
     PdfPoint p(double fx, double fy) =>
-        PdfPoint(left + fx * side, bottom + fy * side);
-    final width = 0.12 * side;
+        PdfPoint(square.left + fx * side, square.bottom + fy * side);
     final alpha = _alpha(stamp.opacity);
-    switch (symbol) {
-      case StampSymbol.check:
-        _appendStrokePath(annot, p(0.16, 0.52), color, alpha, width, (path) {
-          _lineTo(path, p(0.40, 0.26));
-          _lineTo(path, p(0.84, 0.76));
-        });
-      case StampSymbol.cross:
-        _appendStrokePath(annot, p(0.24, 0.24), color, alpha, width, (path) {
-          _lineTo(path, p(0.76, 0.76));
-          _moveTo(path, p(0.24, 0.76));
-          _lineTo(path, p(0.76, 0.24));
-        });
-      case StampSymbol.question:
-        _appendStrokePath(annot, p(0.30, 0.70), color, alpha, width, (path) {
-          _bezierTo(path, p(0.30, 0.92), p(0.70, 0.92), p(0.70, 0.70));
-          _bezierTo(path, p(0.70, 0.56), p(0.52, 0.56), p(0.52, 0.42));
-          _lineTo(path, p(0.52, 0.34));
-        });
-        _appendFilledDot(annot, p(0.52, 0.18), 0.07 * side, color, alpha);
-      case StampSymbol.exclamation:
-        _appendStrokePath(annot, p(0.50, 0.76), color, alpha, width, (path) {
-          _lineTo(path, p(0.50, 0.36));
-        });
-        _appendFilledDot(annot, p(0.50, 0.18), 0.07 * side, color, alpha);
+    final shape = stampSymbolShape(symbol);
+    final first = shape.path.first as StampMoveTo;
+    _appendStrokePath(
+      annot,
+      p(first.x, first.y),
+      color,
+      alpha,
+      stampSymbolStroke * side,
+      (path) {
+        for (final step in shape.path.skip(1)) {
+          switch (step) {
+            case StampMoveTo(:final x, :final y):
+              _moveTo(path, p(x, y));
+            case StampLineTo(:final x, :final y):
+              _lineTo(path, p(x, y));
+            case StampCubicTo(:final x1, :final y1, :final x2, :final y2):
+              _bezierTo(path, p(x1, y1), p(x2, y2), p(step.x, step.y));
+          }
+        }
+      },
+    );
+    for (final dot in shape.dots) {
+      _appendFilledDot(
+        annot,
+        p(dot.x, dot.y),
+        stampDotRadius * side,
+        color,
+        alpha,
+      );
     }
   }
 
-  /// A rounded frame inset by half its 6 %-of-height stroke, with a corner
-  /// radius of 20 % of the height, and the text inside it.
+  /// A rounded frame stroked inside the rectangle and the text fitted
+  /// inside it ([StampTextLayout]).
   void _setStampText(
     _Annot annot,
     StampAnnotation stamp,
     Pointer<fpdf_document_t__> doc,
     int color,
   ) {
-    final r = stamp.rect.normalized();
-    if (!(r.width > 0) || !(r.height > 0)) return;
+    final layout = StampTextLayout.of(stamp.rect);
+    if (layout == null) return;
     final alpha = _alpha(stamp.opacity);
-    final stroke = 0.06 * r.height;
-    final inset = stroke / 2;
-    final frame = PdfRect(
-      r.left + inset,
-      r.bottom + inset,
-      r.right - inset,
-      r.top - inset,
-    ).normalized();
+    final frame = layout.frame;
     if (frame.width > 0 && frame.height > 0) {
-      final radius = math.min(
-        0.20 * r.height,
-        math.min(frame.width, frame.height) / 2,
+      _appendRoundedFrame(
+        annot,
+        frame,
+        layout.radius,
+        color,
+        alpha,
+        layout.stroke,
       );
-      _appendRoundedFrame(annot, frame, radius, color, alpha, stroke);
     }
-
-    final padding = 0.15 * r.height;
-    final availableWidth = r.width - 2 * padding;
-    final availableHeight = r.height - 2 * padding;
-    if (!(availableWidth > 0) || !(availableHeight > 0)) return;
+    final area = layout.textArea;
+    if (area == null) return;
     _appendStampTextObject(
       annot,
       doc,
       stamp.text!,
-      r,
-      availableWidth,
-      availableHeight,
+      stamp.rect.normalized(),
+      area.width,
+      area.height,
       color,
       alpha,
     );

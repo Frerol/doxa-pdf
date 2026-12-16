@@ -140,6 +140,83 @@ void main() {
     });
   }
 
+  testWidgets('FR-NOTE-006 a copied stamp pastes as a new stamp with its '
+      'symbol, text and colour (#344)', (tester) async {
+    final m = await _menu(tester);
+    final stamp = StampAnnotation(
+      id: DoxaMarker.newId(),
+      pageIndex: 0,
+      rect: const PdfRect(100, 100, 180, 120),
+      text: 'Review',
+      color: 0xE03131,
+      opacity: 0.8,
+      byDoxa: true,
+    );
+    m.h.reader.annotations.apply(AddAnnotations([stamp]));
+    m.lasso.select(0, [stamp]);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Copy'));
+    await tester.pump();
+    m.lasso.pasteAt.value = (page: 0, point: const PdfPoint(300, 150));
+    await tester.pump();
+    await tester.tap(find.text('Paste'));
+    await tester.pump();
+    final pasted =
+        (m.h.recorded.last as AddAnnotations).annotations.single
+            as StampAnnotation;
+    expect(pasted.id, isNot(stamp.id));
+    expect(pasted.text, 'Review');
+    expect(pasted.color, stamp.color);
+    expect(pasted.opacity, stamp.opacity);
+    expect(pasted.rect.width, closeTo(stamp.rect.width, 1e-9));
+    expect((pasted.rect.left + pasted.rect.right) / 2, closeTo(300, 0.01));
+  });
+
+  testWidgets('FR-NOTE-006 the lasso style panel recolours a stamp, with the '
+      'line colours (#344)', (tester) async {
+    final (:h, :lasso) = await _menu(tester);
+    final stamp = StampAnnotation(
+      id: DoxaMarker.newId(),
+      pageIndex: 0,
+      rect: const PdfRect(100, 100, 124, 124),
+      symbol: StampSymbol.question,
+      color: 0x1971C2,
+      byDoxa: true,
+    );
+    h.reader.annotations.apply(AddAnnotations([stamp]));
+    lasso.select(0, [stamp]);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showLassoStylePanel(
+                context,
+                lasso: lasso,
+                apply: (command) async => h.reader.annotations.apply(command),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    // Red is a line colour, not a highlighter one.
+    await tester.tap(find.byKey(const ValueKey('lasso-swatch-${0xFFE03131}')));
+    await tester.pumpAndSettle();
+    final after = h.reader.annotations.page(0)[stamp.id]! as StampAnnotation;
+    expect(after.color, 0xE03131);
+    expect(after.symbol, StampSymbol.question);
+  });
+
   testWidgets('FR-ANNO-008 the menu locks the selection in one step and '
       'lets it go', (tester) async {
     final m = await _menu(tester);

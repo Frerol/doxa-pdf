@@ -12,7 +12,7 @@ import 'markup_input.dart' show quadDistance;
 /// their page. Text markup counts from its quads; Doxa's ink from the
 /// visible edge of its strokes, locked or not: a tap on locked ink opens
 /// the menu that unlocks it (FR-ANNO-008), though the lasso never holds
-/// it. Of annotations at the same distance (the tap inside several), the
+/// it; Doxa's stamps from anywhere inside their rectangle. Of annotations at the same distance (the tap inside several), the
 /// last, which is drawn on top.
 Annotation? annotationAt(
   List<Annotation> annotations,
@@ -50,6 +50,12 @@ double? _distance(Annotation annotation, PdfPoint point) {
         );
       }
       return nearest;
+    // A stamp covers its whole rectangle (FR-NOTE-006).
+    case StampAnnotation(byDoxa: true, :final rect):
+      final r = rect.normalized();
+      final dx = math.max(0.0, math.max(r.left - point.x, point.x - r.right));
+      final dy = math.max(0.0, math.max(r.bottom - point.y, point.y - r.top));
+      return math.sqrt(dx * dx + dy * dy);
     default:
       return null;
   }
