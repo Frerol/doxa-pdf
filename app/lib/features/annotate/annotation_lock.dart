@@ -26,6 +26,7 @@ Annotation withLock(
     final TextNote a => a.copyWith(flags: flags, modified: now),
     final TextMarkup a => a.copyWith(flags: flags, modified: now),
     final ShapeAnnotation a => a.copyWith(flags: flags, modified: now),
+    final StampAnnotation a => a.copyWith(flags: flags, modified: now),
     final OtherAnnotation a => a.copyWith(flags: flags, modified: now),
   };
 }

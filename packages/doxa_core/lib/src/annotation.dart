@@ -54,6 +54,16 @@ abstract final class DoxaMarker {
   /// digits, absent for no fill.
   static const fillKey = 'DoxaFill';
 
+  /// The private key with the symbol or text of Doxa's stamps
+  /// (FR-NOTE-006): `symbol:<name>` or `text:<the text>`.
+  static const stampKey = 'DoxaStamp';
+
+  /// The start of a [stampKey] value for a [StampSymbol].
+  static const stampSymbolPrefix = 'symbol:';
+
+  /// The start of a [stampKey] value for a text stamp.
+  static const stampTextPrefix = 'text:';
+
   /// A new `/NM` for an annotation Doxa creates.
   static String newId() => '$idPrefix${AnnotationId.generate()}';
 
@@ -699,6 +709,155 @@ final class ShapeAnnotation extends Annotation {
   @override
   int get hashCode => Object.hash(_baseHash, kind, width, fill, lineStyle);
 }
+
+/// The symbols Doxa's stamps can show (FR-NOTE-006). Each is drawn as a
+/// vector path in the stamp's colour, so no font is needed.
+enum StampSymbol {
+  check('✓'),
+  cross('✗'),
+  question('?'),
+  exclamation('!');
+
+  const StampSymbol(this.character);
+
+  /// The character that names this symbol in the review list and export.
+  final String character;
+}
+
+/// A stamp (`/Stamp`, FR-NOTE-006): a symbol or a short text inside [rect],
+/// in [color] and [opacity]. Doxa draws its own appearance (ADR-0020 §2).
+///
+/// Exactly one of [symbol] and [text] is set. Doxa reads only its own stamps
+/// as [StampAnnotation]; other apps' stay [OtherAnnotation].
+final class StampAnnotation extends Annotation {
+  StampAnnotation({
+    required super.id,
+    required super.pageIndex,
+    required super.rect,
+    this.symbol,
+    String? text,
+    super.color,
+    super.opacity,
+    super.author,
+    super.contents,
+    super.modified,
+    super.flags,
+    super.byDoxa,
+  }) : assert(
+         (symbol == null) != (text == null),
+         'A stamp has exactly one of a symbol and a text',
+       ),
+       assert(
+         text == null || text.trim().isNotEmpty,
+         'A stamp text is not blank',
+       ),
+       text = text?.trim();
+
+  /// The symbol drawn in the stamp, or null for a text stamp.
+  final StampSymbol? symbol;
+
+  /// The text of a text stamp, trimmed, or null for a symbol stamp.
+  final String? text;
+
+  @override
+  String get subtype => 'Stamp';
+
+  /// The [DoxaMarker.stampKey] value: `symbol:<name>` or `text:<the text>`.
+  String get stampMarker => symbol != null
+      ? '${DoxaMarker.stampSymbolPrefix}${symbol!.name}'
+      : '${DoxaMarker.stampTextPrefix}$text';
+
+  /// The symbol or text [marker] encodes, or null where it is not a valid
+  /// [DoxaMarker.stampKey] value.
+  static ({StampSymbol? symbol, String? text})? decodeMarker(String marker) {
+    if (marker.startsWith(DoxaMarker.stampSymbolPrefix)) {
+      final symbol = StampSymbol.values
+          .asNameMap()[marker.substring(DoxaMarker.stampSymbolPrefix.length)];
+      return symbol == null ? null : (symbol: symbol, text: null);
+    }
+    if (marker.startsWith(DoxaMarker.stampTextPrefix)) {
+      final text = marker.substring(DoxaMarker.stampTextPrefix.length).trim();
+      return text.isEmpty ? null : (symbol: null, text: text);
+    }
+    return null;
+  }
+
+  StampAnnotation copyWith({
+    PdfRect? rect,
+    int? color,
+    double? opacity,
+    String? author,
+    String? contents,
+    DateTime? modified,
+    int? flags,
+  }) => StampAnnotation(
+    id: id,
+    pageIndex: pageIndex,
+    rect: rect ?? this.rect,
+    symbol: symbol,
+    text: text,
+    color: color ?? this.color,
+    opacity: opacity ?? this.opacity,
+    author: author ?? this.author,
+    contents: contents ?? this.contents,
+    modified: modified ?? this.modified,
+    flags: flags ?? this.flags,
+    byDoxa: byDoxa,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is StampAnnotation &&
+      _sameBase(other) &&
+      symbol == other.symbol &&
+      text == other.text;
+
+  @override
+  int get hashCode => Object.hash(_baseHash, symbol, text);
+}
+
+/// The extra characters of WinAnsi encoding outside Latin-1, the ones
+/// Helvetica-Bold can write: € ‚ ƒ „ … † ‡ ˆ ‰ Š ‹ Œ Ž ‘ ’ “ ” • – — ˜ ™
+/// š › œ ž Ÿ.
+const _winAnsiExtras = {
+  0x20AC,
+  0x201A,
+  0x0192,
+  0x201E,
+  0x2026,
+  0x2020,
+  0x2021,
+  0x02C6,
+  0x2030,
+  0x0160,
+  0x2039,
+  0x0152,
+  0x017D,
+  0x2018,
+  0x2019,
+  0x201C,
+  0x201D,
+  0x2022,
+  0x2013,
+  0x2014,
+  0x02DC,
+  0x2122,
+  0x0161,
+  0x203A,
+  0x0153,
+  0x017E,
+  0x0178,
+};
+
+/// Whether every character of [text] can be written in Helvetica-Bold's
+/// standard encoding (WinAnsi): ASCII, Latin-1 and its extra characters.
+/// Portuguese always fits (FR-NOTE-006); Cyrillic, Greek and CJK do not.
+bool stampTextFitsStandardFont(String text) => text.runes.every(
+  (rune) =>
+      (rune >= 0x20 && rune <= 0x7E) ||
+      (rune >= 0xA0 && rune <= 0xFF) ||
+      _winAnsiExtras.contains(rune),
+);
 
 /// Any other annotation (notes, links, shapes, stamps, form widgets…),
 /// kept so it can be listed and its colour or contents edited. Doxa never

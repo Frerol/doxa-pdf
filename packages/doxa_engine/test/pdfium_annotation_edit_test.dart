@@ -756,6 +756,198 @@ void main() {
     expect(read.strokes, stored.strokes);
   });
 
+  test('FR-NOTE-006 symbols and a text stamp round-trip through add, save '
+      'and reopen, with their own appearance', () async {
+    final doc = await openCopy('annotations.pdf');
+    final stamps = [
+      for (final (i, symbol) in StampSymbol.values.indexed)
+        StampAnnotation(
+          id: DoxaMarker.newId(),
+          pageIndex: 0,
+          rect: PdfRect(72 + i * 80, 500, 132 + i * 80, 560),
+          symbol: symbol,
+          color: 0x00FF00,
+          opacity: 0.7,
+          byDoxa: true,
+        ),
+      StampAnnotation(
+        id: DoxaMarker.newId(),
+        pageIndex: 0,
+        rect: const PdfRect(72, 400, 252, 470),
+        text: 'Revisão',
+        color: 0x0000FF,
+        opacity: 0.8,
+        byDoxa: true,
+      ),
+    ];
+    await engine.addAnnotations(doc, stamps);
+    final dir = Directory.systemTemp.createTempSync('doxa-stamps-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/stamps.pdf';
+    expect(await engine.save(doc, path), isA<Saved>());
+    final reopened =
+        ((await engine.open(FileSource(path))) as DocumentOpened).handle;
+    addTearDown(() => engine.close(reopened));
+
+    final bytes = File(path).readAsBytesSync();
+    final pdf = latin1.decode(bytes);
+    final streams = _streams(bytes);
+    String? hexText(String stream) {
+      final match = RegExp(r'\[<([0-9A-Fa-f]+)>\]\s*TJ').firstMatch(stream);
+      if (match == null) return null;
+      final hex = match[1]!;
+      return latin1.decode([
+        for (var i = 0; i < hex.length; i += 2)
+          int.parse(hex.substring(i, i + 2), radix: 16),
+      ]);
+    }
+
+    for (final stamp in stamps) {
+      final read = await find<StampAnnotation>(reopened, 0, stamp.id);
+      expect(read.symbol, stamp.symbol, reason: stamp.id);
+      expect(read.text, stamp.text, reason: stamp.id);
+      expect(read.rect, stamp.rect, reason: stamp.id);
+      expect(read.color, stamp.color, reason: stamp.id);
+      expect(read.opacity, closeTo(stamp.opacity, 1 / 255), reason: stamp.id);
+      final dictionary = _inkDictionary(pdf, stamp.id);
+      expect(dictionary, isNotNull);
+      expect(dictionary, contains('/Subtype/Stamp'));
+      expect(dictionary, contains('/DoxaStamp'));
+      expect(dictionary, isNot(contains('/Name')));
+    }
+
+    // Each symbol is an original vector path, not text.
+    final symbolPaths = streams
+        .where((stream) => stream.contains('0 1 0 RG'))
+        .toList();
+    expect(symbolPaths, isNotEmpty);
+    for (final stream in symbolPaths) {
+      expect(stream, isNot(contains('BT')));
+      expect(stream, contains(' m'));
+    }
+    expect(symbolPaths.any((stream) => stream.contains(' S')), isTrue);
+
+    // The text stamp holds a text object with its text, inside a frame.
+    final textStreams = streams.where((stream) => hexText(stream) != null);
+    expect(textStreams.map(hexText), contains('Revisão'));
+    expect(
+      streams.where(
+        (stream) => stream.contains('0 0 1 RG') && stream.contains(' S'),
+      ),
+      isNotEmpty,
+    );
+  });
+
+  test('FR-NOTE-006 invalid or foreign stamps read as OtherAnnotation and '
+      'keep their keys', () async {
+    final doc = await openCopy('annotations.pdf');
+    StampAnnotation symbolStamp(double y) => StampAnnotation(
+      id: DoxaMarker.newId(),
+      pageIndex: 0,
+      rect: PdfRect(72, y, 132, y + 60),
+      symbol: StampSymbol.check,
+      byDoxa: true,
+    );
+    final unknown = symbolStamp(120);
+    final empty = StampAnnotation(
+      id: DoxaMarker.newId(),
+      pageIndex: 0,
+      rect: const PdfRect(72, 240, 192, 300),
+      text: 'Review',
+      byDoxa: true,
+    );
+    final missing = symbolStamp(300);
+    final foreign = symbolStamp(360);
+    await engine.addAnnotations(doc, [unknown, empty, missing, foreign]);
+    final dir = Directory.systemTemp.createTempSync('doxa-invalid-stamps-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/stamps.pdf';
+    expect(await engine.save(doc, path), isA<Saved>());
+    var pdf = latin1.decode(File(path).readAsBytesSync());
+    void patch(StampAnnotation stamp, String Function(String) edit) {
+      final dictionary = _inkDictionary(pdf, stamp.id)!;
+      final changed = edit(dictionary);
+      expect(changed, isNot(dictionary));
+      // Keep the xref offsets valid.
+      expect(changed.length, dictionary.length);
+      pdf = pdf.replaceFirst(dictionary, changed);
+    }
+
+    patch(
+      unknown,
+      (dict) => dict.replaceFirst('(symbol:check)', '(symbol:other)'),
+    );
+    patch(empty, (dict) => dict.replaceFirst('(text:Review)', '(text:      )'));
+    patch(missing, (dict) => dict.replaceFirst('/DoxaStamp', '/TestStamp'));
+    patch(foreign, (dict) => dict.replaceFirst('/DoxaVersion', '/TestVersion'));
+    final altered = ((await engine.open(
+      MemorySource(latin1.encode(pdf)),
+    )) as DocumentOpened).handle;
+    addTearDown(() => engine.close(altered));
+    for (final stamp in [unknown, empty, missing, foreign]) {
+      final read = await find<OtherAnnotation>(altered, 0, stamp.id);
+      expect(read.subtype, 'Stamp');
+      expect(read.byDoxa, stamp != foreign);
+    }
+
+    // Another app's stamp keeps its keys when its note changes.
+    final foreignRead = await find<OtherAnnotation>(altered, 0, foreign.id);
+    await engine.updateAnnotation(
+      altered,
+      foreignRead.copyWith(contents: 'Reviewed'),
+    );
+    final preserved = '${dir.path}/preserved.pdf';
+    expect(await engine.save(altered, preserved), isA<Saved>());
+    final saved = latin1.decode(File(preserved).readAsBytesSync());
+    final foreignDictionary = _inkDictionary(saved, foreign.id);
+    expect(foreignDictionary, matches(r'/DoxaStamp\s*\(symbol:check\)'));
+    expect(foreignDictionary, matches(r'/TestVersion\s*\(1\)'));
+    expect(foreignDictionary, matches(r'/Contents\s*\(Reviewed\)'));
+    expect(
+      _inkDictionary(saved, unknown.id),
+      matches(r'/DoxaStamp\s*\(symbol:other\)'),
+    );
+    expect(
+      _inkDictionary(saved, missing.id),
+      matches(r'/TestStamp\s*\(symbol:check\)'),
+    );
+  });
+
+  test('FR-NOTE-006 recolouring a stamp keeps its kind and text', () async {
+    final doc = await openCopy('annotations.pdf');
+    final stamp = StampAnnotation(
+      id: DoxaMarker.newId(),
+      pageIndex: 0,
+      rect: const PdfRect(100, 300, 260, 360),
+      text: 'Revisão',
+      color: 0x1971C2,
+      opacity: 0.8,
+      byDoxa: true,
+    );
+    await engine.addAnnotations(doc, [stamp]);
+    final stored = await find<StampAnnotation>(doc, 0, stamp.id);
+    final recoloured = await engine.updateAnnotation(
+      doc,
+      stored.copyWith(color: 0x2F9E44),
+    );
+    expect(recoloured, isA<StampAnnotation>());
+    final read = await find<StampAnnotation>(doc, 0, stamp.id);
+    expect(read.text, 'Revisão');
+    expect(read.color, 0x2F9E44);
+
+    final dir = Directory.systemTemp.createTempSync('doxa-stamp-colour-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/recoloured.pdf';
+    expect(await engine.save(doc, path), isA<Saved>());
+    final reopened =
+        ((await engine.open(FileSource(path))) as DocumentOpened).handle;
+    addTearDown(() => engine.close(reopened));
+    final saved = await find<StampAnnotation>(reopened, 0, stamp.id);
+    expect(saved.text, 'Revisão');
+    expect(saved.color, 0x2F9E44);
+    expect(saved.rect, stamp.rect);
+  });
+
   test(
     'edits survive a save and reopen through the engine (FR-SAVE-002)',
     () async {

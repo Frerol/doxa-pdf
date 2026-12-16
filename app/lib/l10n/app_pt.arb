@@ -367,6 +367,7 @@
   "reviewKindNote": "Nota",
   "reviewKindRectangle": "Retângulo",
   "reviewKindEllipse": "Elipse",
+  "reviewKindStamp": "Carimbo",
   "reviewKindOther": "Outra anotação",
   "reviewSelected": "{count, plural, =1{1 selecionada} other{{count} selecionadas}}",
   "reviewLocked": "Bloqueada",

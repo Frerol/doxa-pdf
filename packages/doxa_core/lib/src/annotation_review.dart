@@ -15,14 +15,15 @@ enum ReviewKind {
   note,
   rectangle,
   ellipse,
+  stamp,
   other,
 }
 
 /// [a]'s kind: TextMarkup by `kind` (an `area` highlight is
 /// [ReviewKind.areaHighlight]); InkAnnotation by `shape` (null is
 /// [ReviewKind.ink], line is [ReviewKind.line], arrow is [ReviewKind.arrow]);
-/// TextNote is [ReviewKind.note]; ShapeAnnotation by `kind`; OtherAnnotation
-/// is [ReviewKind.other].
+/// TextNote is [ReviewKind.note]; ShapeAnnotation by `kind`; StampAnnotation
+/// is [ReviewKind.stamp]; OtherAnnotation is [ReviewKind.other].
 ReviewKind reviewKind(Annotation a) => switch (a) {
   TextMarkup() =>
     a.area
@@ -43,6 +44,7 @@ ReviewKind reviewKind(Annotation a) => switch (a) {
     ShapeKind.rectangle => ReviewKind.rectangle,
     ShapeKind.ellipse => ReviewKind.ellipse,
   },
+  StampAnnotation() => ReviewKind.stamp,
   OtherAnnotation() => ReviewKind.other,
 };
 
@@ -60,11 +62,16 @@ bool isReviewed(Annotation a) {
   return true;
 }
 
-/// The text a markup covers, whitespace and line breaks collapsed to single
-/// spaces, trimmed; null when not a TextMarkup or empty (FR-ANNO-003).
+/// The text a markup covers or a stamp shows, whitespace and line breaks
+/// collapsed to single spaces, trimmed; null when not a TextMarkup or
+/// StampAnnotation, or empty (FR-ANNO-003).
 String? reviewExcerpt(Annotation a) {
-  if (a is! TextMarkup) return null;
-  final text = a.text?.replaceAll(RegExp(r'\s+'), ' ').trim();
+  final raw = switch (a) {
+    TextMarkup(:final text) => text,
+    StampAnnotation(:final text, :final symbol) => text ?? symbol?.character,
+    _ => null,
+  };
+  final text = raw?.replaceAll(RegExp(r'\s+'), ' ').trim();
   return text == null || text.isEmpty ? null : text;
 }
 

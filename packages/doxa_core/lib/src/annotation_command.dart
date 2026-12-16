@@ -508,6 +508,7 @@ Annotation translateAnnotation(Annotation annotation, double dx, double dy) {
       byDoxa: a.byDoxa,
     ),
     ShapeAnnotation a => a.copyWith(rect: rect),
+    StampAnnotation a => a.copyWith(rect: rect),
     OtherAnnotation a => OtherAnnotation(
       id: a.id,
       pageIndex: a.pageIndex,

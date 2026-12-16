@@ -260,6 +260,27 @@ final class AnnotationReader {
         byDoxa: byDoxa,
       );
     }
+    if (byDoxa && subtype == FPDF_ANNOT_STAMP) {
+      final marker = _string(annot, DoxaMarker.stampKey);
+      final decoded = marker == null
+          ? null
+          : StampAnnotation.decodeMarker(marker);
+      if (decoded == null) return other();
+      return StampAnnotation(
+        id: id,
+        pageIndex: pageIndex,
+        rect: rect,
+        symbol: decoded.symbol,
+        text: decoded.text,
+        color: _hex(annot, DoxaMarker.colorKey) ?? color,
+        opacity: opacity,
+        author: author,
+        contents: contents,
+        modified: modified,
+        flags: flags,
+        byDoxa: byDoxa,
+      );
+    }
     return other();
   }
 

@@ -127,6 +127,24 @@ Annotation transformAnnotation(Annotation annotation, PdfAffine m) {
           corners.map((p) => p.y).reduce(math.max),
         ),
       );
+    case final StampAnnotation a:
+      // /Stamp has no rotation either: a rotated stamp becomes the box
+      // around its transformed corners.
+      final r = a.rect.normalized();
+      final corners = [
+        m.apply(PdfPoint(r.left, r.bottom)),
+        m.apply(PdfPoint(r.right, r.bottom)),
+        m.apply(PdfPoint(r.left, r.top)),
+        m.apply(PdfPoint(r.right, r.top)),
+      ];
+      return a.copyWith(
+        rect: PdfRect(
+          corners.map((p) => p.x).reduce(math.min),
+          corners.map((p) => p.y).reduce(math.min),
+          corners.map((p) => p.x).reduce(math.max),
+          corners.map((p) => p.y).reduce(math.max),
+        ),
+      );
     case OtherAnnotation():
       return annotation;
   }
