@@ -1213,20 +1213,30 @@ class _ReaderPageState extends State<ReaderPage> {
               bottom: false,
               left: false,
               right: false,
-              child: ReaderSidePanel(
-                key: ObjectKey(controller),
-                controller: controller,
-                bookmarks: _bookmarks,
-                onClose: () {
-                  controller.keepScaleOnNextResize();
-                  setState(() => _panelOpen = false);
-                },
-                onFollow: (target) => unawaited(_follow(target)),
-                onShowAnnotation: (a) =>
-                    unawaited(_showAnnotation(controller, a)),
-                applyAnnotations: _panelRecorder(controller),
-                exportAnnotations: _selectionExport(),
-                colourLabels: widget.tools?.colourLabels,
+              // The reader does not shrink for the keyboard (#337): the
+              // panel's outline search keeps its rows clear of it. Only the
+              // panel depends on the keyboard, not the whole reader.
+              child: Builder(
+                builder: (context) => Padding(
+                  padding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(context).bottom,
+                  ),
+                  child: ReaderSidePanel(
+                    key: ObjectKey(controller),
+                    controller: controller,
+                    bookmarks: _bookmarks,
+                    onClose: () {
+                      controller.keepScaleOnNextResize();
+                      setState(() => _panelOpen = false);
+                    },
+                    onFollow: (target) => unawaited(_follow(target)),
+                    onShowAnnotation: (a) =>
+                        unawaited(_showAnnotation(controller, a)),
+                    applyAnnotations: _panelRecorder(controller),
+                    exportAnnotations: _selectionExport(),
+                    colourLabels: widget.tools?.colourLabels,
+                  ),
+                ),
               ),
             ),
           ),
@@ -1340,6 +1350,11 @@ class _ReaderPageState extends State<ReaderPage> {
     ];
     final scrollActions = compact && hasPanel && _bookmarks != null;
     final body = Scaffold(
+      // The keyboard covers the page instead of shrinking it: a shrinking
+      // view lays the pages out again and redraws their tiles on every frame
+      // of the keyboard's animation (#337). What takes text over the page
+      // keeps clear of the keyboard itself.
+      resizeToAvoidBottomInset: false,
       // In full screen the page keeps its size while the bars come and go:
       // the bars are drawn over it instead of resizing it.
       extendBodyBehindAppBar: _fullscreen,

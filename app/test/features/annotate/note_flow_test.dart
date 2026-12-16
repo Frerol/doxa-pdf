@@ -177,12 +177,12 @@ void main() {
   });
 
   testWidgets('FR-NOTE-001 the editor keeps working while the keyboard '
-      'resizes the reader', (tester) async {
+      'opens over the reader', (tester) async {
     final (:session, tools: _, engine: _) = await open(tester);
     await pickNoteTool(tester);
     await tester.tapAt(onPage(tester), kind: PointerDeviceKind.stylus);
     await settle(tester);
-    // The keyboard opens: the reader shrinks while it is laid out.
+    // The keyboard opens while the reader is laid out.
     tester.view.viewInsets = const FakeViewPadding(bottom: 400);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Typed');
@@ -197,6 +197,32 @@ void main() {
     await tester.tap(find.text('Done'));
     await settle(tester);
     expect(notes(session).single.contents, 'Typed');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-NOTE-001 the keyboard covers the page instead of '
+      'resizing the reader, and the editor of a note near the top stays '
+      'above it (#337)', (tester) async {
+    await open(tester);
+    await pickNoteTool(tester);
+    final view = tester.getRect(find.byType(ReaderView));
+    await tester.tapAt(
+      Offset(view.center.dx, view.top + 40),
+      kind: PointerDeviceKind.stylus,
+    );
+    await settle(tester);
+    final before = readerOf(tester).viewSize;
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 400);
+    await tester.pumpAndSettle();
+    // A view that shrank would lay out its pages and redraw their tiles on
+    // every frame of the keyboard's animation.
+    expect(readerOf(tester).viewSize, before);
+    final keyboardTop = tester.view.physicalSize.height - 400;
+    expect(
+      tester.getRect(find.byKey(const ValueKey('note-editor'))).bottom,
+      lessThanOrEqualTo(keyboardTop),
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
