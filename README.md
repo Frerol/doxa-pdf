@@ -6,18 +6,19 @@
   <a href="https://github.com/Frerol/doxa-pdf/actions/workflows/ci.yml"><img src="https://github.com/Frerol/doxa-pdf/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-7048E8" alt="License: GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/platforms-Android%20%C2%B7%20Linux%20%C2%B7%20Windows-2BAE66" alt="Platforms: Android, Linux, Windows">
-  <img src="https://img.shields.io/badge/status-M2%20alpha%202%20markup%20%2B%20pen-F08C00" alt="Status: M2, alpha 2 markup and pen">
+  <img src="https://img.shields.io/badge/status-M3%20alpha%203%20notes%20%26%20review-F08C00" alt="Status: M3, alpha 3 notes and review">
 </p>
 
 # Doxa PDF
 
 **Doxa PDF** is a free and open-source PDF reader for **studying**, on **Android, Windows and Linux**.
-It is built around two things: **marking up text** (highlight, underline, strikeout) and **writing on
+It is built around two things: **marking up text** (highlight, underline, squiggly) and **writing on
 the page with a pen** (low-latency, pressure-sensitive ink with palm rejection). Everything is stored as
 standard PDF annotations, so your notes open in any reader. It runs offline, has no telemetry, no ads and no paywall.
 
-> **Status: M2, building alpha 2 (text markup and pen).** The first public alpha, [`1.0.0-alpha.1`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.1),
-> is a reader: tabs, outline, thumbnails, search, offline dictionary and page colours. The **Android MVP** continues as public alphas, then betas, on the way to 1.0.0
+> **Status: M3, building alpha 3 (notes and review).** The latest public alpha, [`1.0.0-alpha.2`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.2),
+> adds text markup and the pen to the reader of [`1.0.0-alpha.1`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.1)
+> (tabs, outline, thumbnails, search, offline dictionary and page colours). The **Android MVP** continues as public alphas, then betas, on the way to 1.0.0
 > ([MVP](docs/plan/11-mvp.md)). The engineering plan lives in [`docs/`](docs/README.md).
 
 ## Goals

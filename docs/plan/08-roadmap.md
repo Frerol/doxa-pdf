@@ -12,7 +12,7 @@ flowchart LR
 ```
 
 ## M0 — Foundations & technical spikes (Android focus) ✓
-Goal: prove the risky parts before building features. **Done:** every spike is GO ([reports](../README.md#spike-reports-m0)); the outcomes are noted below.
+Goal: prove the risky parts before building features. **Done:** every spike is GO ([reports](../README.md#spike-reports)); the outcomes are noted below.
 - Repository, CI skeleton, lints, FVM pin, pub workspace, ADRs 0001–0004.
 - `pdfium_ffi` bindings and binary fetching on Android (Linux too, as the CI/test host).
 - **Spike A (rendering):** engine isolate + tiles + annotations-off rendering on a large textbook. Decide the foreign-annotation layer (→ ADR-0005). *Outcome:* two PDFium instances per file (render / edit).
@@ -27,13 +27,14 @@ FILE-001..007, 011 · VIEW-001..014, 016..019 · TEXT-001, 002, 004, 008..010, 0
 Exit: open and read large textbooks and articles on the reference tablet within the performance budgets.
 
 ## M2 — Alpha 2: Study core, markup + pen ★ ✓
-MARK-001..005, 008..010, 013 · INK-001..009, 011, 012 · TEXT-005..007 · VIEW-023 · NOTE-002 · ANNO-001, 002, 006, 009 · SAVE-001..005 · FILE-010 · SET-003.
+MARK-001..005, 008..010, 013 · INK-001..009, 011, 012 · TEXT-005..007 · VIEW-023 · ANNO-001, 002, 006, 009 · SAVE-001..003, 005 · FILE-010 · SET-003.
 Exit: a student can highlight and handwrite through a whole chapter with the S Pen, without data loss; annotations interoperate with all [interop targets](11-mvp.md#1-target).
 
-## M3 — Alpha 3: Notes & review
-FILE-008 · TEXT-003 · MARK-006, 007, 011 · INK-010 · NOTE-001, 003..007 · ANNO-003..005, 008 · BOOK-001, 003 · SAVE-006, 007.
+## M3 — Alpha 3: Notes & review (in progress)
+FILE-008 · TEXT-003 · MARK-006, 007, 011, 014 · INK-010 · NOTE-001..007 · ANNO-003..005, 008 · BOOK-001, 003 · SAVE-006, 007.
 Exit: review panel, color labels, bookmarks, Markdown export, note pages and shapes complete the study workflow.
-- The note tool, hidden from the tool row in alpha 2 because notes did not work yet (#209), is offered again (`AnnotationTool.offered`).
+- The note tool, hidden from the tool row in alpha 2 because notes did not work yet (#209), is offered again (done in #302).
+- NOTE-002 (a note on a markup) moved here from M2 with the other notes (maintainer decision 2026-11-29).
 
 ## M4 — Alpha 4: OCR + pages, then betas and release candidates → 1.0.0
 UTIL-001, 002 · NFR-PERF-009 in alpha 4; then the betas (NOTE-012 page flaps, performance and interop sweep, feedback fixes) and release candidates.
