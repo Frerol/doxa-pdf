@@ -345,6 +345,45 @@ final class LibraryRepository implements PresetStore {
         );
   }
 
+  /// The user's own text stamps (FR-NOTE-006), oldest first: by when they
+  /// were added, then by insertion order.
+  @override
+  Stream<List<String>> watchCustomStamps() {
+    final query = _db.select(_db.customStamps)
+      ..orderBy([
+        (s) => OrderingTerm.asc(s.addedAt),
+        (s) => OrderingTerm.asc(s.rowId),
+      ]);
+    return query.watch().map((rows) => [for (final row in rows) row.stampText]);
+  }
+
+  /// Adds a text stamp (FR-NOTE-006). Surrounding whitespace is trimmed; a
+  /// blank [text] throws [ArgumentError]. A text already there is left as
+  /// it is, keeping its place.
+  @override
+  Future<void> addCustomStamp(String text) async {
+    final stamp = text.trim();
+    if (stamp.isEmpty) {
+      throw ArgumentError.value(text, 'text', 'A stamp cannot be blank');
+    }
+    await _db
+        .into(_db.customStamps)
+        .insert(
+          CustomStampsCompanion.insert(
+            stampText: stamp,
+            addedAt: _clock().millisecondsSinceEpoch ~/ 1000,
+          ),
+          onConflict: DoNothing(),
+        );
+  }
+
+  /// Removes a text stamp (FR-NOTE-006). Surrounding whitespace is trimmed;
+  /// removing a text that is not there does nothing.
+  @override
+  Future<void> removeCustomStamp(String text) => (_db.delete(
+    _db.customStamps,
+  )..where((row) => row.stampText.equals(text.trim()))).go();
+
   static Map<String, Object?>? _jsonObject(String text) {
     try {
       final value = jsonDecode(text);

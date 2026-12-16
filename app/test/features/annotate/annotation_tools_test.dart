@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_ink/doxa_ink.dart';
 import 'package:doxa_pdf/features/annotate/annotation_tools.dart';
@@ -164,6 +166,34 @@ void main() {
       0xFF000100 + AnnotationTools.maxRecentColours + 2,
     );
   });
+
+  test(
+    'FR-NOTE-006 MemoryPresetStore keeps custom stamps in order and streams',
+    () async {
+      final store = MemoryPresetStore();
+      final expected = <List<String>>[
+        [],
+        ['Review'],
+        ['Review', 'Exam'],
+        ['Exam'],
+      ];
+      var seen = 0;
+      final allSeen = Completer<void>();
+      final subscription = store.watchCustomStamps().listen((stamps) {
+        expect(stamps, expected[seen]);
+        seen++;
+        if (seen == expected.length) allSeen.complete();
+      });
+      addTearDown(subscription.cancel);
+
+      await store.addCustomStamp('  Review ');
+      await store.addCustomStamp('Exam');
+      await store.addCustomStamp('Review');
+      await store.removeCustomStamp('  Review ');
+      await allSeen.future;
+      expect(seen, expected.length);
+    },
+  );
 
   test('FR-MARK-002 the highlighters start with the study palette colours', () {
     // One yellow for the tools and the swatches (#227).

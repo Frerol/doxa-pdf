@@ -188,6 +188,98 @@ void main() {
     });
   });
 
+  group('custom stamps (FR-NOTE-006)', () {
+    test('are added, trimmed and kept in insertion order', () async {
+      await library.addCustomStamp('  Review  ');
+      now = now.add(const Duration(seconds: 1));
+      await library.addCustomStamp('Exam');
+      expect(await library.watchCustomStamps().first, ['Review', 'Exam']);
+    });
+
+    test('a blank text throws', () async {
+      await expectLater(library.addCustomStamp('   '), throwsArgumentError);
+      expect(await library.watchCustomStamps().first, isEmpty);
+    });
+
+    test('a duplicate keeps one copy and its place', () async {
+      await library.addCustomStamp('Review');
+      now = now.add(const Duration(seconds: 1));
+      await library.addCustomStamp('Exam');
+      now = now.add(const Duration(seconds: 1));
+      await library.addCustomStamp(' Review ');
+      expect(await library.watchCustomStamps().first, ['Review', 'Exam']);
+    });
+
+    test('equal seconds keep insertion order', () async {
+      await library.addCustomStamp('First');
+      await library.addCustomStamp('Second');
+      await library.addCustomStamp('Third');
+      expect(await library.watchCustomStamps().first, [
+        'First',
+        'Second',
+        'Third',
+      ]);
+    });
+
+    test(
+      'a stamp is removed, and removing a missing one does nothing',
+      () async {
+        await library.addCustomStamp('Review');
+        await library.addCustomStamp('Exam');
+        await library.removeCustomStamp('  Review ');
+        expect(await library.watchCustomStamps().first, ['Exam']);
+        await library.removeCustomStamp('Missing');
+        expect(await library.watchCustomStamps().first, ['Exam']);
+      },
+    );
+
+    test('the stream emits the new list after each change', () async {
+      final expected = <List<String>>[
+        [],
+        ['Review'],
+        ['Review', 'Exam'],
+        ['Exam'],
+      ];
+      // Drift may fold quick changes into one: check the list after each.
+      final seen = <List<String>>[];
+      final subscription = library.watchCustomStamps().listen(seen.add);
+      addTearDown(subscription.cancel);
+      Future<void> settled() => pumpEventQueue();
+
+      await settled();
+      expect(seen.last, expected[0]);
+      await library.addCustomStamp('Review');
+      await settled();
+      expect(seen.last, expected[1]);
+      await library.addCustomStamp('Exam');
+      await settled();
+      expect(seen.last, expected[2]);
+      await library.removeCustomStamp('Review');
+      await settled();
+      expect(seen.last, expected[3]);
+    });
+
+    test('stamps survive closing and reopening the database file', () async {
+      final dir = await Directory.systemTemp.createTemp('doxa_stamps_test');
+      addTearDown(() => dir.delete(recursive: true));
+      final disk = LibraryDatabase.inDirectory(dir.path);
+      try {
+        final original = LibraryRepository(disk, clock: () => now);
+        await original.addCustomStamp('Review');
+        await original.addCustomStamp('Exam');
+      } finally {
+        await disk.close();
+      }
+
+      final reopened = LibraryDatabase.inDirectory(dir.path);
+      addTearDown(reopened.close);
+      expect(await LibraryRepository(reopened).watchCustomStamps().first, [
+        'Review',
+        'Exam',
+      ]);
+    });
+  });
+
   group('reading state (FR-VIEW-006)', () {
     test('is restored on reopen', () async {
       final first = await open('a');

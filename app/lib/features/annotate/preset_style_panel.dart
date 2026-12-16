@@ -17,6 +17,7 @@ import 'colour_label_dialog.dart';
 import 'markup_input.dart';
 import 'stamp_input.dart' show stampSymbolSide, stampTextHeight;
 import 'stamp_preview.dart';
+import 'stamp_text_dialog.dart';
 import 'tool_glyph.dart' show swatchBorder;
 
 /// The study palette for highlights, or colours for lines and handwriting.
@@ -269,7 +270,8 @@ class PresetStylePanel extends StatelessWidget {
   }
 
   /// Which stamp the preset places (FR-NOTE-006): the symbols, then
-  /// "Important" and "Review". Picking one also gives it its colour (✓
+  /// "Important" and "Review", then the user's own text stamps, which
+  /// "New text stamp" adds and each chip's delete button removes. Picking one also gives it its colour (✓
   /// green, ✗ red, ? blue, ! orange, texts red; maintainer decision
   /// 2026-12-16), which the swatches above can change.
   List<Widget> _stampSettings(
@@ -279,30 +281,55 @@ class PresetStylePanel extends StatelessWidget {
   ) {
     final l10n = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
+    void pick(String choice) => update(
+      preset.copyWith(stamp: choice, colour: StampChoice.defaultColour(choice)),
+    );
+    Future<void> create() async {
+      final stamp = await askStampText(context);
+      if (stamp == null) return;
+      await tools.customStamps.add(stamp);
+      pick('${DoxaMarker.stampTextPrefix}$stamp');
+    }
+
     return [
       const SizedBox(height: 16),
       Text(l10n.toolStyleStamp, style: text.labelLarge),
       const SizedBox(height: 8),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final choice in StampChoice.builtIn)
-            ChoiceChip(
-              key: ValueKey('stamp-choice-$choice'),
-              label: Text(
-                StampChoice.symbolOf(choice)?.character ??
-                    stampBuiltInText(l10n, choice),
-              ),
-              selected: preset.stamp == choice,
-              onSelected: (_) => update(
-                preset.copyWith(
-                  stamp: choice,
-                  colour: StampChoice.defaultColour(choice),
+      ValueListenableBuilder(
+        valueListenable: tools.customStamps,
+        builder: (context, custom, _) => Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final choice in StampChoice.builtIn)
+              ChoiceChip(
+                key: ValueKey('stamp-choice-$choice'),
+                label: Text(
+                  StampChoice.symbolOf(choice)?.character ??
+                      stampBuiltInText(l10n, choice),
                 ),
+                selected: preset.stamp == choice,
+                onSelected: (_) => pick(choice),
               ),
+            for (final stamp in custom)
+              InputChip(
+                key: ValueKey('stamp-custom-$stamp'),
+                label: Text(stamp),
+                selected: preset.stamp == '${DoxaMarker.stampTextPrefix}$stamp',
+                onSelected: (_) => pick('${DoxaMarker.stampTextPrefix}$stamp'),
+                // The stamps placed with it, and a preset that has it, keep
+                // their text.
+                onDeleted: () => unawaited(tools.customStamps.remove(stamp)),
+                deleteButtonTooltipMessage: l10n.stampDelete(stamp),
+              ),
+            ActionChip(
+              key: const ValueKey('stamp-new'),
+              avatar: const Icon(TablerIcons.plus),
+              label: Text(l10n.stampNew),
+              onPressed: () => unawaited(create()),
             ),
-        ],
+          ],
+        ),
       ),
     ];
   }

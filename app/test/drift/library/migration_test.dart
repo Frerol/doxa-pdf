@@ -15,6 +15,7 @@ import 'generated/schema_v5.dart' as v5;
 import 'generated/schema_v6.dart' as v6;
 import 'generated/schema_v7.dart' as v7;
 import 'generated/schema_v8.dart' as v8;
+import 'generated/schema_v9.dart' as v9;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -316,6 +317,59 @@ void main() {
           v8.BookmarksData.fromJson(bookmark.toJson()),
         ]);
         expect(await newDb.select(newDb.colourLabels).get(), isEmpty);
+      },
+    );
+  });
+
+  test('FR-NOTE-006 v8 to v9 keeps documents, bookmarks and colour labels '
+      'and starts without custom stamps', () async {
+    final when = DateTime.utc(2026, 12, 16).millisecondsSinceEpoch ~/ 1000;
+    final document = v8.DocumentsData(
+      id: 1,
+      identity: 'v8-a',
+      uri: 'content://provider/1',
+      displayName: 'Calculus.pdf',
+      pageCount: 504,
+      page: 311,
+      pageX: 0.25,
+      pageY: 0.5,
+      zoom: 1.5,
+      rightToLeft: 0,
+      favorite: 1,
+      autosave: 0,
+      inRecents: 1,
+      lastOpenedAt: when,
+    );
+    final bookmark = v8.BookmarksData(
+      documentId: 1,
+      pageIndex: 4,
+      name: 'Review',
+      createdAt: when,
+    );
+    const colourLabel = v8.ColourLabelsData(colour: 0xE03131, label: 'Exam');
+    await verifier.testWithDataIntegrity(
+      oldVersion: 8,
+      newVersion: 9,
+      createOld: v8.DatabaseAtV8.new,
+      createNew: v9.DatabaseAtV9.new,
+      openTestedDatabase: LibraryDatabase.new,
+      createItems: (batch, oldDb) {
+        batch
+          ..insert(oldDb.documents, document)
+          ..insert(oldDb.bookmarks, bookmark)
+          ..insert(oldDb.colourLabels, colourLabel);
+      },
+      validateItems: (newDb) async {
+        expect(await newDb.select(newDb.documents).get(), [
+          v9.DocumentsData.fromJson(document.toJson()),
+        ]);
+        expect(await newDb.select(newDb.bookmarks).get(), [
+          v9.BookmarksData.fromJson(bookmark.toJson()),
+        ]);
+        expect(await newDb.select(newDb.colourLabels).get(), [
+          v9.ColourLabelsData.fromJson(colourLabel.toJson()),
+        ]);
+        expect(await newDb.select(newDb.customStamps).get(), isEmpty);
       },
     );
   });

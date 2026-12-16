@@ -165,6 +165,24 @@ class ColourLabels extends Table {
   ];
 }
 
+/// The user's own text stamps (FR-NOTE-006), shared by all documents.
+@DataClassName('CustomStampRow')
+class CustomStamps extends Table {
+  /// The stamp's text, trimmed.
+  TextColumn get stampText => text()();
+
+  /// When it was added, Unix seconds: the order the style panel shows.
+  IntColumn get addedAt => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {stampText};
+
+  @override
+  List<String> get customConstraints => [
+    'CHECK (length(trim(stamp_text)) > 0)',
+  ];
+}
+
 @DriftDatabase(
   tables: [
     Documents,
@@ -175,6 +193,7 @@ class ColourLabels extends Table {
     Presets,
     Bookmarks,
     ColourLabels,
+    CustomStamps,
   ],
 )
 class LibraryDatabase extends _$LibraryDatabase {
@@ -198,7 +217,7 @@ class LibraryDatabase extends _$LibraryDatabase {
   /// `dart run drift_dev make-migrations` in `app/` to save the new schema
   /// for the migration tests.
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -215,6 +234,7 @@ class LibraryDatabase extends _$LibraryDatabase {
           m.addColumn(schema.documents, schema.documents.autosave),
       from6To7: (m, schema) => m.createTable(schema.bookmarks),
       from7To8: (m, schema) => m.createTable(schema.colourLabels),
+      from8To9: (m, schema) => m.createTable(schema.customStamps),
     ),
   );
 }

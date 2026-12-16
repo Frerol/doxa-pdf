@@ -2839,6 +2839,226 @@ class ColourLabelsCompanion extends UpdateCompanion<ColourLabelRow> {
   }
 }
 
+class $CustomStampsTable extends CustomStamps
+    with TableInfo<$CustomStampsTable, CustomStampRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CustomStampsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _stampTextMeta = const VerificationMeta(
+    'stampText',
+  );
+  @override
+  late final GeneratedColumn<String> stampText = GeneratedColumn<String>(
+    'stamp_text',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _addedAtMeta = const VerificationMeta(
+    'addedAt',
+  );
+  @override
+  late final GeneratedColumn<int> addedAt = GeneratedColumn<int>(
+    'added_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [stampText, addedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'custom_stamps';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CustomStampRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('stamp_text')) {
+      context.handle(
+        _stampTextMeta,
+        stampText.isAcceptableOrUnknown(data['stamp_text']!, _stampTextMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_stampTextMeta);
+    }
+    if (data.containsKey('added_at')) {
+      context.handle(
+        _addedAtMeta,
+        addedAt.isAcceptableOrUnknown(data['added_at']!, _addedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_addedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {stampText};
+  @override
+  CustomStampRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CustomStampRow(
+      stampText: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}stamp_text'],
+      )!,
+      addedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}added_at'],
+      )!,
+    );
+  }
+
+  @override
+  $CustomStampsTable createAlias(String alias) {
+    return $CustomStampsTable(attachedDatabase, alias);
+  }
+}
+
+class CustomStampRow extends DataClass implements Insertable<CustomStampRow> {
+  /// The stamp's text, trimmed.
+  final String stampText;
+
+  /// When it was added, Unix seconds: the order the style panel shows.
+  final int addedAt;
+  const CustomStampRow({required this.stampText, required this.addedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['stamp_text'] = Variable<String>(stampText);
+    map['added_at'] = Variable<int>(addedAt);
+    return map;
+  }
+
+  CustomStampsCompanion toCompanion(bool nullToAbsent) {
+    return CustomStampsCompanion(
+      stampText: Value(stampText),
+      addedAt: Value(addedAt),
+    );
+  }
+
+  factory CustomStampRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CustomStampRow(
+      stampText: serializer.fromJson<String>(json['stampText']),
+      addedAt: serializer.fromJson<int>(json['addedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'stampText': serializer.toJson<String>(stampText),
+      'addedAt': serializer.toJson<int>(addedAt),
+    };
+  }
+
+  CustomStampRow copyWith({String? stampText, int? addedAt}) => CustomStampRow(
+    stampText: stampText ?? this.stampText,
+    addedAt: addedAt ?? this.addedAt,
+  );
+  CustomStampRow copyWithCompanion(CustomStampsCompanion data) {
+    return CustomStampRow(
+      stampText: data.stampText.present ? data.stampText.value : this.stampText,
+      addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomStampRow(')
+          ..write('stampText: $stampText, ')
+          ..write('addedAt: $addedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(stampText, addedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CustomStampRow &&
+          other.stampText == this.stampText &&
+          other.addedAt == this.addedAt);
+}
+
+class CustomStampsCompanion extends UpdateCompanion<CustomStampRow> {
+  final Value<String> stampText;
+  final Value<int> addedAt;
+  final Value<int> rowid;
+  const CustomStampsCompanion({
+    this.stampText = const Value.absent(),
+    this.addedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CustomStampsCompanion.insert({
+    required String stampText,
+    required int addedAt,
+    this.rowid = const Value.absent(),
+  }) : stampText = Value(stampText),
+       addedAt = Value(addedAt);
+  static Insertable<CustomStampRow> custom({
+    Expression<String>? stampText,
+    Expression<int>? addedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (stampText != null) 'stamp_text': stampText,
+      if (addedAt != null) 'added_at': addedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CustomStampsCompanion copyWith({
+    Value<String>? stampText,
+    Value<int>? addedAt,
+    Value<int>? rowid,
+  }) {
+    return CustomStampsCompanion(
+      stampText: stampText ?? this.stampText,
+      addedAt: addedAt ?? this.addedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (stampText.present) {
+      map['stamp_text'] = Variable<String>(stampText.value);
+    }
+    if (addedAt.present) {
+      map['added_at'] = Variable<int>(addedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomStampsCompanion(')
+          ..write('stampText: $stampText, ')
+          ..write('addedAt: $addedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$LibraryDatabase extends GeneratedDatabase {
   _$LibraryDatabase(QueryExecutor e) : super(e);
   $LibraryDatabaseManager get managers => $LibraryDatabaseManager(this);
@@ -2852,6 +3072,7 @@ abstract class _$LibraryDatabase extends GeneratedDatabase {
   late final $PresetsTable presets = $PresetsTable(this);
   late final $BookmarksTable bookmarks = $BookmarksTable(this);
   late final $ColourLabelsTable colourLabels = $ColourLabelsTable(this);
+  late final $CustomStampsTable customStamps = $CustomStampsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2865,6 +3086,7 @@ abstract class _$LibraryDatabase extends GeneratedDatabase {
     presets,
     bookmarks,
     colourLabels,
+    customStamps,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -4926,6 +5148,164 @@ typedef $$ColourLabelsTableProcessedTableManager =
       ColourLabelRow,
       PrefetchHooks Function()
     >;
+typedef $$CustomStampsTableCreateCompanionBuilder =
+    CustomStampsCompanion Function({
+      required String stampText,
+      required int addedAt,
+      Value<int> rowid,
+    });
+typedef $$CustomStampsTableUpdateCompanionBuilder =
+    CustomStampsCompanion Function({
+      Value<String> stampText,
+      Value<int> addedAt,
+      Value<int> rowid,
+    });
+
+class $$CustomStampsTableFilterComposer
+    extends Composer<_$LibraryDatabase, $CustomStampsTable> {
+  $$CustomStampsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get stampText => $composableBuilder(
+    column: $table.stampText,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get addedAt => $composableBuilder(
+    column: $table.addedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CustomStampsTableOrderingComposer
+    extends Composer<_$LibraryDatabase, $CustomStampsTable> {
+  $$CustomStampsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get stampText => $composableBuilder(
+    column: $table.stampText,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get addedAt => $composableBuilder(
+    column: $table.addedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CustomStampsTableAnnotationComposer
+    extends Composer<_$LibraryDatabase, $CustomStampsTable> {
+  $$CustomStampsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get stampText =>
+      $composableBuilder(column: $table.stampText, builder: (column) => column);
+
+  GeneratedColumn<int> get addedAt =>
+      $composableBuilder(column: $table.addedAt, builder: (column) => column);
+}
+
+class $$CustomStampsTableTableManager
+    extends
+        RootTableManager<
+          _$LibraryDatabase,
+          $CustomStampsTable,
+          CustomStampRow,
+          $$CustomStampsTableFilterComposer,
+          $$CustomStampsTableOrderingComposer,
+          $$CustomStampsTableAnnotationComposer,
+          $$CustomStampsTableCreateCompanionBuilder,
+          $$CustomStampsTableUpdateCompanionBuilder,
+          (
+            CustomStampRow,
+            BaseReferences<
+              _$LibraryDatabase,
+              $CustomStampsTable,
+              CustomStampRow
+            >,
+          ),
+          CustomStampRow,
+          PrefetchHooks Function()
+        > {
+  $$CustomStampsTableTableManager(
+    _$LibraryDatabase db,
+    $CustomStampsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CustomStampsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CustomStampsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CustomStampsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> stampText = const Value.absent(),
+                Value<int> addedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CustomStampsCompanion(
+                stampText: stampText,
+                addedAt: addedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String stampText,
+                required int addedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => CustomStampsCompanion.insert(
+                stampText: stampText,
+                addedAt: addedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CustomStampsTable, CustomStampRow>(table),
+                  BaseReferences<
+                    _$LibraryDatabase,
+                    $CustomStampsTable,
+                    CustomStampRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CustomStampsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$LibraryDatabase,
+      $CustomStampsTable,
+      CustomStampRow,
+      $$CustomStampsTableFilterComposer,
+      $$CustomStampsTableOrderingComposer,
+      $$CustomStampsTableAnnotationComposer,
+      $$CustomStampsTableCreateCompanionBuilder,
+      $$CustomStampsTableUpdateCompanionBuilder,
+      (
+        CustomStampRow,
+        BaseReferences<_$LibraryDatabase, $CustomStampsTable, CustomStampRow>,
+      ),
+      CustomStampRow,
+      PrefetchHooks Function()
+    >;
 
 class $LibraryDatabaseManager {
   final _$LibraryDatabase _db;
@@ -4946,4 +5326,6 @@ class $LibraryDatabaseManager {
       $$BookmarksTableTableManager(_db, _db.bookmarks);
   $$ColourLabelsTableTableManager get colourLabels =>
       $$ColourLabelsTableTableManager(_db, _db.colourLabels);
+  $$CustomStampsTableTableManager get customStamps =>
+      $$CustomStampsTableTableManager(_db, _db.customStamps);
 }

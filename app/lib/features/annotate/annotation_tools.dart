@@ -399,12 +399,27 @@ abstract interface class PresetStore {
   /// Names [colour] (its alpha is ignored); a null, empty or blank [label]
   /// removes its name. Surrounding whitespace is trimmed.
   Future<void> setColourLabel(int colour, String? label);
+
+  /// The user's own text stamps (FR-NOTE-006), oldest first, emitting on
+  /// every change.
+  Stream<List<String>> watchCustomStamps();
+
+  /// Adds a text stamp (FR-NOTE-006). Surrounding whitespace is trimmed; a
+  /// blank [text] throws [ArgumentError]. A text already there is left as
+  /// it is, keeping its place.
+  Future<void> addCustomStamp(String text);
+
+  /// Removes a text stamp (FR-NOTE-006). Surrounding whitespace is trimmed;
+  /// removing a text that is not there does nothing.
+  Future<void> removeCustomStamp(String text);
 }
 
 final class MemoryPresetStore implements PresetStore {
   final rows = <(String, int), Map<String, Object?>>{};
   final colourLabels = <int, String>{};
+  final customStamps = <String>[];
   final _labelChanges = StreamController<Map<int, String>>.broadcast();
+  final _customStampChanges = StreamController<List<String>>.broadcast();
 
   @override
   Future<Map<(String, int), Map<String, Object?>>> readPresets() async =>
@@ -433,6 +448,44 @@ final class MemoryPresetStore implements PresetStore {
       colourLabels[key] = name;
     }
     _labelChanges.add(Map.of(colourLabels));
+  }
+
+  @override
+  Stream<List<String>> watchCustomStamps() {
+    // The current list as the listener subscribes, then every change.
+    StreamSubscription<List<String>>? changes;
+    late final StreamController<List<String>> out;
+    out = StreamController(
+      onListen: () {
+        out.add(List.of(customStamps));
+        changes = _customStampChanges.stream.listen(out.add);
+      },
+      onCancel: () async {
+        await changes?.cancel();
+        await out.close();
+      },
+    );
+    return out.stream;
+  }
+
+  @override
+  Future<void> addCustomStamp(String text) async {
+    final stamp = text.trim();
+    if (stamp.isEmpty) {
+      throw ArgumentError.value(text, 'text', 'A stamp cannot be blank');
+    }
+    if (!customStamps.contains(stamp)) {
+      customStamps.add(stamp);
+      _customStampChanges.add(List.of(customStamps));
+    }
+  }
+
+  @override
+  Future<void> removeCustomStamp(String text) async {
+    final stamp = text.trim();
+    if (customStamps.remove(stamp)) {
+      _customStampChanges.add(List.of(customStamps));
+    }
   }
 }
 
@@ -474,6 +527,50 @@ final class StudyColourLabels extends ValueNotifier<Map<int, String>> {
   }
 }
 
+/// The user's own text stamps (FR-NOTE-006), oldest first, shared by every
+/// document: the stamp tool's style panel offers them after the built-in
+/// ones. A stamp already placed keeps its text when its entry goes.
+final class CustomStamps extends ValueNotifier<List<String>> {
+  CustomStamps(this._store) : super(const []);
+
+  final PresetStore _store;
+  StreamSubscription<List<String>>? _watch;
+
+  /// Adds [text], trimmed; a text already there keeps its place.
+  Future<void> add(String text) {
+    final stamp = text.trim();
+    // Shown at once; the store's echo confirms it.
+    if (stamp.isNotEmpty && !value.contains(stamp)) {
+      value = List.unmodifiable([...value, stamp]);
+    }
+    return _store.addCustomStamp(stamp);
+  }
+
+  /// Removes [text]; the stamps placed with it stay as they are.
+  Future<void> remove(String text) {
+    final stamp = text.trim();
+    value = List.unmodifiable([
+      for (final each in value)
+        if (each != stamp) each,
+    ]);
+    return _store.removeCustomStamp(stamp);
+  }
+
+  void _listen() {
+    _watch ??= _store.watchCustomStamps().listen(
+      (stamps) => value = List.unmodifiable(stamps),
+      onError: (Object error) =>
+          debugPrint('Doxa: cannot read custom stamps: $error'),
+    );
+  }
+
+  @override
+  void dispose() {
+    unawaited(_watch?.cancel());
+    super.dispose();
+  }
+}
+
 /// The toolbar's state, shared by every open document: the active tool,
 /// each tool's presets and chosen preset, the dock edge and recent colours.
 ///
@@ -490,6 +587,7 @@ final class AnnotationTools extends ChangeNotifier {
   }) : _store = store ?? MemoryPresetStore(),
        _recent = List.of(recentColours) {
     colourLabels = StudyColourLabels(_store);
+    customStamps = CustomStamps(_store);
     for (final tool in AnnotationTool.values) {
       _presets[tool] = defaultPresets(tool);
     }
@@ -508,6 +606,9 @@ final class AnnotationTools extends ChangeNotifier {
 
   /// The names of study colours (FR-MARK-011), read by [load].
   late final StudyColourLabels colourLabels;
+
+  /// The user's own text stamps (FR-NOTE-006), read by [load].
+  late final CustomStamps customStamps;
 
   /// The author new annotations carry in `/T`, read from Settings each time
   /// one is made (FR-ANNO-006); null for none.
@@ -555,10 +656,11 @@ final class AnnotationTools extends ChangeNotifier {
     return presets.isEmpty ? null : presets[chosenIndex(tool)];
   }
 
-  /// Reads saved presets, and follows the colour labels; rows that do not
-  /// fit a tool or slot are ignored.
+  /// Reads saved presets, and follows the colour labels and custom stamps;
+  /// rows that do not fit a tool or slot are ignored.
   Future<void> load() async {
     colourLabels._listen();
+    customStamps._listen();
     final rows = await _store.readPresets();
     for (final MapEntry(key: (name, slot), value: json) in rows.entries) {
       final tool = AnnotationTool.values.asNameMap()[name];
@@ -636,6 +738,7 @@ final class AnnotationTools extends ChangeNotifier {
   @override
   void dispose() {
     colourLabels.dispose();
+    customStamps.dispose();
     super.dispose();
   }
 }
