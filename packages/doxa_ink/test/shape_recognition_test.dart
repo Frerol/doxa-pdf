@@ -203,6 +203,132 @@ void main() {
       expect(round, isA<EllipseShape>());
     });
 
+    test('a short line stays a line when the pen slips as it rests, in any '
+        'direction', () {
+      const end = PdfPoint(140, 103);
+      for (var i = 0; i < 8; i++) {
+        final t = i * math.pi / 4;
+        final shape = recognizeShape(
+          stroke([
+            const PdfPoint(100, 100),
+            end,
+            PdfPoint(end.x + 3 * math.cos(t), end.y + 3 * math.sin(t)),
+          ], noise: 0.2),
+        );
+        expect(shape, isA<LineShape>(), reason: 'slip at ${i * 45}°');
+        expect((shape! as LineShape).end.x, closeTo(end.x, 4));
+      }
+    });
+
+    test('shapes drawn by a loose hand: bowed lines, squares whose corners '
+        'miss and whose ends do not meet', () {
+      final bowed = [
+        for (var i = 0; i <= 20; i++)
+          PdfPoint(100 + i * 10, 100 + 13 * math.sin(math.pi * i / 20)),
+      ];
+      expect(recognizeShape(stroke(bowed, noise: 0.2)), isA<LineShape>());
+      const square = [
+        PdfPoint(100, 100),
+        PdfPoint(207, 93),
+        PdfPoint(194, 208),
+        PdfPoint(92, 194),
+        PdfPoint(108, 109),
+      ];
+      expect(recognizeShape(stroke(square, noise: 0.2)), isA<RectangleShape>());
+    });
+
+    test('a small curl as the pen lands or lifts does not hide a line or a '
+        'square', () {
+      // A curl of [r] points going on from the stroke's last two points.
+      List<PdfPoint> curled(List<PdfPoint> points, double r, double turn) {
+        final a = points[points.length - 2], b = points.last;
+        final heading = math.atan2(b.y - a.y, b.x - a.x);
+        final centre = PdfPoint(
+          b.x - r * turn.sign * math.sin(heading),
+          b.y + r * turn.sign * math.cos(heading),
+        );
+        return [
+          ...points,
+          for (var i = 1; i <= 6; i++)
+            PdfPoint(
+              centre.x + r * turn.sign * math.sin(heading + turn * i / 6),
+              centre.y - r * turn.sign * math.cos(heading + turn * i / 6),
+            ),
+        ];
+      }
+
+      const line = [PdfPoint(100, 100), PdfPoint(300, 108)];
+      final square = rectanglePoints(const PdfPoint(200, 200), 50, 50);
+      for (final turn in [1.5, -1.5, 2.5, -2.5]) {
+        for (final landing in [false, true]) {
+          List<InkSample> drawn(List<PdfPoint> points, double r) {
+            final curl = curled(points, r, turn);
+            return stroke(
+              landing ? curl.reversed.toList() : curl,
+              noise: 0.4,
+              perSegment: 6,
+            );
+          }
+
+          final reason = 'curl $turn, ${landing ? 'landing' : 'lifting'}';
+          expect(
+            recognizeShape(drawn(line, 7)),
+            isA<LineShape>(),
+            reason: reason,
+          );
+          expect(
+            recognizeShape(drawn(square, 12)),
+            isA<RectangleShape>(),
+            reason: reason,
+          );
+        }
+      }
+    });
+
+    test('a square whose ends cross or whose sides lean is a rectangle', () {
+      const crossing = [
+        PdfPoint(85, 100),
+        PdfPoint(200, 100),
+        PdfPoint(200, 200),
+        PdfPoint(100, 200),
+        PdfPoint(100, 85),
+      ];
+      const leaning = [
+        PdfPoint(100, 100),
+        PdfPoint(200, 100),
+        PdfPoint(227, 200),
+        PdfPoint(127, 200),
+        PdfPoint(100, 100),
+      ];
+      expect(recognizeShape(stroke(crossing)), isA<RectangleShape>());
+      expect(recognizeShape(stroke(leaning)), isA<RectangleShape>());
+    });
+
+    test('a triangle, a tick and a figure of eight stay ink', () {
+      final eight = [
+        for (var i = 0; i <= 40; i++)
+          PdfPoint(
+            100 + 30 * math.sin(i / 10 * math.pi),
+            100 + 60 * math.cos(i / 20 * math.pi),
+          ),
+      ];
+      for (final (name, points) in [
+        (
+          'triangle',
+          const [
+            PdfPoint(0, 0),
+            PdfPoint(100, 0),
+            PdfPoint(50, 87),
+            PdfPoint(0, 0),
+          ],
+        ),
+        ('tick', const [PdfPoint(0, 20), PdfPoint(12, 0), PdfPoint(45, 60)]),
+        ('eight', eight),
+      ]) {
+        expect(recognizeShape(stroke(points)), isNull, reason: name);
+      }
+    });
+
     test('a tiny or broken stroke is not a shape', () {
       expect(recognizeShape(const []), isNull);
       expect(

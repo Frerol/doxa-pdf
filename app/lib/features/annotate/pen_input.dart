@@ -55,13 +55,15 @@ final class PenInput implements PageInput {
   /// How long the pen rests at the end of a stroke to turn it into a shape.
   static const holdToRecognize = Duration(milliseconds: 500);
 
-  /// How far, in logical pixels, a resting pen may tremble.
-  static const holdSlop = 4.0;
+  /// How far, in logical pixels, a resting pen may tremble (about 1.3 mm):
+  /// at half of it, a hand trying to hold still often did not rest.
+  static const holdSlop = 8.0;
 
   Timer? _hold;
 
-  /// Where the pen came to rest.
+  /// Where and when the pen came to rest.
   Offset _restAt = Offset.zero;
+  Duration _restSince = Duration.zero;
 
   /// The shape the stroke became.
   Annotation? _recognized;
@@ -167,11 +169,13 @@ final class PenInput implements PageInput {
   /// Lets go of the resting pen when the document closes.
   void dispose() => _hold?.cancel();
 
-  /// Waits for the pen, now at [position], to rest.
-  void _watchHold(Offset position) {
+  /// Waits for the pen, now at [sample], to rest.
+  void _watchHold(PageSample sample) {
+    final position = sample.position;
     final resting = _hold != null && (position - _restAt).distance <= holdSlop;
     if (resting) return;
     _restAt = position;
+    _restSince = sample.time;
     _hold?.cancel();
     final preset = _preset!;
     _hold =
@@ -188,7 +192,12 @@ final class PenInput implements PageInput {
     if (live == null || page == null || preset == null) return;
     final onPage = _onPage(page, live);
     if (onPage == null) return;
-    final recognized = recognizeShape(onPage);
+    // The tremble of the resting pen is not part of what was drawn.
+    final since = _restSince.inMicroseconds;
+    final recognized = recognizeShape([
+      for (final s in onPage)
+        if (s.timeUs <= since) s,
+    ]);
     final upright = recognized == null ? null : uprightShape(recognized);
     if (upright == null) return;
     final shape = shapeBetween(
@@ -218,7 +227,7 @@ final class PenInput implements PageInput {
   void _add(PageSample sample) {
     if (_recognized != null) return;
     final p = sample.position;
-    _watchHold(p);
+    _watchHold(sample);
     final timeUs = sample.time.inMicroseconds;
     final pressure = sample.pressure ?? 0.5;
     final live = _live!;
