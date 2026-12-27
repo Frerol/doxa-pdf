@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
@@ -103,7 +104,7 @@ class _AnnotationDockState extends State<AnnotationDock> {
     final row = AnnotationToolRow(
       tools: tools,
       history: widget.history,
-      axis: edge.vertical ? Axis.vertical : Axis.horizontal,
+      edge: edge,
       showPresets: !presetsBelow,
       // Docked, a row that reaches the bottom of the screen keeps clear of
       // the system bars there (the taskbar, gesture area).
@@ -345,14 +346,15 @@ class _DropZone extends StatelessWidget {
   }
 }
 
-/// The tools in order, undo and redo, and the chosen tool's presets when
-/// [showPresets] is on; then [collapse] and the [handle].
+/// The tools in order, undo and redo; then [collapse] and the [handle].
+/// With [showPresets], the chosen tool's options float beside its button
+/// ([_ToolOptions]).
 class AnnotationToolRow extends StatelessWidget {
   const AnnotationToolRow({
     super.key,
     required this.tools,
     required this.history,
-    this.axis = Axis.horizontal,
+    this.edge = ToolbarEdge.top,
     this.showPresets = true,
     this.safeBottom = false,
     this.collapse,
@@ -361,7 +363,9 @@ class AnnotationToolRow extends StatelessWidget {
 
   final AnnotationTools tools;
   final ToolHistory? history;
-  final Axis axis;
+
+  /// The edge of the screen the row is at.
+  final ToolbarEdge edge;
   final bool showPresets;
 
   /// Whether the row keeps clear of the system bars at the screen's bottom.
@@ -374,6 +378,7 @@ class AnnotationToolRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final colours = Theme.of(context).colorScheme;
     final history = this.history;
+    final axis = edge.vertical ? Axis.vertical : Axis.horizontal;
     final separator = axis == Axis.horizontal
         ? const SizedBox(height: 28, child: VerticalDivider(width: 17))
         : const SizedBox(width: 28, child: Divider(height: 17));
@@ -397,7 +402,16 @@ class AnnotationToolRow extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     for (final tool in AnnotationTool.values)
-                      _ToolButton(tools: tools, tool: tool),
+                      if (showPresets && tool == active && tool.hasPresets)
+                        _ToolOptions(
+                          key: ValueKey('options-${tool.name}'),
+                          tools: tools,
+                          tool: tool,
+                          edge: edge,
+                          child: _ToolButton(tools: tools, tool: tool),
+                        )
+                      else
+                        _ToolButton(tools: tools, tool: tool),
                     separator,
                     ListenableBuilder(
                       listenable: history?.historyChanges ?? tools,
@@ -422,10 +436,6 @@ class AnnotationToolRow extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (showPresets && active != null && active.hasPresets) ...[
-                      separator,
-                      PresetStrip(tools: tools, tool: active, axis: axis),
-                    ],
                   ],
                 ),
               ),
@@ -437,6 +447,123 @@ class AnnotationToolRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The options of the chosen tool, floating over the page beside its button
+/// ([child]), on the side away from [edge]: its presets and a button that
+/// opens the chosen one's style (maintainer decision 2026-12-27).
+class _ToolOptions extends StatefulWidget {
+  const _ToolOptions({
+    super.key,
+    required this.tools,
+    required this.tool,
+    required this.edge,
+    required this.child,
+  });
+
+  final AnnotationTools tools;
+  final AnnotationTool tool;
+  final ToolbarEdge edge;
+  final Widget child;
+
+  @override
+  State<_ToolOptions> createState() => _ToolOptionsState();
+}
+
+class _ToolOptionsState extends State<_ToolOptions> {
+  final _portal = OverlayPortalController()..show();
+
+  @override
+  Widget build(BuildContext context) {
+    final axis = widget.edge.vertical ? Axis.vertical : Axis.horizontal;
+    return OverlayPortal.overlayChildLayoutBuilder(
+      controller: _portal,
+      overlayChildBuilder: (context, info) => CustomSingleChildLayout(
+        delegate: _BesideButton(
+          MatrixUtils.transformRect(
+            info.childPaintTransform,
+            Offset.zero & info.childSize,
+          ),
+          widget.edge,
+          MediaQuery.paddingOf(context),
+        ),
+        child: Material(
+          key: const ValueKey('tool-options'),
+          elevation: 3,
+          color: Theme.of(context).colorScheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(24),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Flex(
+              direction: axis,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PresetStrip(tools: widget.tools, tool: widget.tool, axis: axis),
+                IconButton(
+                  key: const ValueKey('tool-options-style'),
+                  icon: const Icon(TablerIcons.adjustmentsHorizontal),
+                  tooltip: AppLocalizations.of(context).toolStyle,
+                  onPressed: () => unawaited(
+                    showPresetStylePanel(
+                      context,
+                      tools: widget.tools,
+                      tool: widget.tool,
+                      index: widget.tools.chosenIndex(widget.tool),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      child: widget.child,
+    );
+  }
+}
+
+/// Places the options next to [button], centred on it and inside the screen.
+class _BesideButton extends SingleChildLayoutDelegate {
+  _BesideButton(this.button, this.edge, this.padding);
+
+  final Rect button;
+  final ToolbarEdge edge;
+  final EdgeInsets padding;
+
+  /// Clears the end of the tool row, which is a little larger than its
+  /// buttons.
+  static const _gap = 10.0;
+  static const _margin = 8.0;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen();
+
+  @override
+  Offset getPositionForChild(Size size, Size child) {
+    double within(double at, double low, double high) =>
+        at.clamp(low, math.max(low, high));
+    final x = within(
+      button.center.dx - child.width / 2,
+      padding.left + _margin,
+      size.width - padding.right - _margin - child.width,
+    );
+    final y = within(
+      button.center.dy - child.height / 2,
+      padding.top + _margin,
+      size.height - padding.bottom - _margin - child.height,
+    );
+    return switch (edge) {
+      ToolbarEdge.top => Offset(x, button.bottom + _gap),
+      ToolbarEdge.bottom => Offset(x, button.top - _gap - child.height),
+      ToolbarEdge.left => Offset(button.right + _gap, y),
+      ToolbarEdge.right => Offset(button.left - _gap - child.width, y),
+    };
+  }
+
+  @override
+  bool shouldRelayout(_BesideButton old) =>
+      old.button != button || old.edge != edge || old.padding != padding;
 }
 
 class _ToolButton extends StatelessWidget {
