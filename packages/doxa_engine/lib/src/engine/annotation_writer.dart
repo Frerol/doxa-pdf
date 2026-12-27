@@ -634,18 +634,8 @@ final class AnnotationWriter {
       final color = shape.color ?? 0x000000;
       _setColor(annot, color, shape.opacity);
       if (shape.fill case final fill?) {
-        _check(
-          _pdf.FPDFAnnot_SetColor(
-                annot,
-                FPDFANNOT_COLORTYPE.FPDFANNOT_COLORTYPE_InteriorColor,
-                fill >> 16 & 0xFF,
-                fill >> 8 & 0xFF,
-                fill & 0xFF,
-                255,
-              ) !=
-              0,
-          'SetColor(IC)',
-        );
+        // Either colour sets the annotation's one opacity (/CA).
+        _setColor(annot, fill, shape.opacity, interior: true);
         _setString(annot, DoxaMarker.fillKey, _hexOf(fill));
       }
       _setCommon(annot, shape);
@@ -1324,10 +1314,17 @@ final class AnnotationWriter {
   }
 
   /// `/C`, and `/CA` from [opacity] (PDFium writes it with the colour).
-  void _setColor(_Annot annot, int color, double opacity) => _check(
+  void _setColor(
+    _Annot annot,
+    int color,
+    double opacity, {
+    bool interior = false,
+  }) => _check(
     _pdf.FPDFAnnot_SetColor(
           annot,
-          FPDFANNOT_COLORTYPE.FPDFANNOT_COLORTYPE_Color,
+          interior
+              ? FPDFANNOT_COLORTYPE.FPDFANNOT_COLORTYPE_InteriorColor
+              : FPDFANNOT_COLORTYPE.FPDFANNOT_COLORTYPE_Color,
           color >> 16 & 0xFF,
           color >> 8 & 0xFF,
           color & 0xFF,
