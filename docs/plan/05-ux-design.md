@@ -269,7 +269,7 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
   rotate the handwriting, and a tap on nothing clears the selection. With **no tool** chosen the pen writes with the pen's chosen preset;
   a finger tap near an annotation selects it with any tool (maintainer decisions 2026-12-07/08). The box of a selection and its handles take
   **a finger and the stylus with any tool** (maintainer decision 2026-12-27); a tap or a stroke outside the box lets the selection go. The pen's default first preset is blue.
-- **Lasso (FR-INK-008):** a box with handles to move, resize and **rotate**, and a pop-up with style (recolour, width), copy, delete, and
+- **Lasso (FR-INK-008):** a box with handles to move, resize and **rotate**, and a pop-up with style (colour, width, opacity, line style and fill where supported), copy, delete, and
   **bring forward / send back**. Maintainer decisions (2026-11-29):
   - The lasso selects **ink only** (pen and highlighter pen strokes; notes and text boxes when they come). Text markup belongs to its text
     and stays edited by tapping it (its menu).

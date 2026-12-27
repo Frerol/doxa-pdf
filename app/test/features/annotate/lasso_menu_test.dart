@@ -76,6 +76,19 @@ Future<({PenHarness h, LassoInput lasso})> _menu(WidgetTester tester) async {
   return (h: h, lasso: lasso);
 }
 
+ShapeAnnotation _rectangle() => ShapeAnnotation(
+  id: 'rectangle',
+  pageIndex: 0,
+  kind: ShapeKind.rectangle,
+  rect: const PdfRect(100, 260, 180, 300),
+  width: 3,
+  opacity: 0.8,
+  modified: DateTime.utc(2026),
+  byDoxa: true,
+);
+
+Finder _styleControl(String name) => find.byKey(ValueKey('lasso-$name'));
+
 void main() {
   _darkSwatchTest();
 
@@ -245,12 +258,117 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
+    expect(_styleControl('opacity'), findsOneWidget);
+    expect(_styleControl('width'), findsNothing);
+    expect(_styleControl('line-style'), findsNothing);
+    expect(_styleControl('fill-none'), findsNothing);
     // Red is a line colour, not a highlighter one.
     await tester.tap(find.byKey(const ValueKey('lasso-swatch-${0xFFE03131}')));
     await tester.pumpAndSettle();
     final after = h.reader.annotations.page(0)[stamp.id]! as StampAnnotation;
     expect(after.color, 0xE03131);
     expect(after.symbol, StampSymbol.question);
+  });
+
+  testWidgets('FR-INK-008 rectangle style edits each undo in one step', (
+    tester,
+  ) async {
+    final (:h, :lasso) = await _menu(tester);
+    final rectangle = _rectangle();
+    h.reader.annotations.apply(AddAnnotations([rectangle]));
+    lasso.select(0, [rectangle]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Style'));
+    await tester.pumpAndSettle();
+
+    ShapeAnnotation current() =>
+        h.reader.annotations.page(0)[rectangle.id]! as ShapeAnnotation;
+
+    final opacity = _styleControl('opacity');
+    await tester.ensureVisible(opacity);
+    final drag = await tester.startGesture(tester.getCenter(opacity));
+    await drag.moveBy(const Offset(-40, 0));
+    await tester.pump();
+    final firstValue = tester.widget<Slider>(opacity).value;
+    await drag.moveBy(const Offset(-40, 0));
+    await tester.pump();
+    final lastValue = tester.widget<Slider>(opacity).value;
+    expect(lastValue, lessThan(firstValue));
+    expect(find.text('${(lastValue * 100).round()} %'), findsOneWidget);
+    expect(h.recorded, isEmpty);
+    await drag.up();
+    await tester.pumpAndSettle();
+    final faded = current();
+    expect(faded.opacity, closeTo(lastValue, 1e-9));
+    expect(faded.modified, isNot(rectangle.modified));
+    expect(h.recorded, hasLength(1));
+
+    final dashed = find.descendant(
+      of: _styleControl('line-style'),
+      matching: find.text('Dashed'),
+    );
+    await tester.ensureVisible(dashed);
+    await tester.tap(dashed);
+    await tester.pumpAndSettle();
+    final styled = current();
+    expect(styled.lineStyle, InkLineStyle.dashed);
+    expect(h.recorded, hasLength(2));
+
+    final fill = _styleControl(
+      'fill-swatch-${StudyPalette.defaults().colors.first.argb}',
+    );
+    await tester.ensureVisible(fill);
+    await tester.tap(fill);
+    await tester.pumpAndSettle();
+    expect(current().fill, isNotNull);
+    expect(h.recorded, hasLength(3));
+    await tester.tap(fill);
+    await tester.pumpAndSettle();
+    expect(h.recorded, hasLength(3));
+
+    for (final (command, before) in [
+      (h.recorded[2], styled),
+      (h.recorded[1], faded),
+      (h.recorded[0], rectangle),
+    ]) {
+      h.reader.annotations.apply(command.inverse());
+      expect(current(), before);
+    }
+  });
+
+  testWidgets('FR-INK-008 fill edits only the closed shape in mixed ink', (
+    tester,
+  ) async {
+    final (:h, :lasso) = await _menu(tester);
+    final ink = h.reader.annotations.page(0)['a']!;
+    final rectangle = _rectangle();
+    h.reader.annotations.apply(AddAnnotations([rectangle]));
+    Future<void> open(List<Annotation> annotations) async {
+      lasso.select(0, annotations);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Style'));
+      await tester.pumpAndSettle();
+    }
+
+    final noFill = _styleControl('fill-none');
+    await open([ink]);
+    expect(noFill, findsNothing);
+    Navigator.of(tester.element(_styleControl('opacity'))).pop();
+    await tester.pumpAndSettle();
+
+    await open([ink, rectangle]);
+    expect(noFill, findsOneWidget);
+    final fill = _styleControl(
+      'fill-swatch-${StudyPalette.defaults().colors.first.argb}',
+    );
+    await tester.ensureVisible(fill);
+    await tester.tap(fill);
+    await tester.pumpAndSettle();
+    final group = h.recorded.single as CommandGroup;
+    final update = group.commands.single as UpdateAnnotation;
+    expect(update.before, rectangle);
+    expect((update.after as ShapeAnnotation).fill, isNotNull);
+    expect(h.reader.annotations.page(0)[ink.id], ink);
   });
 
   testWidgets('FR-ANNO-008 the menu locks the selection in one step and '

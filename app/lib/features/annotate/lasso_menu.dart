@@ -19,7 +19,7 @@ import 'markup_menu.dart' show FloatingBarLayout;
 import 'preset_style_panel.dart';
 
 /// The lasso selection's pop-up (`05-ux-design.md` §7, "Lasso"): style
-/// (recolour, width), 45° rotation snapping, copy, lock (FR-ANNO-008),
+/// editing, 45° rotation snapping, copy, lock (FR-ANNO-008),
 /// delete, bring forward and send back. Hidden while the selection is
 /// dragged.
 class LassoMenu extends StatelessWidget {
@@ -104,7 +104,7 @@ class LassoMenu extends StatelessWidget {
                       context,
                       lasso: lasso,
                       apply: apply,
-                      colourLabels: tools.colourLabels,
+                      tools: tools,
                     ),
                   ),
                 ),
@@ -366,55 +366,90 @@ double? _lineWidth(Annotation a) => switch (a) {
   _ => null,
 };
 
-Annotation _withLineWidth(Annotation a, double width) => switch (a) {
-  final InkAnnotation a => a.copyWith(width: width),
-  // The outline is drawn inside the shape: one wider than half of it would
-  // leave nothing to draw.
-  final ShapeAnnotation a => a.copyWith(
-    width: math.min(
-      width,
-      math.min(a.rect.normalized().width, a.rect.normalized().height) / 2,
-    ),
-  ),
-  _ => a,
+Annotation _withLineWidth(Annotation a, double width) {
+  switch (a) {
+    case InkAnnotation():
+      return a.width == width ? a : a.copyWith(width: width);
+    case ShapeAnnotation():
+      // A wider outline would cover the whole interior.
+      final rect = a.rect.normalized();
+      final limit = math.min(rect.width, rect.height) / 2;
+      final next = math.min(width, limit);
+      return next <= 0 || next == a.width ? a : a.copyWith(width: next);
+    default:
+      return a;
+  }
+}
+
+InkLineStyle? _lineStyle(Annotation a) => switch (a) {
+  InkAnnotation(:final lineStyle) ||
+  ShapeAnnotation(:final lineStyle) => lineStyle,
+  _ => null,
 };
 
-/// Recolours the selection and sets the width of its ink and shapes (§7, "Lasso").
+bool _hasFill(Annotation a) =>
+    a is ShapeAnnotation || a is InkAnnotation && a.shape == InkShape.polygon;
+
+Annotation _withColour(Annotation a, {int? colour, double? opacity}) =>
+    switch (a) {
+      InkAnnotation() => a.copyWith(color: colour, opacity: opacity),
+      ShapeAnnotation() => a.copyWith(color: colour, opacity: opacity),
+      TextNote() => a.copyWith(color: colour, opacity: opacity),
+      StampAnnotation() => a.copyWith(color: colour, opacity: opacity),
+      _ => a,
+    };
+
+/// Edits the shared style of the selection (§7, "Lasso").
 Future<void> showLassoStylePanel(
   BuildContext context, {
   required LassoInput lasso,
   required Future<void> Function(AnnotationCommand) apply,
   StudyColourLabels? colourLabels,
+  AnnotationTools? tools,
 }) {
   final l10n = AppLocalizations.of(context);
-  Future<void> change(Annotation Function(Annotation) edit) async {
-    final selection = lasso.selection.value;
-    if (selection == null) return;
-    final after = [for (final a in selection.annotations) edit(a)];
-    await apply(
-      CommandGroup([
-        for (final (i, before) in selection.annotations.indexed)
-          UpdateAnnotation(before: before, after: after[i]),
-      ]),
-    );
-    lasso.select(selection.page, after);
+  final labels = colourLabels ?? tools?.colourLabels;
+  const prefix = 'lasso-';
+  var pending = Future<void>.value();
+  void change(Annotation Function(Annotation) edit, {int? colour}) {
+    pending = pending.whenComplete(() async {
+      final selection = lasso.selection.value;
+      if (selection == null) return;
+      final commands = <UpdateAnnotation>[];
+      final now = DateTime.now();
+      final after = [
+        for (final before in selection.annotations)
+          _editStyle(before, edit, now, commands),
+      ];
+      if (commands.isEmpty) return;
+      await apply(CommandGroup(commands));
+      if (lasso.selection.value == selection) {
+        lasso.select(selection.page, after);
+      }
+      if (colour != null) tools?.rememberColour(colour);
+    });
   }
 
   final panel = ListenableBuilder(
-    listenable: lasso.selection,
+    listenable: Listenable.merge([lasso.selection, tools]),
     builder: (context, _) {
       final selection = lasso.selection.value;
       if (selection == null) return const SizedBox.shrink();
-      final first = selection.annotations.first;
-      final width = selection.annotations.map(_lineWidth).nonNulls.firstOrNull;
-      // Notes take the highlighter colours, as their presets do; stamps
-      // the line colours.
-      final highlights = selection.annotations.every(
+      final annotations = selection.annotations;
+      final first = annotations.first;
+      final width = annotations.map(_lineWidth).nonNulls.firstOrNull;
+      final style = annotations.map(_lineStyle).nonNulls.firstOrNull;
+      final fillable = annotations.where(_hasFill).firstOrNull;
+      final fill = switch (fillable) {
+        InkAnnotation(:final fill) || ShapeAnnotation(:final fill) => fill,
+        _ => null,
+      };
+      // Notes and highlighter ink share the study palette.
+      final highlights = annotations.every(
         (a) =>
             a is TextNote ||
             (a is InkAnnotation && a.tool == InkTool.highlighter),
       );
-      final colour = 0xFF000000 | (first.color ?? 0);
       return SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
         child: Column(
@@ -425,41 +460,74 @@ Future<void> showLassoStylePanel(
               l10n.toolStyle,
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            const SizedBox(height: 12),
-            Text(l10n.toolStyleColour),
-            const SizedBox(height: 8),
-            ColourSwatches(
-              keyPrefix: 'lasso-',
-              colours: presetSwatchesFor(highlights: highlights),
-              selected: colour,
-              labels: colourLabels,
+            StyleColourSection(
+              keyPrefix: prefix,
+              highlights: highlights,
+              selected: 0xFF000000 | (first.color ?? 0),
+              labels: labels,
+              recent: tools?.recentColours ?? const [],
               onPick: (swatch) => change(
-                (a) => switch (a) {
-                  final InkAnnotation a => a.copyWith(color: swatch & 0xFFFFFF),
-                  final TextNote a => a.copyWith(color: swatch & 0xFFFFFF),
-                  final StampAnnotation a => a.copyWith(
-                    color: swatch & 0xFFFFFF,
-                  ),
-                  final ShapeAnnotation a => a.copyWith(
-                    color: swatch & 0xFFFFFF,
-                  ),
-                  _ => a,
-                },
+                (a) => _withColour(a, colour: swatch & 0xFFFFFF),
+                colour: swatch,
               ),
             ),
-            if (width != null) ...[
-              const SizedBox(height: 16),
-              Text(l10n.toolStyleWidth),
-              _WidthSlider(
-                initial: width,
+            if (width != null)
+              StyleValueSlider.width(
+                keyPrefix: prefix,
+                value: width,
                 range:
                     (highlights
                             ? AnnotationTool.highlighterPen
                             : AnnotationTool.pen)
                         .widthRange,
-                onChanged: (width) => change((a) => _withLineWidth(a, width)),
+                commitOnRelease: true,
+                onChanged: (value) => change((a) => _withLineWidth(a, value)),
+              ),
+            StyleValueSlider.opacity(
+              keyPrefix: prefix,
+              value: first.opacity,
+              commitOnRelease: true,
+              onChanged: (value) =>
+                  change((a) => _withColour(a, opacity: value)),
+            ),
+            if (style != null) ...[
+              const SizedBox(height: 16),
+              Text(
+                l10n.toolStyleLineStyle,
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+              const SizedBox(height: 8),
+              lineStyleButton(
+                l10n,
+                keyPrefix: prefix,
+                selected: style,
+                onChanged: (value) => change(
+                  (a) => switch (a) {
+                    InkAnnotation() => a.copyWith(lineStyle: value),
+                    ShapeAnnotation() => a.copyWith(lineStyle: value),
+                    _ => a,
+                  },
+                ),
               ),
             ],
+            if (fillable != null)
+              StyleFillSection(
+                keyPrefix: 'lasso-fill-',
+                fill: fill == null ? null : 0xFF000000 | fill,
+                labels: labels,
+                onPick: (swatch) {
+                  final rgb = swatch == null ? null : swatch & 0xFFFFFF;
+                  change(
+                    (a) => switch (a) {
+                      InkAnnotation(shape: InkShape.polygon) => a.copyWith(
+                        fill: () => rgb,
+                      ),
+                      ShapeAnnotation() => a.copyWith(fill: () => rgb),
+                      _ => a,
+                    },
+                  );
+                },
+              ),
           ],
         ),
       );
@@ -468,6 +536,7 @@ Future<void> showLassoStylePanel(
   if (MediaQuery.sizeOf(context).width < compactToolbarWidth) {
     return showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
       builder: (context) => SafeArea(child: panel),
     );
@@ -483,35 +552,17 @@ Future<void> showLassoStylePanel(
   );
 }
 
-/// A width slider that records one change when the finger lifts.
-class _WidthSlider extends StatefulWidget {
-  const _WidthSlider({
-    required this.initial,
-    required this.range,
-    required this.onChanged,
-  });
-
-  final double initial;
-  final ({double min, double max}) range;
-  final ValueChanged<double> onChanged;
-
-  @override
-  State<_WidthSlider> createState() => _WidthSliderState();
-}
-
-class _WidthSliderState extends State<_WidthSlider> {
-  late double _value = widget.initial.clamp(widget.range.min, widget.range.max);
-
-  @override
-  Widget build(BuildContext context) => Slider(
-    key: const ValueKey('lasso-width'),
-    value: _value,
-    min: widget.range.min,
-    max: widget.range.max,
-    onChanged: (value) =>
-        setState(() => _value = (value * 4).roundToDouble() / 4),
-    onChangeEnd: widget.onChanged,
-  );
+Annotation _editStyle(
+  Annotation before,
+  Annotation Function(Annotation) edit,
+  DateTime now,
+  List<UpdateAnnotation> commands,
+) {
+  final edited = edit(before);
+  if (edited == before) return before;
+  final after = touched(edited, now);
+  commands.add(UpdateAnnotation(before: before, after: after));
+  return after;
 }
 
 /// Rebuilds [builder] when [view] changes (the reader's repaints), as a

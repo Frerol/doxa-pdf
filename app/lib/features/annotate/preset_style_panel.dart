@@ -144,96 +144,26 @@ class PresetStylePanel extends StatelessWidget {
                   ),
                 ),
               ),
-              if (tool.hasColour) ...[
-                const SizedBox(height: 16),
-                Text(l10n.toolStyleColour, style: text.labelLarge),
-                const SizedBox(height: 8),
-                ColourSwatches(
-                  colours: presetSwatchesFor(highlights: tool.highlights),
+              if (tool.hasColour)
+                StyleColourSection(
+                  highlights: tool.highlights,
                   selected: preset.colour,
                   labels: tools.colourLabels,
+                  recent: tools.recentColours,
                   onPick: (colour) => update(preset.copyWith(colour: colour)),
-                  trailing: IconButton.filledTonal(
-                    key: const ValueKey('custom-colour'),
-                    icon: const Icon(TablerIcons.colorPicker),
-                    tooltip: l10n.toolStyleCustomColour,
-                    onPressed: () async {
-                      final colour = await showColourPicker(
-                        context,
-                        initial: preset.color,
-                        title: l10n.toolStyleCustomColour,
-                      );
-                      if (colour != null) {
-                        update(preset.copyWith(colour: colour.toARGB32()));
-                      }
-                    },
-                  ),
                 ),
-                if (tools.recentColours.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text(l10n.toolStyleRecentColours, style: text.labelLarge),
-                  const SizedBox(height: 8),
-                  ColourSwatches(
-                    colours: tools.recentColours,
-                    selected: preset.colour,
-                    labels: tools.colourLabels,
-                    onPick: (colour) => update(preset.copyWith(colour: colour)),
-                  ),
-                ],
-              ],
-              if (tool.hasWidth) ...[
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(l10n.toolStyleWidth, style: text.labelLarge),
-                    ),
-                    Text(
-                      l10n.toolStyleWidthValue(_formatWidth(preset.width)),
-                      style: text.bodyMedium?.copyWith(
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
+              if (tool.hasWidth)
+                StyleValueSlider.width(
+                  value: preset.width,
+                  range: range,
+                  onChanged: (width) => update(preset.copyWith(width: width)),
                 ),
-                Slider(
-                  key: const ValueKey('width'),
-                  value: preset.width.clamp(range.min, range.max),
-                  min: range.min,
-                  max: range.max,
-                  label: _formatWidth(preset.width),
-                  onChanged: (width) => update(
-                    preset.copyWith(width: (width * 4).roundToDouble() / 4),
-                  ),
-                ),
-              ],
-              if (tool.hasColour) ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        l10n.toolStyleOpacity,
-                        style: text.labelLarge,
-                      ),
-                    ),
-                    Text(
-                      '${(preset.opacity * 100).round()} %',
-                      style: text.bodyMedium?.copyWith(
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-                Slider(
-                  key: const ValueKey('opacity'),
+              if (tool.hasColour)
+                StyleValueSlider.opacity(
                   value: preset.opacity,
-                  min: 0.1,
-                  divisions: 18,
                   onChanged: (opacity) =>
                       update(preset.copyWith(opacity: opacity)),
                 ),
-              ],
               if (tool == AnnotationTool.smartHighlighter) ...[
                 const SizedBox(height: 8),
                 SwitchListTile(
@@ -381,29 +311,12 @@ class PresetStylePanel extends StatelessWidget {
       Text(l10n.toolStyleLineStyle, style: text.labelLarge),
       const SizedBox(height: 8),
       _lineStyle(l10n, preset, update),
-      if (preset.shape.closed) ...[
-        const SizedBox(height: 16),
-        Text(l10n.toolStyleFill, style: text.labelLarge),
-        const SizedBox(height: 8),
-        Wrap(
-          children: [
-            ChoiceChip(
-              key: const ValueKey('shape-fill-none'),
-              label: Text(l10n.toolStyleFillNone),
-              selected: preset.fill == null,
-              onSelected: (_) => update(preset.copyWith(fill: () => null)),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        ColourSwatches(
-          colours: presetSwatchesFor(highlights: true),
-          selected: preset.fill ?? 0,
+      if (preset.shape.closed)
+        StyleFillSection(
+          fill: preset.fill,
           labels: tools.colourLabels,
-          keyPrefix: 'shape-fill-',
-          onPick: (colour) => update(preset.copyWith(fill: () => colour)),
+          onPick: (fill) => update(preset.copyWith(fill: () => fill)),
         ),
-      ],
     ];
   }
 
@@ -540,10 +453,211 @@ class PresetStylePanel extends StatelessWidget {
       ),
     ];
   }
+}
 
-  static String _formatWidth(double width) => width == width.roundToDouble()
-      ? width.toStringAsFixed(0)
-      : width.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
+class StyleColourSection extends StatelessWidget {
+  const StyleColourSection({
+    super.key,
+    required this.highlights,
+    required this.selected,
+    required this.onPick,
+    this.labels,
+    this.recent = const [],
+    this.keyPrefix = '',
+  });
+
+  final bool highlights;
+  final int selected;
+  final ValueChanged<int> onPick;
+  final StudyColourLabels? labels;
+  final List<int> recent;
+  final String keyPrefix;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 16),
+        Text(l10n.toolStyleColour, style: text.labelLarge),
+        const SizedBox(height: 8),
+        ColourSwatches(
+          keyPrefix: keyPrefix,
+          colours: presetSwatchesFor(highlights: highlights),
+          selected: selected,
+          labels: labels,
+          onPick: onPick,
+          trailing: IconButton.filledTonal(
+            key: ValueKey('${keyPrefix}custom-colour'),
+            icon: const Icon(TablerIcons.colorPicker),
+            tooltip: l10n.toolStyleCustomColour,
+            onPressed: () async {
+              final colour = await showColourPicker(
+                context,
+                initial: Color(selected),
+                title: l10n.toolStyleCustomColour,
+              );
+              if (colour != null && context.mounted) {
+                onPick(colour.toARGB32());
+              }
+            },
+          ),
+        ),
+        if (recent.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text(l10n.toolStyleRecentColours, style: text.labelLarge),
+          const SizedBox(height: 8),
+          ColourSwatches(
+            keyPrefix: keyPrefix.isEmpty ? '' : '${keyPrefix}recent-',
+            colours: recent,
+            selected: selected,
+            labels: labels,
+            onPick: onPick,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class StyleFillSection extends StatelessWidget {
+  const StyleFillSection({
+    super.key,
+    required this.fill,
+    required this.onPick,
+    this.labels,
+    this.keyPrefix = 'shape-fill-',
+  });
+
+  final int? fill;
+  final ValueChanged<int?> onPick;
+  final StudyColourLabels? labels;
+  final String keyPrefix;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 16),
+        Text(l10n.toolStyleFill, style: Theme.of(context).textTheme.labelLarge),
+        const SizedBox(height: 8),
+        Wrap(
+          children: [
+            ChoiceChip(
+              key: ValueKey('${keyPrefix}none'),
+              label: Text(l10n.toolStyleFillNone),
+              selected: fill == null,
+              onSelected: (_) => onPick(null),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ColourSwatches(
+          colours: presetSwatchesFor(highlights: true),
+          selected: fill ?? 0,
+          labels: labels,
+          keyPrefix: keyPrefix,
+          onPick: onPick,
+        ),
+      ],
+    );
+  }
+}
+
+class StyleValueSlider extends StatefulWidget {
+  const StyleValueSlider.width({
+    super.key,
+    required this.value,
+    required this.range,
+    required this.onChanged,
+    this.keyPrefix = '',
+    this.commitOnRelease = false,
+  }) : _width = true;
+
+  const StyleValueSlider.opacity({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.keyPrefix = '',
+    this.commitOnRelease = false,
+  }) : range = (min: 0.1, max: 1.0),
+       _width = false;
+
+  final double value;
+  final ({double min, double max}) range;
+  final ValueChanged<double> onChanged;
+  final String keyPrefix;
+  final bool commitOnRelease;
+  final bool _width;
+
+  @override
+  State<StyleValueSlider> createState() => _StyleValueSliderState();
+}
+
+class _StyleValueSliderState extends State<StyleValueSlider> {
+  // Selection edits keep the drag local until it becomes one undo step.
+  double? _draft;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    final value = _draft ?? widget.value;
+    final width = widget._width;
+    final formatted = value == value.roundToDouble()
+        ? value.toStringAsFixed(0)
+        : value.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
+    return Column(
+      children: [
+        SizedBox(height: width ? 16 : 8),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                width ? l10n.toolStyleWidth : l10n.toolStyleOpacity,
+                style: text.labelLarge,
+              ),
+            ),
+            Text(
+              width
+                  ? l10n.toolStyleWidthValue(formatted)
+                  : '${(value * 100).round()} %',
+              style: text.bodyMedium?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        Slider(
+          key: ValueKey('${widget.keyPrefix}${width ? 'width' : 'opacity'}'),
+          value: value.clamp(widget.range.min, widget.range.max),
+          min: widget.range.min,
+          max: widget.range.max,
+          divisions: width ? null : 18,
+          label: width ? formatted : null,
+          onChanged: (value) {
+            final next = width ? (value * 4).roundToDouble() / 4 : value;
+            if (widget.commitOnRelease) {
+              setState(() => _draft = next);
+            } else {
+              widget.onChanged(next);
+            }
+          },
+          onChangeEnd: widget.commitOnRelease
+              ? (_) {
+                  final draft = _draft;
+                  setState(() => _draft = null);
+                  if (draft != null) widget.onChanged(draft);
+                }
+              : null,
+        ),
+      ],
+    );
+  }
 }
 
 /// A row of colour swatches, [selected] ticked, wrapping when it is full.
@@ -909,8 +1023,9 @@ Widget lineStyleButton(
   required InkLineStyle selected,
   required ValueChanged<InkLineStyle> onChanged,
   List<InkLineStyle> styles = InkLineStyle.values,
+  String keyPrefix = '',
 }) => SegmentedButton<InkLineStyle>(
-  key: const ValueKey('line-style'),
+  key: ValueKey('${keyPrefix}line-style'),
   showSelectedIcon: false,
   segments: [
     for (final style in styles)
