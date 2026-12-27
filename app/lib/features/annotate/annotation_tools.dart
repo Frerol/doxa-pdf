@@ -60,10 +60,23 @@ enum ShapeChoice {
   line,
   arrow,
   rectangle,
-  ellipse;
+  ellipse,
+  // Ink in the PDF, not shapes of their own (FR-NOTE-013, ADR-0021).
+  diamond(PolygonKind.diamond),
+  trapezium(PolygonKind.trapezium),
+  pentagon(PolygonKind.pentagon),
+  hexagon(PolygonKind.hexagon),
+  heptagon(PolygonKind.heptagon),
+  octagon(PolygonKind.octagon),
+  cloud(PolygonKind.cloud);
+
+  const ShapeChoice([this.polygon]);
+
+  /// The corners it has, or null when it is not a polygon.
+  final PolygonKind? polygon;
 
   /// Whether the shape is closed and can therefore be filled.
-  bool get closed => this == rectangle || this == ellipse;
+  bool get closed => this != line && this != arrow;
 }
 
 /// Whether the eraser removes the entire ink annotation or cuts its strokes.
@@ -399,7 +412,12 @@ List<ToolPreset> defaultPresets(AnnotationTool tool) => switch (tool) {
   ],
   // Line, arrow, rectangle and ellipse, in the shape tool's blue, no fill.
   AnnotationTool.shape => [
-    for (final choice in ShapeChoice.values)
+    for (final choice in [
+      ShapeChoice.line,
+      ShapeChoice.arrow,
+      ShapeChoice.rectangle,
+      ShapeChoice.ellipse,
+    ])
       ToolPreset(colour: 0xFF1971C2, shape: choice),
   ],
   AnnotationTool.select || AnnotationTool.lasso => const [],

@@ -119,6 +119,34 @@ void main() {
     });
   }
 
+  testWidgets('FR-NOTE-013 a drag in any direction draws a polygon in its '
+      'box, with the preset\'s style and fill', (tester) async {
+    final s = await _setUp(tester, ShapeChoice.pentagon);
+    final preset = s.h.tools.preset(AnnotationTool.shape)!;
+    s.h.tools.updatePreset(
+      AnnotationTool.shape,
+      0,
+      preset.copyWith(fill: () => 0xFFFFEC99),
+    );
+    _press(s, const PdfPoint(250, 200));
+    _moveTo(s, const PdfPoint(100, 300));
+    s.input.end();
+    await tester.pump();
+    final ink = _added(s) as InkAnnotation;
+    expect(ink.shape, InkShape.polygon);
+    expect(ink.fill, 0xFFEC99);
+    expect(ink.lineStyle, InkLineStyle.dashed);
+    expect(ink.width, 4);
+    final corners = ink.strokes.single.points;
+    expect(corners, hasLength(5));
+    final xs = corners.map((p) => p.x).toList()..sort();
+    final ys = corners.map((p) => p.y).toList()..sort();
+    expect(xs.first, closeTo(100, 0.5));
+    expect(xs.last, closeTo(250, 0.5));
+    expect(ys.first, closeTo(200, 0.5));
+    expect(ys.last, closeTo(300, 0.5));
+  });
+
   testWidgets('FR-NOTE-004 the shape shows live, and stays until the page '
       'draws the one it becomes', (tester) async {
     final saved = Completer<void>();

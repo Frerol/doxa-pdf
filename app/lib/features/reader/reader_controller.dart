@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import 'annotation_layer.dart';
 import 'annotation_session.dart';
 import 'reader_geometry.dart';
+import 'shape_painter.dart';
 import 'tile_cache.dart';
 
 /// Turns rendered pixels into an image; injectable for tests.
@@ -731,9 +732,11 @@ final class ReaderController {
       ..translate(-destination.left, -destination.top)
       ..transform(matrix);
     for (final ink in inks) {
-      canvas.drawPath(
-        inkPathWithin(ink, matrix, destination),
-        inkPaint(ink, _tint),
+      paintInk(
+        canvas,
+        ink,
+        _tint,
+        within: (toDocument: matrix, area: destination),
       );
     }
     final picture = recorder.endRecording();

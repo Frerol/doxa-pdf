@@ -40,11 +40,16 @@ double? _distance(Annotation annotation, PdfPoint point) {
           .map((quad) => quadDistance(quad, point))
           .fold<double>(double.infinity, math.min);
     case InkAnnotation(byDoxa: true):
+      if (annotation.fill != null &&
+          polygonContains(annotation.strokes.single.points, point)) {
+        return 0;
+      }
       var nearest = arrowHeadDistance(annotation, point);
       for (final stroke in annotation.strokes) {
         final widths = strokeWidths(stroke, annotation.width, annotation.tool);
         final centre = distanceToPolyline(point.x, point.y, [
           for (final p in stroke.points) InkSample(p.x, p.y, 0, 0),
+          ?closingSample(annotation, stroke),
         ]);
         nearest = math.min(
           nearest,
@@ -115,6 +120,14 @@ List<PdfPoint> shapeOutline(ShapeAnnotation shape) {
           ),
       ];
   }
+}
+
+/// The first corner of a polygon again, for the edge that closes it, which
+/// its points leave out (ADR-0021); null for other ink.
+InkSample? closingSample(InkAnnotation ink, InkStroke stroke) {
+  if (ink.shape != InkShape.polygon) return null;
+  final first = stroke.points.first;
+  return InkSample(first.x, first.y, 0, 0);
 }
 
 /// Distance to the filled head of an arrow in PDF user space.

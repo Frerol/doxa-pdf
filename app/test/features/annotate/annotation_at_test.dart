@@ -117,6 +117,33 @@ void main() {
     );
   });
 
+  test('FR-NOTE-013 a tap picks a polygon by every edge, also the one that '
+      'closes it, and from inside only when filled; a polyline is open', () {
+    InkAnnotation shape(InkShape kind, {int? fill}) => InkAnnotation(
+      id: 'shape',
+      pageIndex: 0,
+      strokes: [
+        InkStroke(const [
+          PdfPoint(100, 100),
+          PdfPoint(300, 100),
+          PdfPoint(300, 200),
+          PdfPoint(100, 200),
+        ]),
+      ],
+      width: 2,
+      shape: kind,
+      fill: fill,
+      byDoxa: true,
+    );
+    const closing = PdfPoint(100, 150), centre = PdfPoint(200, 150);
+    final open = shape(InkShape.polyline), empty = shape(InkShape.polygon);
+    final filled = shape(InkShape.polygon, fill: 0xFFEC99);
+    expect(annotationAt([empty], closing, 4), isNotNull);
+    expect(annotationAt([open], closing, 4), isNull);
+    expect(annotationAt([empty], centre, 4), isNull);
+    expect(annotationAt([filled], centre, 4), isNotNull);
+  });
+
   for (final kind in ShapeKind.values) {
     test('FR-NOTE-004 a tap picks a Doxa ${kind.name} by its outline, and '
         'from inside only when filled', () {
