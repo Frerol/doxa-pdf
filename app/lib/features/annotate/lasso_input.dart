@@ -15,9 +15,8 @@ import 'annotation_at.dart' show shapeOutline;
 import 'annotation_tools.dart';
 
 /// Snaps a rotation delta to the nearest 45° step within 6° of it.
-double snapRotation(double radians) {
+double snapRotation(double radians, {double tolerance = 6 * math.pi / 180}) {
   const step = math.pi / 4;
-  const tolerance = 6 * math.pi / 180;
   final nearest = (radians / step).round() * step;
   return radians >= nearest - tolerance && radians <= nearest + tolerance
       ? nearest

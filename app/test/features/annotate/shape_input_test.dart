@@ -135,7 +135,7 @@ void main() {
       }
 
       for (var compass = -135; compass <= 180; compass += 45) {
-        for (final (off, snaps) in [(-4, true), (4, true), (15, false)]) {
+        for (final (off, snaps) in [(-2, true), (2, true), (5, false)]) {
           final t = (compass + off) * math.pi / 180;
           _moveTo(
             s,

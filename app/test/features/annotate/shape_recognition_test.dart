@@ -135,7 +135,7 @@ void main() {
     await _draw(
       tester,
       p,
-      path(const PdfPoint(100, 300), const PdfPoint(300, 312)),
+      path(const PdfPoint(100, 300), const PdfPoint(300, 306)),
     );
     await _hold(tester);
     await _lift(tester, p);

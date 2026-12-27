@@ -12,13 +12,18 @@ import 'lasso_input.dart' show snapRotation;
 /// PDF points.
 const minShapeSize = 1.0;
 
+/// How near a line must be to an angle to take it, in radians (3°): less
+/// than a selection being turned, so that a slight slant can still be drawn
+/// (maintainer decision 2026-12-27).
+const lineSnap = math.pi / 60;
+
 /// The end of a line from [a] to [b], level, upright or at 45° when it is
-/// nearly so, by the same reach as a selection being turned. It stays inside
-/// the box of the two points, and so on their page.
+/// within [lineSnap] of it. It stays inside the box of the two points, and so
+/// on their page.
 PdfPoint snapLineEnd(PdfPoint a, PdfPoint b) {
   final dx = b.x - a.x, dy = b.y - a.y;
   final angle = math.atan2(dy, dx);
-  final snapped = snapRotation(angle);
+  final snapped = snapRotation(angle, tolerance: lineSnap);
   if (snapped == angle) return b;
   if ((snapped / (math.pi / 4)).round().isOdd) {
     final side = math.min(dx.abs(), dy.abs());
