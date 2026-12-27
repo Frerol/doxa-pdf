@@ -128,6 +128,23 @@ void main() {
     expect(to.y, closeTo(340, 1));
   });
 
+  testWidgets('FR-INK-010 a held line that is almost level becomes level', (
+    tester,
+  ) async {
+    final p = await _setUp(tester);
+    await _draw(
+      tester,
+      p,
+      path(const PdfPoint(100, 300), const PdfPoint(300, 306)),
+    );
+    await _hold(tester);
+    await _lift(tester, p);
+    final ink = _added(p.h.recorded.single) as InkAnnotation;
+    final [from, to] = ink.strokes.single.points;
+    expect(to.y, from.y);
+    expect(to.x - from.x, closeTo(200, 2));
+  });
+
   testWidgets('FR-INK-010 a held box that leans a little becomes an upright '
       'rectangle where it was drawn', (tester) async {
     final p = await _setUp(tester);

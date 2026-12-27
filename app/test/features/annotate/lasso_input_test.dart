@@ -120,14 +120,14 @@ double _radians(num degrees) => degrees * math.pi / 180;
 void main() {
   group('FR-INK-008 magnetic rotation snap', () {
     test('snaps near a 45-degree step on either side', () {
-      expect(snapRotation(_radians(39)), math.pi / 4);
-      expect(snapRotation(_radians(51)), math.pi / 4);
+      expect(snapRotation(_radians(42.5)), math.pi / 4);
+      expect(snapRotation(_radians(47.5)), math.pi / 4);
       expect(snapRotation(_radians(-43)), -math.pi / 4);
-      expect(snapRotation(_radians(5)), 0);
+      expect(snapRotation(_radians(2)), 0);
     });
 
     test('keeps angles outside the snap tolerance', () {
-      for (final degrees in [38.9, 51.1, -38.9, -51.1]) {
+      for (final degrees in [41.9, 48.1, -41.9, -48.1]) {
         final angle = _radians(degrees);
         expect(snapRotation(angle), angle);
       }
