@@ -11,6 +11,7 @@ Future<void> _showPanel(
   AnnotationTools tools, {
   Locale locale = const Locale('pt'),
   AnnotationTool tool = AnnotationTool.shape,
+  int index = 0,
 }) async {
   tester.view
     ..physicalSize = const Size(1280, 1600)
@@ -28,7 +29,7 @@ Future<void> _showPanel(
         body: Center(
           child: SizedBox(
             width: 400,
-            child: PresetStylePanel(tools: tools, tool: tool, index: 0),
+            child: PresetStylePanel(tools: tools, tool: tool, index: index),
           ),
         ),
       ),
@@ -37,79 +38,65 @@ Future<void> _showPanel(
 }
 
 void main() {
-  testWidgets('FR-NOTE-004 the shape panel names the four shapes in the '
-      'app\'s language; closed shapes take a fill, lines and arrows do not, '
-      'and a fill survives switching shapes and clears with "No fill"', (
+  testWidgets('FR-NOTE-004 the panel of a shape names it in the app\'s '
+      'language and offers a fill, except for a line and an arrow', (
     tester,
   ) async {
     final tools = AnnotationTools();
     addTearDown(tools.dispose);
-    await _showPanel(tester, tools);
-    ToolPreset preset() => tools.presets(AnnotationTool.shape)[0];
-
-    for (final label in ['Linha', 'Seta', 'Retângulo', 'Elipse']) {
-      expect(find.widgetWithText(ChoiceChip, label), findsOneWidget);
+    final none = find.byKey(const ValueKey('shape-fill-none'));
+    for (final (shape, title) in [
+      (ShapeChoice.line, 'Formas · Linha'),
+      (ShapeChoice.arrow, 'Formas · Seta'),
+    ]) {
+      await _showPanel(tester, tools, index: shape.index);
+      expect(find.text(title), findsOneWidget);
+      expect(find.byKey(const ValueKey('line-style')), findsOneWidget);
+      expect(none, findsNothing);
     }
-    expect(find.byKey(const ValueKey('line-style')), findsOneWidget);
-    expect(preset().shape, ShapeChoice.line);
-    expect(preset().fill, isNull);
-    expect(find.byKey(const ValueKey('shape-fill-none')), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('shape-choice-arrow')));
-    await tester.pump();
-    expect(preset().shape, ShapeChoice.arrow);
-    expect(find.byKey(const ValueKey('shape-fill-none')), findsNothing);
-
-    await tester.tap(find.byKey(const ValueKey('shape-choice-rectangle')));
-    await tester.pump();
-    expect(preset().shape, ShapeChoice.rectangle);
-    expect(
-      find.widgetWithText(ChoiceChip, 'Sem preenchimento'),
-      findsOneWidget,
-    );
-    expect(find.text('Preenchimento'), findsOneWidget);
-
+    await _showPanel(tester, tools, index: ShapeChoice.triangle.index);
+    expect(find.text('Formas · Triângulo'), findsOneWidget);
+    ToolPreset preset(ShapeChoice shape) =>
+        tools.presets(AnnotationTool.shape)[shape.index];
     final fill = presetSwatchesFor(highlights: true).first;
     await tester.tap(find.byKey(ValueKey('shape-fill-swatch-$fill')));
     await tester.pump();
-    expect(preset().fill, fill);
-    expect(preset().shape, ShapeChoice.rectangle);
-
-    // The fill is kept while a line is picked, but not offered there.
-    await tester.tap(find.byKey(const ValueKey('shape-choice-line')));
+    expect(preset(ShapeChoice.triangle).fill, fill);
+    // Each shape has a style of its own.
+    expect(preset(ShapeChoice.rectangle).fill, isNull);
+    await tester.tap(none);
     await tester.pump();
-    expect(preset().shape, ShapeChoice.line);
-    expect(preset().fill, fill);
-    expect(find.byKey(const ValueKey('shape-fill-none')), findsNothing);
-
-    await tester.tap(find.byKey(const ValueKey('shape-choice-rectangle')));
-    await tester.pump();
-    expect(preset().shape, ShapeChoice.rectangle);
-    expect(preset().fill, fill);
-
-    await tester.tap(find.byKey(const ValueKey('shape-fill-none')));
-    await tester.pump();
-    expect(preset().fill, isNull);
-    expect(preset().shape, ShapeChoice.rectangle);
+    expect(preset(ShapeChoice.triangle).fill, isNull);
   });
 
-  test('FR-NOTE-004 the shape presets are line, arrow, rectangle and ellipse '
-      'in blue, 1.5 pt, without fill', () {
+  test('FR-NOTE-004 FR-NOTE-013 every shape has a preset in its own slot and '
+      'one place in the bar, in blue, 1.5 pt, without fill', () {
     final presets = defaultPresets(AnnotationTool.shape);
-    expect(
-      [for (final preset in presets) preset.shape],
-      [
-        ShapeChoice.line,
-        ShapeChoice.arrow,
-        ShapeChoice.rectangle,
-        ShapeChoice.ellipse,
-      ],
-    );
+    expect([for (final preset in presets) preset.shape], ShapeChoice.values);
+    expect([
+      ...ShapeChoice.direct,
+      ...ShapeChoice.polygons,
+    ], unorderedEquals(ShapeChoice.values));
     for (final preset in presets) {
       expect(preset.colour, 0xFF1971C2);
       expect(preset.width, 1.5);
       expect(preset.fill, isNull);
     }
+  });
+
+  test('FR-NOTE-013 a saved preset keeps its style but not a shape other '
+      'than its slot\'s', () async {
+    final store = MemoryPresetStore();
+    final saved = defaultPresets(AnnotationTool.shape).first
+        .copyWith(shape: ShapeChoice.pentagon, colour: 0xFFE03131);
+    await store.writePreset('shape', 0, saved.toJson());
+    final tools = AnnotationTools(store: store);
+    addTearDown(tools.dispose);
+    await tools.load();
+    final first = tools.presets(AnnotationTool.shape).first;
+    expect(first.shape, ShapeChoice.line);
+    expect(first.colour, 0xFFE03131);
   });
 
   test('FR-NOTE-004 a preset keeps its shape and fill through JSON; a '

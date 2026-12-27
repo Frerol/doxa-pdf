@@ -307,8 +307,10 @@ Every answer to #228's questionnaire was its recommended option, except where th
   licence check) plus the system fonts. A tap with the tool creates a box and opens the keyboard; a drag sets its width.
 
 **Drawing extras**
-- **Shapes (FR-NOTE-004):** one "Shapes" tool in the row, after the highlighter pen, with line, arrow, rectangle and ellipse as its
-  presets; the style panel also offers diamond, trapezium, pentagon, hexagon, heptagon, octagon, cloud and polyline (FR-NOTE-013). No fill by default; the style panel offers a fill in the light highlighter colours, with opacity.
+- **Shapes (FR-NOTE-004, FR-NOTE-013):** one "Shapes" tool in the row, after the highlighter pen. Its options show every shape (maintainer
+  decision 2026-12-27): line, arrow, polyline, rectangle, ellipse and cloud, and a menu with triangle, diamond, trapezium, pentagon, hexagon,
+  heptagon and octagon, whose button shows the one used last. Each shape keeps its own style. No fill by default; the style panel offers a
+  fill in the light highlighter colours, with opacity.
   - A drag of the stylus or the mouse draws the shape, shown live; a finger still scrolls. The tool stays on.
   - **Polyline:** each press of the stylus adds a corner. A tap on the last corner (a dot) finishes the line, one on the first (a ring) closes
     it. The whole is one undo step; while it is drawn, undo takes back a corner. Another tool, or leaving the document, keeps what is drawn.

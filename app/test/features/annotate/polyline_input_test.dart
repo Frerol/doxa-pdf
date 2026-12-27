@@ -151,4 +151,14 @@ void main() {
     expect(_live(s).color, 0xE03131);
     expect(s.h.recorded, isEmpty);
   });
+
+  testWidgets('FR-NOTE-013 choosing another shape keeps the line in its own '
+      'style', (tester) async {
+    final s = await _setUp(tester);
+    _tap(s, _a);
+    _tap(s, _b);
+    s.h.tools.choosePreset(AnnotationTool.shape, ShapeChoice.arrow.index);
+    await tester.pump();
+    expect(_added(s).width, 4);
+  });
 }

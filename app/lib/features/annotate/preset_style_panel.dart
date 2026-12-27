@@ -75,6 +75,24 @@ Future<void> showPresetStylePanel(
   );
 }
 
+/// What [choice] is called in the app's language.
+String shapeLabel(AppLocalizations l10n, ShapeChoice choice) =>
+    switch (choice) {
+      ShapeChoice.line => l10n.reviewKindLine,
+      ShapeChoice.arrow => l10n.reviewKindArrow,
+      ShapeChoice.rectangle => l10n.reviewKindRectangle,
+      ShapeChoice.ellipse => l10n.reviewKindEllipse,
+      ShapeChoice.diamond => l10n.shapeDiamond,
+      ShapeChoice.trapezium => l10n.shapeTrapezium,
+      ShapeChoice.pentagon => l10n.shapePentagon,
+      ShapeChoice.hexagon => l10n.shapeHexagon,
+      ShapeChoice.heptagon => l10n.shapeHeptagon,
+      ShapeChoice.octagon => l10n.shapeOctagon,
+      ShapeChoice.cloud => l10n.shapeCloud,
+      ShapeChoice.polyline => l10n.reviewKindPolyline,
+      ShapeChoice.triangle => l10n.shapeTriangle,
+    };
+
 class PresetStylePanel extends StatelessWidget {
   const PresetStylePanel({
     super.key,
@@ -115,7 +133,7 @@ class PresetStylePanel extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                '${toolLabel(l10n, tool)} · ${l10n.toolPreset(index + 1)}',
+                '${toolLabel(l10n, tool)} · ${tool == AnnotationTool.shape ? shapeLabel(l10n, preset.shape) : l10n.toolPreset(index + 1)}',
                 style: text.titleMedium,
               ),
               const SizedBox(height: 12),
@@ -267,9 +285,8 @@ class PresetStylePanel extends StatelessWidget {
     ];
   }
 
-  /// Which shape the tool draws and its line style (FR-NOTE-004). Closed
-  /// shapes also take a fill in the highlighter colours; changing the shape
-  /// keeps the fill, so it comes back when a closed shape is picked again.
+  /// The line style of the preset's shape and, unless it is a line or an
+  /// arrow, its fill in the highlighter colours (FR-NOTE-004).
   List<Widget> _shapeSettings(
     BuildContext context,
     ToolPreset preset,
@@ -277,37 +294,7 @@ class PresetStylePanel extends StatelessWidget {
   ) {
     final l10n = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
-    String label(ShapeChoice choice) => switch (choice) {
-      ShapeChoice.line => l10n.reviewKindLine,
-      ShapeChoice.arrow => l10n.reviewKindArrow,
-      ShapeChoice.rectangle => l10n.reviewKindRectangle,
-      ShapeChoice.ellipse => l10n.reviewKindEllipse,
-      ShapeChoice.diamond => l10n.shapeDiamond,
-      ShapeChoice.trapezium => l10n.shapeTrapezium,
-      ShapeChoice.pentagon => l10n.shapePentagon,
-      ShapeChoice.hexagon => l10n.shapeHexagon,
-      ShapeChoice.heptagon => l10n.shapeHeptagon,
-      ShapeChoice.octagon => l10n.shapeOctagon,
-      ShapeChoice.cloud => l10n.shapeCloud,
-      ShapeChoice.polyline => l10n.reviewKindPolyline,
-    };
     return [
-      const SizedBox(height: 16),
-      Text(l10n.toolStyleShape, style: text.labelLarge),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final choice in ShapeChoice.values)
-            ChoiceChip(
-              key: ValueKey('shape-choice-${choice.name}'),
-              label: Text(label(choice)),
-              selected: preset.shape == choice,
-              onSelected: (_) => update(preset.copyWith(shape: choice)),
-            ),
-        ],
-      ),
       const SizedBox(height: 16),
       Text(l10n.toolStyleLineStyle, style: text.labelLarge),
       const SizedBox(height: 8),

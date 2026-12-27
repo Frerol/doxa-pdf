@@ -43,6 +43,9 @@ final class PolylineInput implements PageInput {
   static const minDrag = 4.0;
 
   final _corners = <PdfPoint>[];
+
+  /// The polyline's own style, also once another shape is chosen.
+  late ToolPreset _style;
   int _page = 0;
   String _id = '';
 
@@ -73,6 +76,7 @@ final class PolylineInput implements PageInput {
     if (at == null) return;
     if (_corners.isEmpty) {
       _page = page;
+      _style = tools.preset(AnnotationTool.shape)!;
       _id = DoxaMarker.newId();
     }
     _press = (from: sample.position, start: at, at: at, moved: false);
@@ -149,7 +153,9 @@ final class PolylineInput implements PageInput {
   void _onTools() {
     if (_corners.isEmpty) return;
     // A new colour or width shows on the line at once.
-    _chosen ? _show() : unawaited(finish());
+    if (!_chosen) return unawaited(finish());
+    _style = tools.preset(AnnotationTool.shape)!;
+    _show();
   }
 
   /// The line if the press lifted now.
@@ -209,7 +215,7 @@ final class PolylineInput implements PageInput {
   }
 
   Annotation _shape(List<PdfPoint> corners, {required bool closed}) => inkShape(
-    tools.preset(AnnotationTool.shape)!,
+    _style,
     _page,
     closed ? InkShape.polygon : InkShape.polyline,
     List.of(corners),

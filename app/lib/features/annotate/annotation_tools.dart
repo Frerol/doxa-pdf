@@ -55,7 +55,8 @@ enum AnnotationTool {
 
 enum ToolKind { markup, pen, shape, eraser, lasso, note, stamp }
 
-/// The shapes the shape tool draws (FR-NOTE-004).
+/// The shapes the shape tool draws (FR-NOTE-004), each with a preset of its
+/// own. The order is that of the saved presets: new shapes go at the end.
 enum ShapeChoice {
   line,
   arrow,
@@ -69,12 +70,27 @@ enum ShapeChoice {
   heptagon(PolygonKind.heptagon),
   octagon(PolygonKind.octagon),
   cloud(PolygonKind.cloud),
-  polyline;
+  polyline,
+  triangle(PolygonKind.triangle);
 
   const ShapeChoice([this.polygon]);
 
   /// The corners it has, or null when it is not a polygon.
   final PolygonKind? polygon;
+
+  /// The shapes with a button of their own, in order.
+  static const direct = [line, arrow, polyline, rectangle, ellipse, cloud];
+
+  /// The shapes in the polygon menu, by number of sides.
+  static const polygons = [
+    triangle,
+    diamond,
+    trapezium,
+    pentagon,
+    hexagon,
+    heptagon,
+    octagon,
+  ];
 
   /// Whether the shape is closed, or can be, and so takes a fill.
   bool get closed => this != line && this != arrow;
@@ -104,7 +120,7 @@ enum ToolbarEdge {
   bool get vertical => this == left || this == right;
 }
 
-/// One of a tool's four presets (FR-INK-009). Keys this version does not
+/// One of a tool's presets (FR-INK-009): four, or one for each shape. Keys this version does not
 /// know, written by a newer one, are kept so saving never drops them.
 @immutable
 final class ToolPreset {
@@ -411,14 +427,9 @@ List<ToolPreset> defaultPresets(AnnotationTool tool) => switch (tool) {
     ])
       ToolPreset(colour: StampChoice.defaultColour(choice), stamp: choice),
   ],
-  // Line, arrow, rectangle and ellipse, in the shape tool's blue, no fill.
+  // One for each shape, in the shape tool's blue, no fill.
   AnnotationTool.shape => [
-    for (final choice in [
-      ShapeChoice.line,
-      ShapeChoice.arrow,
-      ShapeChoice.rectangle,
-      ShapeChoice.ellipse,
-    ])
+    for (final choice in ShapeChoice.values)
       ToolPreset(colour: 0xFF1971C2, shape: choice),
   ],
   AnnotationTool.select || AnnotationTool.lasso => const [],
@@ -699,6 +710,10 @@ final class AnnotationTools extends ChangeNotifier {
 
   final _presets = <AnnotationTool, List<ToolPreset>>{};
   final _chosen = <AnnotationTool, int>{};
+
+  /// The polygon chosen last, which the polygon button shows.
+  ShapeChoice get lastPolygon => _lastPolygon;
+  ShapeChoice _lastPolygon = ShapeChoice.polygons.first;
   AnnotationTool? _active;
   ToolbarEdge _edge;
   final List<int> _recent;
@@ -749,7 +764,11 @@ final class AnnotationTools extends ChangeNotifier {
       final tool = AnnotationTool.values.asNameMap()[name];
       if (tool == null || slot < 0 || slot >= _presets[tool]!.length) continue;
       final presets = _presets[tool]!;
-      presets[slot] = ToolPreset.fromJson(json, fallback: presets[slot]);
+      final saved = ToolPreset.fromJson(json, fallback: presets[slot]);
+      // A shape keeps its slot: before each had one, a slot could change.
+      presets[slot] = tool == AnnotationTool.shape
+          ? saved.copyWith(shape: presets[slot].shape)
+          : saved;
     }
     notifyListeners();
   }
@@ -764,6 +783,10 @@ final class AnnotationTools extends ChangeNotifier {
     RangeError.checkValidIndex(index, _presets[tool]!, 'index');
     if (chosenIndex(tool) == index) return;
     _chosen[tool] = index;
+    if (tool == AnnotationTool.shape) {
+      final shape = _presets[tool]![index].shape;
+      if (ShapeChoice.polygons.contains(shape)) _lastPolygon = shape;
+    }
     notifyListeners();
   }
 

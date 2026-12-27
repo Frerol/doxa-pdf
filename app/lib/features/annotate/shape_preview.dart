@@ -22,6 +22,17 @@ class ShapePreviewPainter extends CustomPainter {
     this.opacity = 1,
   });
 
+  /// [preset]'s shape in its own style.
+  ShapePreviewPainter.of(ToolPreset preset)
+    : this(
+        shape: preset.shape,
+        colour: preset.colour,
+        fill: preset.fill,
+        lineStyle: preset.lineStyle,
+        width: preset.width,
+        opacity: preset.opacity,
+      );
+
   final ShapeChoice shape;
 
   /// Opaque ARGB.
