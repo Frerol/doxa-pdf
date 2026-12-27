@@ -901,6 +901,75 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.stylus]) {
+    testWidgets('FR-NOTE-004 with the shape tool still on, a ${kind.name} tap '
+        'selects a rectangle, a drag moves it and a corner resizes it, and a '
+        'tap on nothing lets it go (#234)', (tester) async {
+      final (:session, :tools, engine: _) = await open(tester);
+      final shape = ShapeAnnotation(
+        id: DoxaMarker.newId(),
+        pageIndex: 0,
+        kind: ShapeKind.rectangle,
+        rect: const PdfRect(150, 500, 300, 600),
+        width: 2,
+        byDoxa: true,
+      );
+      await tester.runAsync(() => session.apply(AddAnnotations([shape])));
+      tools.select(AnnotationTool.shape);
+      await tester.pumpAndSettle();
+      final view = find.byType(ReaderView);
+      final reader = tester.widget<ReaderView>(view).controller;
+      Offset at(double x, double y) {
+        final rect = reader.documentRect(0, PdfRect(x, y, x, y))!;
+        return tester.getTopLeft(view) +
+            (rect.topLeft - reader.offset) * reader.zoom;
+      }
+
+      Future<void> tap(Offset position) async {
+        await tester.tapAt(position, kind: kind);
+        await tester.pump(kDoubleTapTimeout);
+        await tester.pumpAndSettle();
+      }
+
+      Future<ShapeAnnotation> drag(Offset from, Offset to) async {
+        final pointer = await tester.startGesture(from, kind: kind);
+        for (var i = 1; i <= 10; i++) {
+          await pointer.moveTo(Offset.lerp(from, to, i / 10)!);
+          await tester.pump();
+        }
+        await pointer.up();
+        // The journal is written with real work: let it finish.
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 300)),
+        );
+        await tester.pumpAndSettle();
+        return session.annotations.page(0).values.single as ShapeAnnotation;
+      }
+
+      final menu = find.byKey(const ValueKey('lasso-menu'));
+      await tap(at(150, 550));
+      expect(menu, findsOneWidget);
+
+      final view0 = reader.offset;
+      final moved = await drag(at(225, 550), at(245, 520));
+      expect(reader.offset, view0, reason: 'the page must not pan');
+      expect(moved.rect.left, closeTo(170, 1));
+      expect(moved.rect.bottom, closeTo(470, 1));
+      expect(moved.rect.width, closeTo(150, 0.01));
+
+      final resized = await drag(at(320, 470), at(395, 420));
+      expect(resized.rect.width, closeTo(225, 3));
+      expect(resized.rect.left, closeTo(170, 1));
+      expect(reader.offset, view0);
+
+      await tap(at(100, 550));
+      expect(menu, findsNothing);
+      expect(session.annotations.page(0).values.single, resized);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('FR-ANNO-008 undoing the lock of locked ink lets its menu go: '
       'the next tap selects the ink (#316)', (tester) async {
     final (:session, tools: _, engine: _) = await open(tester);

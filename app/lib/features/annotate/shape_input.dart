@@ -13,7 +13,8 @@ import 'annotation_tools.dart';
 /// The shape tool (FR-NOTE-004): a drag draws the preset's shape from where
 /// it starts to where it ends, shown live, in one undo step. A line or an
 /// arrow points at the end; a rectangle or an ellipse has its outline
-/// through both corners. The shape stays on its page. A tap draws nothing.
+/// through both corners. The shape stays on its page. A tap draws nothing:
+/// it goes to [onTap], which selects the annotation there.
 ///
 /// It takes the stylus and the mouse: a finger never annotates (maintainer
 /// decision 2026-11-28).
@@ -22,6 +23,7 @@ final class ShapeInput implements PageInput {
     required this.reader,
     required this.tools,
     required this.apply,
+    this.onTap,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -31,6 +33,9 @@ final class ShapeInput implements PageInput {
   /// Records a command, or null when the document cannot take edits.
   final Future<void> Function(AnnotationCommand)? Function() apply;
   final DateTime Function() _clock;
+
+  /// Selects the annotation at a position of the view, if any.
+  final Future<bool> Function(Offset position)? onTap;
 
   /// How far, in logical pixels, the pointer must go to draw: less than a
   /// finger's slop, as a pen can draw a small shape.
@@ -91,7 +96,12 @@ final class ShapeInput implements PageInput {
   @override
   void end() {
     final shape = _page == null ? null : reader.liveShape.value;
+    final tapped = _page != null && !_moved;
     _reset();
+    if (tapped) {
+      if (onTap case final onTap?) unawaited(onTap(_from));
+      return;
+    }
     final record = apply();
     if (shape == null || record == null) {
       reader.liveShape.value = null;

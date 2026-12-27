@@ -411,7 +411,10 @@ class _ReaderPageState extends State<ReaderPage> {
         _lasso?.select(hit!.pageIndex, [hit]);
         return true;
       default:
-        return false;
+        // A tap on nothing only lets the selection go.
+        if (_lasso?.selection.value == null) return false;
+        _lasso?.clear();
+        return true;
     }
   }
 
@@ -446,6 +449,7 @@ class _ReaderPageState extends State<ReaderPage> {
     if (_tappedMarkup != null || _openNote != null || _lockedInk != null) {
       return true;
     }
+    if (_lasso?.selection.value != null) return true;
     if (noteAt(c, position) != null) return true;
     if (markupNoteAt(c, position) != null) return true;
     if (widget.tools?.active?.kind case ToolKind.note || ToolKind.stamp) {
@@ -604,6 +608,7 @@ class _ReaderPageState extends State<ReaderPage> {
           reader: controller,
           tools: tools,
           apply: () => _recorder(controller),
+          onTap: (position) => _selectAt(controller, position),
         ),
         _notes = NoteInput(
           reader: controller,
