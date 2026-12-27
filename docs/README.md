@@ -57,6 +57,7 @@ The short form of both, and the rules for coding agents, are in [AGENTS.md](../A
 | [0018](adr/0018-writing-the-outline.md) | Writing the document outline after PDFium's full save | Accepted |
 | [0019](adr/0019-note-pages.md) | Note pages are real pages, inserted through page commands | Proposed |
 | [0020](adr/0020-lines-arrows-and-stamps.md) | Lines and arrows as ink, stamps with their own appearance | Accepted |
+| [0021](adr/0021-polygons-and-polylines.md) | Polygons, clouds and polylines as ink | Accepted |
 
 New ADRs start from [the template](adr/0000-template.md).
 
