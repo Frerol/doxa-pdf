@@ -746,11 +746,42 @@ class _ReaderPageState extends State<ReaderPage> {
     }
   }
 
+  bool _onSaveRefused(SaveRefusal refusal) {
+    final session = _controller?.annotationSession;
+    if (!mounted || session == null) return false;
+    _showSaveRefused(session, refusal);
+    return true;
+  }
+
   void _showSaveFailed() {
     if (!mounted) return;
     final l10n = AppLocalizations.of(context);
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(l10n.annotationSaveFailed)));
+  }
+
+  /// Says why the PDF itself is not saved, and offers a copy with the
+  /// changes (FR-FILE-010). The message stays until it is dismissed: with
+  /// autosave it comes only once.
+  void _showSaveRefused(AnnotationSession session, SaveRefusal refusal) {
+    final l10n = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(saveRefusalText(l10n, refusal)),
+        showCloseIcon: true,
+        action: session.saf == null
+            ? null
+            : SnackBarAction(
+                label: l10n.originalSaveCopy,
+                onPressed: () {
+                  if (!mounted || _controller?.annotationSession != session) {
+                    return;
+                  }
+                  unawaited(_onSaveAction(session, ReaderSaveAction.saveCopy));
+                },
+              ),
+      ),
+    );
   }
 
   /// Tells that another app changed or removed the file, and offers what
@@ -851,6 +882,8 @@ class _ReaderPageState extends State<ReaderPage> {
             : null,
         // Through the host: the session can outlive this reader (#292).
         onError: (_) => host.state?._showSaveFailed(),
+        onSaveRefused: (refusal) =>
+            host.state?._onSaveRefused(refusal) ?? false,
       );
       if (journal != null) {
         final l10n = AppLocalizations.of(context);
@@ -1041,8 +1074,9 @@ class _ReaderPageState extends State<ReaderPage> {
         // A failed save says why itself (onError, a changed file).
         if (await session.save()) {
           say(l10n.annotationSaved);
-        } else if (session.readOnly) {
-          say(l10n.annotationReadOnly);
+        } else if (session.refusal case final refusal? when mounted) {
+          session.refusalTold = true;
+          _showSaveRefused(session, refusal);
         }
       case ReaderSaveAction.saveCopy:
         try {

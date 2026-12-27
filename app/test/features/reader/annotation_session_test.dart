@@ -15,6 +15,7 @@ import 'package:doxa_pdf/features/reader/annotation_session.dart';
 import 'package:doxa_pdf/features/reader/reader_page.dart';
 import 'package:doxa_pdf/features/settings/originals_page.dart';
 import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
+import 'package:doxa_platform/doxa_platform.dart';
 import 'package:drift/drift.dart'
     show DatabaseConnection, Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
@@ -34,10 +35,38 @@ TextMarkup _highlight(String id) {
   );
 }
 
-FakePdfEngine _fake([List<Annotation> annotations = const []]) =>
-    FakePdfEngine({
-      _source.path: FakeDocument(pages: [FakePage(annotations: annotations)]),
-    });
+FakePdfEngine _fake([
+  List<Annotation> annotations = const [],
+  int signatures = 0,
+]) => FakePdfEngine({
+  _source.path: FakeDocument(
+    pages: [FakePage(annotations: annotations)],
+    signatureCount: signatures,
+  ),
+});
+
+/// The system picker and the file's write access.
+class _Saves implements PdfSaves {
+  _Saves({required this.writable});
+
+  final bool writable;
+  String? copyUri = 'content://copies/book';
+
+  /// Runs while the picker is open.
+  Future<void> Function()? whilePicking;
+
+  @override
+  Future<bool> canWrite(String uri) async => writable;
+
+  @override
+  Future<String?> saveCopy(String tempPath, String displayName) async {
+    await whilePicking?.call();
+    return copyUri;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _ObservedEngine implements PdfEngine {
   _ObservedEngine(this.fake);
@@ -98,6 +127,9 @@ Future<AnnotationSession> _session(
   bool backupOriginals = false,
   bool watchFile = false,
   void Function(ExternalChange)? onExternalChange,
+  PdfSaves? saf,
+  String? cache,
+  bool Function(SaveRefusal)? onSaveRefused,
 }) async {
   final opened = await engine.fake.open(_source) as DocumentOpened;
   final session = AnnotationSession(
@@ -129,6 +161,9 @@ Future<AnnotationSession> _session(
           }
         : null,
     onExternalChange: onExternalChange,
+    saf: saf,
+    cacheDirectory: cache == null ? null : () async => cache,
+    onSaveRefused: onSaveRefused,
   );
   if (watchFile) await session.watchFile();
   await session.preparePage(0);
@@ -553,6 +588,137 @@ void main() {
     expect(document.identity, _before);
     expect(document.hasUnsavedChanges, isTrue);
     expect(await library.journalFor(row.id), isNotNull);
+  });
+
+  for (final (refusal, signatures) in [
+    (SaveRefusal.signed, 1),
+    (SaveRefusal.readOnly, 0),
+  ]) {
+    Future<(AnnotationSession, _ObservedEngine, _Saves, LibraryDocument)> open({
+      Timer Function(Duration, void Function()) startTimer = Timer.new,
+      bool autosave = false,
+      bool Function(SaveRefusal)? onSaveRefused,
+    }) async {
+      final row = await _record(library, _source.path);
+      final engine = _ObservedEngine(_fake(const [], signatures));
+      final saves = _Saves(writable: refusal != SaveRefusal.readOnly);
+      final session = await _session(
+        library,
+        row,
+        engine,
+        path: _source.path,
+        autosave: autosave,
+        startTimer: startTimer,
+        saf: saves,
+        cache: directory.path,
+        onSaveRefused: onSaveRefused,
+      );
+      return (session, engine, saves, row);
+    }
+
+    test('FR-FILE-010 a ${refusal.name} PDF is never saved over, and autosave '
+        'says why once', () async {
+      final clock = _Clock();
+      final told = <SaveRefusal>[];
+      var visible = false;
+      final (session, engine, _, row) = await open(
+        autosave: true,
+        startTimer: clock.start,
+        onSaveRefused: (refusal) {
+          if (visible) told.add(refusal);
+          return visible;
+        },
+      );
+      Future<void> editAndWait() async {
+        await session.apply(AddAnnotations([_highlight(DoxaMarker.newId())]));
+        expect(clock.elapse(AnnotationSession.quietPeriod), isTrue);
+        await session.waitForSave();
+        await pumpEventQueue();
+      }
+
+      // Nobody saw the message yet, so it comes again.
+      await editAndWait();
+      visible = true;
+      await editAndWait();
+      await editAndWait();
+      expect(told, [refusal]);
+      expect(session.refusal, refusal);
+      expect(engine.fake.saveLog, isEmpty);
+      expect(session.hasUnsavedChanges, isTrue);
+      expect(
+        await library.journalCommands((await library.journalFor(row.id))!),
+        hasLength(3),
+      );
+    });
+
+    test('FR-FILE-010 only a verified copy settles the changes of a '
+        '${refusal.name} PDF', () async {
+      final (session, engine, saves, row) = await open();
+      await session.apply(AddAnnotations([_highlight(DoxaMarker.newId())]));
+
+      saves.copyUri = null;
+      expect(await session.saveCopy(), isNull);
+      expect(await library.journalFor(row.id), isNotNull);
+      expect(session.hasUnsavedChanges, isTrue);
+
+      // An edit made while the picker is open is not in the copy.
+      saves
+        ..copyUri = 'content://copies/book'
+        ..whilePicking = () =>
+            session.apply(AddAnnotations([_highlight(DoxaMarker.newId())]));
+      expect(await session.saveCopy(), saves.copyUri);
+      expect(await library.journalFor(row.id), isNotNull);
+      expect(session.hasUnsavedChanges, isTrue);
+
+      saves.whilePicking = null;
+      expect(await session.saveCopy(), saves.copyUri);
+      expect(await library.journalFor(row.id), isNull);
+      expect(session.hasUnsavedChanges, isFalse);
+      expect(
+        engine.fake.saveLog.map((entry) => entry.$2),
+        isNot(contains(_source.path)),
+      );
+    });
+
+    test('FR-FILE-010 edits after the copy of a ${refusal.name} PDF recover '
+        'onto the original', () async {
+      final (session, _, _, row) = await open();
+      final first = _highlight(DoxaMarker.newId());
+      await session.apply(AddAnnotations([first]));
+      await session.saveCopy();
+
+      // Undone back to the copy, then edited again: twice from the copy.
+      final second = _highlight(DoxaMarker.newId());
+      await session.apply(AddAnnotations([second]));
+      await session.undo();
+      expect(await library.journalFor(row.id), isNull);
+      final changed = first.copyWith(color: 0x112233);
+      await session.apply(UpdateAnnotation(before: first, after: changed));
+
+      final replay = AnnotationStore();
+      final journal = (await library.journalFor(row.id))!;
+      for (final command in await library.journalCommands(journal)) {
+        replay.apply(command);
+      }
+      expect(replay.page(0).values, [changed]);
+    });
+  }
+
+  test('FR-SAVE-005 a copy of a PDF that can be saved leaves its changes to '
+      'save', () async {
+    final row = await _record(library, _source.path);
+    final session = await _session(
+      library,
+      row,
+      _ObservedEngine(_fake()),
+      path: _source.path,
+      saf: _Saves(writable: true),
+      cache: directory.path,
+    );
+    await session.apply(AddAnnotations([_highlight(DoxaMarker.newId())]));
+    expect(await session.saveCopy(), isNotNull);
+    expect(await library.journalFor(row.id), isNotNull);
+    expect(session.hasUnsavedChanges, isTrue);
   });
 
   test('#279 undoing back to the saved state leaves nothing to save', () async {

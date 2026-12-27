@@ -13,6 +13,7 @@ import '../annotate/annotation_tools.dart';
 import '../library/library_repository.dart';
 import '../settings/app_settings.dart';
 import 'annotation_session.dart';
+import 'reader_chrome.dart' show saveRefusalText;
 import 'reader_controller.dart';
 import 'reader_page.dart';
 
@@ -203,14 +204,26 @@ final class ReaderTabs extends ChangeNotifier {
       if (session != null && session.hasUnsavedChanges) {
         if (!context.mounted) return;
         final l10n = AppLocalizations.of(context);
-        if (session.autosave) {
-          if (!await session.save() && !session.readOnly) return;
-        } else {
+        final saved = session.autosave && await session.save();
+        if (!context.mounted) return;
+        if (!saved && session.autosave && session.refusal == null) {
+          // A removed file closes with its changes kept for recovery.
+          if (!session.readOnly) return;
+        } else if (!saved) {
+          // The PDF itself cannot be saved: offer a copy instead (FR-FILE-010).
+          final refusal = session.refusal;
+          if (refusal != null) {
+            ScaffoldMessenger.of(context).removeCurrentSnackBar();
+          }
           final choice = await showDialog<_CloseChoice>(
             context: context,
             builder: (context) => AlertDialog(
               title: Text(l10n.annotationUnsaved),
-              content: Text(l10n.annotationClosePrompt),
+              content: Text(
+                refusal == null
+                    ? l10n.annotationClosePrompt
+                    : saveRefusalText(l10n, refusal),
+              ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
@@ -226,10 +239,11 @@ final class ReaderTabs extends ChangeNotifier {
                         Navigator.pop(context, _CloseChoice.saveCopy),
                     child: Text('${l10n.originalSaveCopy}…'),
                   ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(context, _CloseChoice.save),
-                  child: Text(l10n.annotationSave),
-                ),
+                if (refusal == null)
+                  FilledButton(
+                    onPressed: () => Navigator.pop(context, _CloseChoice.save),
+                    child: Text(l10n.annotationSave),
+                  ),
               ],
             ),
           );
@@ -251,9 +265,9 @@ final class ReaderTabs extends ChangeNotifier {
           }
           if (choice == _CloseChoice.save) {
             if (!await session.save()) {
-              if (session.readOnly && context.mounted) {
+              if (session.refusal case final refusal? when context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(l10n.annotationReadOnly)),
+                  SnackBar(content: Text(saveRefusalText(l10n, refusal))),
                 );
               }
               return;
