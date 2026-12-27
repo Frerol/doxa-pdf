@@ -177,8 +177,9 @@ void main() {
     final p = await _setUp(tester);
     await _draw(tester, p, _line);
     const steps = 10;
-    for (var i = 0; i < steps; i++) {
-      _to(p, _line.last, off: Offset(i.isEven ? 1 : 0, i.isEven ? 0 : 1));
+    // The first tremble may still count as the end of the stroke.
+    for (var i = 0; i <= steps; i++) {
+      _to(p, _line.last, off: Offset(i.isEven ? 5 : 0, i.isEven ? 0 : 5));
       await tester.pump(PenInput.holdToRecognize ~/ steps);
     }
     expect(p.h.reader.liveShape.value, isNotNull);

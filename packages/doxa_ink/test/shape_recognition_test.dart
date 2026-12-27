@@ -203,6 +203,65 @@ void main() {
       expect(round, isA<EllipseShape>());
     });
 
+    test('a short line stays a line when the pen slips as it rests, in any '
+        'direction', () {
+      const end = PdfPoint(140, 103);
+      for (var i = 0; i < 8; i++) {
+        final t = i * math.pi / 4;
+        final shape = recognizeShape(
+          stroke([
+            const PdfPoint(100, 100),
+            end,
+            PdfPoint(end.x + 3 * math.cos(t), end.y + 3 * math.sin(t)),
+          ], noise: 0.2),
+        );
+        expect(shape, isA<LineShape>(), reason: 'slip at ${i * 45}°');
+        expect((shape! as LineShape).end.x, closeTo(end.x, 4));
+      }
+    });
+
+    test('shapes drawn by a loose hand: bowed lines, squares whose corners '
+        'miss and whose ends do not meet', () {
+      final bowed = [
+        for (var i = 0; i <= 20; i++)
+          PdfPoint(100 + i * 10, 100 + 13 * math.sin(math.pi * i / 20)),
+      ];
+      expect(recognizeShape(stroke(bowed, noise: 0.2)), isA<LineShape>());
+      const square = [
+        PdfPoint(100, 100),
+        PdfPoint(207, 93),
+        PdfPoint(194, 208),
+        PdfPoint(92, 194),
+        PdfPoint(108, 109),
+      ];
+      expect(recognizeShape(stroke(square, noise: 0.2)), isA<RectangleShape>());
+    });
+
+    test('a triangle, a tick and a figure of eight stay ink', () {
+      final eight = [
+        for (var i = 0; i <= 40; i++)
+          PdfPoint(
+            100 + 30 * math.sin(i / 10 * math.pi),
+            100 + 60 * math.cos(i / 20 * math.pi),
+          ),
+      ];
+      for (final (name, points) in [
+        (
+          'triangle',
+          const [
+            PdfPoint(0, 0),
+            PdfPoint(100, 0),
+            PdfPoint(50, 87),
+            PdfPoint(0, 0),
+          ],
+        ),
+        ('tick', const [PdfPoint(0, 20), PdfPoint(12, 0), PdfPoint(45, 60)]),
+        ('eight', eight),
+      ]) {
+        expect(recognizeShape(stroke(points)), isNull, reason: name);
+      }
+    });
+
     test('a tiny or broken stroke is not a shape', () {
       expect(recognizeShape(const []), isNull);
       expect(

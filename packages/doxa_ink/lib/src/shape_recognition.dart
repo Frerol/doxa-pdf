@@ -90,10 +90,15 @@ final class EllipseShape extends RecognizedShape {
 }
 
 /// The largest relative error a shape may have and still be recognized.
-const shapeMaxError = 0.08;
+const shapeMaxError = 0.1;
 
 /// A line deviates from straight by at most this share of its length.
-const lineMaxDeviation = 0.06;
+const lineMaxDeviation = 0.08;
+
+/// The pen slips a little as it comes to rest: this much at the end of a
+/// line, in points (1.4 mm) or as a share of its length, is not part of it.
+const restingSlip = 4.0;
+const restingSlipShare = 0.04;
 
 /// A stroke is closed when its ends are this close, as a share of its
 /// length.
@@ -133,7 +138,9 @@ RecognizedShape? recognizeShape(List<InkSample> stroke) {
   return candidates.first;
 }
 
-LineShape? _line(List<PdfPoint> points, double length) {
+LineShape? _line(List<PdfPoint> stroke, double strokeLength) {
+  final points = _withoutSlip(stroke);
+  final length = _length(points);
   final a = points.first, b = points.last;
   final chord = _distance(a, b);
   // A stroke that doubles back is not a line.
@@ -142,6 +149,26 @@ LineShape? _line(List<PdfPoint> points, double length) {
   final worst = points.map((p) => _distanceToSegment(p, a, b)).reduce(math.max);
   if (worst / chord > lineMaxDeviation) return null;
   return LineShape(a, b, error: deviation);
+}
+
+/// [points] up to the one farthest from the start, when what follows stays
+/// within the pen's slip as it comes to rest.
+List<PdfPoint> _withoutSlip(List<PdfPoint> points) {
+  var end = 0;
+  for (var i = 1; i < points.length; i++) {
+    if (_distance(points.first, points[i]) >
+        _distance(points.first, points[end])) {
+      end = i;
+    }
+  }
+  final slip = math.max(
+    restingSlip,
+    restingSlipShare * _distance(points.first, points[end]),
+  );
+  final rest = points.skip(end + 1);
+  return rest.every((p) => _distance(p, points[end]) <= slip)
+      ? points.sublist(0, end + 1)
+      : points;
 }
 
 ArrowShape? _arrow(List<PdfPoint> points) {
