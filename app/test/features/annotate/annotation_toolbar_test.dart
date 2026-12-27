@@ -284,6 +284,42 @@ void main() {
     });
   }
 
+  for (final edge in ToolbarEdge.values) {
+    testWidgets('the options of the chosen tool float over the page beside '
+        'its button, inside the screen, at the ${edge.name} edge', (
+      tester,
+    ) async {
+      final tools = await _dock(tester, tools: AnnotationTools(edge: edge));
+      final page = tester.getRect(find.byKey(const ValueKey('page')));
+      final options = find.byKey(const ValueKey('tool-options'));
+      expect(options, findsNothing);
+      for (final tool in AnnotationTool.values.where((t) => t.hasPresets)) {
+        tools.select(tool);
+        await tester.pumpAndSettle();
+        final button = tester.getRect(_tool(tool));
+        final bar = tester.getRect(options);
+        expect(page.contains(bar.topLeft), isTrue, reason: tool.name);
+        expect(page.contains(bar.bottomRight), isTrue, reason: tool.name);
+        // Right beside the button, and level with it.
+        final beside = edge.vertical
+            ? Rect.fromLTRB(0, bar.top, 1280, bar.bottom)
+            : Rect.fromLTRB(bar.left, 0, bar.right, 800);
+        expect(beside.contains(button.center), isTrue, reason: tool.name);
+        expect(bar.inflate(16).overlaps(button), isTrue, reason: tool.name);
+      }
+      // The page keeps its size: the options are drawn over it.
+      expect(tester.getRect(find.byKey(const ValueKey('page'))), page);
+      tools.select(AnnotationTool.pen);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('preset-pen-1')));
+      await tester.pump();
+      expect(tools.chosenIndex(AnnotationTool.pen), 1);
+      await tester.tap(find.byKey(const ValueKey('tool-options-style')));
+      await tester.pumpAndSettle();
+      expect(find.byType(PresetStylePanel), findsOneWidget);
+    });
+  }
+
   testWidgets('phones keep the row at the top, presets at the bottom in '
       'portrait', (tester) async {
     final tools = await _dock(
