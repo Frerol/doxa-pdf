@@ -59,7 +59,7 @@ enum ToolKind { markup, pen, shape, eraser, lasso, note, stamp }
 /// own. The order is that of the saved presets: new shapes go at the end.
 enum ShapeChoice {
   line,
-  arrow,
+  arrow.tipped(ArrowTip.filled),
   rectangle,
   ellipse,
   // Ink in the PDF, not shapes of their own (FR-NOTE-013, ADR-0021).
@@ -71,15 +71,42 @@ enum ShapeChoice {
   octagon(PolygonKind.octagon),
   cloud(PolygonKind.cloud),
   polyline,
-  triangle(PolygonKind.triangle);
+  triangle(PolygonKind.triangle),
+  // Tips and two-headed arrows (FR-NOTE-014, ADR-0022).
+  arrowOpen.tipped(ArrowTip.open),
+  arrowCircle.tipped(ArrowTip.circle),
+  arrowBar.tipped(ArrowTip.bar),
+  arrowBoth.tipped(ArrowTip.filled, bothEnds: true),
+  arrowOpenBoth.tipped(ArrowTip.open, bothEnds: true),
+  arrowCircleBoth.tipped(ArrowTip.circle, bothEnds: true),
+  arrowBarBoth.tipped(ArrowTip.bar, bothEnds: true);
 
-  const ShapeChoice([this.polygon]);
+  const ShapeChoice([this.polygon]) : arrowTip = null, bothEnds = false;
+  const ShapeChoice.tipped(ArrowTip this.arrowTip, {this.bothEnds = false})
+    : polygon = null;
+
+  /// The tip of an arrow, null for any other shape, and whether both of its
+  /// ends have one.
+  final ArrowTip? arrowTip;
+  final bool bothEnds;
 
   /// The corners it has, or null when it is not a polygon.
   final PolygonKind? polygon;
 
   /// The shapes with a button of their own, in order.
-  static const direct = [line, arrow, polyline, rectangle, ellipse, cloud];
+  static const direct = [line, polyline, rectangle, ellipse, cloud];
+
+  /// The shapes in the arrow menu.
+  static const arrows = [
+    arrow,
+    arrowOpen,
+    arrowCircle,
+    arrowBar,
+    arrowBoth,
+    arrowOpenBoth,
+    arrowCircleBoth,
+    arrowBarBoth,
+  ];
 
   /// The shapes in the polygon menu, by number of sides.
   static const polygons = [
@@ -93,7 +120,7 @@ enum ShapeChoice {
   ];
 
   /// Whether the shape is closed, or can be, and so takes a fill.
-  bool get closed => this != line && this != arrow;
+  bool get closed => this != line && arrowTip == null;
 }
 
 /// Whether the eraser removes the entire ink annotation or cuts its strokes.
@@ -714,6 +741,10 @@ final class AnnotationTools extends ChangeNotifier {
   /// The polygon chosen last, which the polygon button shows.
   ShapeChoice get lastPolygon => _lastPolygon;
   ShapeChoice _lastPolygon = ShapeChoice.polygons.first;
+
+  /// The arrow chosen last, which the arrow button shows.
+  ShapeChoice get lastArrow => _lastArrow;
+  ShapeChoice _lastArrow = ShapeChoice.arrows.first;
   AnnotationTool? _active;
   ToolbarEdge _edge;
   final List<int> _recent;
@@ -786,6 +817,7 @@ final class AnnotationTools extends ChangeNotifier {
     if (tool == AnnotationTool.shape) {
       final shape = _presets[tool]![index].shape;
       if (ShapeChoice.polygons.contains(shape)) _lastPolygon = shape;
+      if (ShapeChoice.arrows.contains(shape)) _lastArrow = shape;
     }
     notifyListeners();
   }

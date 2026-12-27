@@ -321,8 +321,10 @@ void main() {
   }
 
   for (final size in const [Size(1280, 800), Size(360, 740)]) {
-    testWidgets('FR-NOTE-013 the bar offers every shape, the polygons in a '
-        'menu whose button shows the last one, on $size', (tester) async {
+    testWidgets('FR-NOTE-013 FR-NOTE-014 the bar offers every shape, arrows '
+        'and polygons in menus that keep the last one, on $size', (
+      tester,
+    ) async {
       final tools = await _dock(tester, size: size);
       tools.select(AnnotationTool.shape);
       await tester.pumpAndSettle();
@@ -332,17 +334,22 @@ void main() {
         await tester.pumpAndSettle();
         expect(shape(), choice);
       }
-      final polygons = find.byKey(const ValueKey('shape-polygons'));
-      for (final choice in ShapeChoice.polygons) {
-        await tester.tap(polygons);
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(ValueKey('polygon-${choice.name}')));
-        await tester.pumpAndSettle();
-        expect(shape(), choice);
+      for (final (menu, choices) in [
+        ('shape-arrows', ShapeChoice.arrows),
+        ('shape-polygons', ShapeChoice.polygons),
+      ]) {
+        for (final choice in choices) {
+          await tester.tap(find.byKey(ValueKey(menu)));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(ValueKey('shape-${choice.name}')));
+          await tester.pumpAndSettle();
+          expect(shape(), choice);
+        }
       }
-      // Another shape leaves the menu's button on the last polygon.
+      // Another shape leaves the menus' buttons on what they chose last.
       await tester.tap(find.byKey(const ValueKey('preset-shape-0')));
       await tester.pumpAndSettle();
+      expect(tools.lastArrow, ShapeChoice.arrows.last);
       expect(tools.lastPolygon, ShapeChoice.polygons.last);
     });
   }

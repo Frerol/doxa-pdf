@@ -114,9 +114,15 @@ class ShapePreviewPainter extends CustomPainter {
           );
         }
       default:
-        final arrow = shape == ShapeChoice.arrow;
-        final left = 1 + w / 2;
-        final right = size.width - 1 - (arrow ? 0 : w / 2);
+        final tip = shape.arrowTip;
+        // Room for the part of a circle or a bar beyond the arrow's end.
+        final beyond = switch (tip) {
+          ArrowTip.circle => 3.0,
+          ArrowTip.filled || ArrowTip.open => 0.0,
+          _ => w / 2,
+        };
+        final left = 1 + (shape.bothEnds ? beyond : w / 2);
+        final right = size.width - 1 - beyond;
         final middle = size.height / 2;
         if (right > left) {
           final ink = InkAnnotation(
@@ -128,7 +134,9 @@ class ShapePreviewPainter extends CustomPainter {
             width: w,
             tool: InkTool.pen,
             lineStyle: lineStyle,
-            shape: arrow ? InkShape.arrow : InkShape.line,
+            shape: tip == null ? InkShape.line : InkShape.arrow,
+            arrowTip: tip ?? ArrowTip.filled,
+            bothEnds: shape.bothEnds,
             color: colour & 0xFFFFFF,
             opacity: opacity,
           );

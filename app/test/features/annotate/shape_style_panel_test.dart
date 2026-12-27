@@ -48,6 +48,7 @@ void main() {
     for (final (shape, title) in [
       (ShapeChoice.line, 'Formas · Linha'),
       (ShapeChoice.arrow, 'Formas · Seta'),
+      (ShapeChoice.arrowBoth, 'Formas · Seta dupla'),
     ]) {
       await _showPanel(tester, tools, index: shape.index);
       expect(find.text(title), findsOneWidget);
@@ -76,6 +77,7 @@ void main() {
     expect([for (final preset in presets) preset.shape], ShapeChoice.values);
     expect([
       ...ShapeChoice.direct,
+      ...ShapeChoice.arrows,
       ...ShapeChoice.polygons,
     ], unorderedEquals(ShapeChoice.values));
     for (final preset in presets) {
