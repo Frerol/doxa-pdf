@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/testing.dart';
@@ -116,6 +117,40 @@ void main() {
       expect(xs.last, closeTo(250, 0.5));
       expect(ys.first, closeTo(200, 0.5));
       expect(ys.last, closeTo(300, 0.5));
+    });
+  }
+
+  for (final choice in [ShapeChoice.line, ShapeChoice.arrowBoth]) {
+    testWidgets('FR-NOTE-004 a ${choice.name} close to one of the eight '
+        'compass directions takes it, shown live; others keep their angle', (
+      tester,
+    ) async {
+      final s = await _setUp(tester, choice);
+      const from = PdfPoint(200, 300);
+      _press(s, from);
+      double heading() {
+        final ink = s.h.reader.liveShape.value! as InkAnnotation;
+        final [a, b] = ink.strokes.single.points;
+        return math.atan2(b.y - a.y, b.x - a.x) * 180 / math.pi;
+      }
+
+      for (var compass = -135; compass <= 180; compass += 45) {
+        for (final (off, snaps) in [(-4, true), (4, true), (15, false)]) {
+          final t = (compass + off) * math.pi / 180;
+          _moveTo(
+            s,
+            PdfPoint(from.x + 120 * math.cos(t), from.y + 120 * math.sin(t)),
+          );
+          final expected = compass + (snaps ? 0 : off);
+          final apart = (heading() - expected + 540) % 360 - 180;
+          expect(
+            apart,
+            closeTo(0, snaps ? 0.01 : 0.5),
+            reason: '$compass° and $off°',
+          );
+        }
+      }
+      s.input.cancel();
     });
   }
 

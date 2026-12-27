@@ -6,14 +6,30 @@ import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_ink/doxa_ink.dart';
 
 import 'annotation_tools.dart';
+import 'lasso_input.dart' show snapRotation;
 
 /// The smallest side of a rectangle or ellipse, and length of a line, in
 /// PDF points.
 const minShapeSize = 1.0;
 
+/// The end of a line from [a] to [b], level, upright or at 45° when it is
+/// nearly so, by the same reach as a selection being turned. It stays inside
+/// the box of the two points, and so on their page.
+PdfPoint snapLineEnd(PdfPoint a, PdfPoint b) {
+  final dx = b.x - a.x, dy = b.y - a.y;
+  final angle = math.atan2(dy, dx);
+  final snapped = snapRotation(angle);
+  if (snapped == angle) return b;
+  if ((snapped / (math.pi / 4)).round().isOdd) {
+    final side = math.min(dx.abs(), dy.abs());
+    return PdfPoint(a.x + side * dx.sign, a.y + side * dy.sign);
+  }
+  return dx.abs() > dy.abs() ? PdfPoint(b.x, a.y) : PdfPoint(a.x, b.y);
+}
+
 /// The shape of [preset] from [a] to [b] (FR-NOTE-004), in PDF user space
 /// of [page], or null while it is too small. A line or an arrow points at
-/// [b]; a rectangle or an ellipse has the middle of its outline on both.
+/// [b], snapped by [snapLineEnd]; a rectangle or an ellipse has the middle of its outline on both.
 Annotation? shapeBetween(
   ToolPreset preset,
   int page,
@@ -31,7 +47,7 @@ Annotation? shapeBetween(
       id: id,
       pageIndex: page,
       strokes: [
-        InkStroke([a, b]),
+        InkStroke([a, snapLineEnd(a, b)]),
       ],
       width: preset.width,
       lineStyle: preset.lineStyle,

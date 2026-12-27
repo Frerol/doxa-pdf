@@ -312,6 +312,8 @@ Every answer to #228's questionnaire was its recommended option, except where th
   heptagon and octagon, each menu's button showing the one used last. Each shape keeps its own style. No fill by default; the style panel offers a
   fill in the light highlighter colours, with opacity.
   - A drag of the stylus or the mouse draws the shape, shown live; a finger still scrolls. The tool stays on.
+  - A line or an arrow within 6° of level, upright or 45° takes that angle, drawn with the tool or recognised from the pen (maintainer
+    request 2026-12-27).
   - **Polyline:** each press of the stylus adds a corner. A tap on the last corner (a dot) finishes the line, one on the first (a ring) closes
     it. The whole is one undo step; while it is drawn, undo takes back a corner. Another tool, or leaving the document, keeps what is drawn.
   - A tap selects a shape by its outline, and from inside only when it has a fill, so the text inside an empty box stays reachable.
