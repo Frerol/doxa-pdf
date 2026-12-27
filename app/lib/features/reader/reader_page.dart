@@ -29,6 +29,7 @@ import '../annotate/note_editor.dart';
 import '../annotate/note_input.dart';
 import '../annotate/pen_input.dart';
 import '../annotate/pen_keyboard.dart';
+import '../annotate/polyline_input.dart';
 import '../annotate/shape_input.dart';
 import '../annotate/stamp_input.dart';
 import '../annotate/stamp_preview.dart';
@@ -208,6 +209,7 @@ class _ReaderPageState extends State<ReaderPage> {
   ToolInput? _input;
   PenInput? _pen;
   LassoInput? _lasso;
+  PolylineInput? _polyline;
 
   /// The markup whose menu is open (FR-MARK-005).
   ({int page, String id})? _tappedMarkup;
@@ -504,7 +506,16 @@ class _ReaderPageState extends State<ReaderPage> {
     _lifecycle = AppLifecycleListener(
       onHide: () {
         _saveReadingState();
-        _controller?.annotationSession?.backgroundSave();
+        // The app may be closed next: what is drawn becomes an edit.
+        if (_controller?.liveCorners.value != null) {
+          unawaited(
+            _polyline!.finish().whenComplete(
+              () => _controller?.annotationSession?.backgroundSave(),
+            ),
+          );
+        } else {
+          _controller?.annotationSession?.backgroundSave();
+        }
       },
       onPause: () => _controller?.annotationSession?.backgroundSave(),
       // Another app may have changed the file meanwhile (FR-FILE-008).
@@ -610,6 +621,11 @@ class _ReaderPageState extends State<ReaderPage> {
           tools: tools,
           apply: () => _recorder(controller),
           onTap: (position) => _selectAt(controller, position),
+        ),
+        _polyline = PolylineInput(
+          reader: controller,
+          tools: tools,
+          apply: () => _recorder(controller),
         ),
         _notes = NoteInput(
           reader: controller,
@@ -884,6 +900,7 @@ class _ReaderPageState extends State<ReaderPage> {
             controller.liveStroke.value != null ||
             controller.liveShape.value != null ||
             controller.eraserCursor.value != null,
+        finishInput: () async => host.state?._polyline?.finish(),
         autosave: _autosave,
         backups: OriginalBackupsScope.maybeOf(context),
         fileState: () => _fileState(location, android ? platform : null),
@@ -994,9 +1011,21 @@ class _ReaderPageState extends State<ReaderPage> {
     _opening = _open(password);
   }
 
-  Future<void> _closeSource(ReaderController? controller) async {
+  static void _logUnfinished(Object error) =>
+      debugPrint('Doxa: cannot keep an unfinished polyline: $error');
+
+  /// Closes the document, after recording [unfinished], if any.
+  Future<void> _closeSource(
+    ReaderController? controller, [
+    AnnotationCommand? unfinished,
+  ]) async {
     try {
       await _opening;
+      if (unfinished != null) {
+        await controller?.annotationSession
+            ?.apply(unfinished)
+            .catchError(_logUnfinished);
+      }
       await controller?.annotationSession?.dispose();
       if (controller != null) await _engine?.close(controller.document);
     } finally {
@@ -1028,6 +1057,9 @@ class _ReaderPageState extends State<ReaderPage> {
     _lifecycle.dispose();
     widget.tools?.removeListener(_onToolChanged);
     _pen?.dispose();
+    // Recorded once this frame is over: widgets listen to the session.
+    final unfinished = _polyline?.take();
+    _polyline?.dispose();
     _lasso?.dispose();
     _search?.dispose();
     _selection?.dispose();
@@ -1037,12 +1069,17 @@ class _ReaderPageState extends State<ReaderPage> {
     if (controller != null &&
         session != null &&
         keep != null &&
-        _worthKeeping(session)) {
+        (unfinished != null || _worthKeeping(session))) {
       // The tab keeps the document, its session and undo history (#292).
       _host?.state = null;
       controller.page.removeListener(_scheduleSave);
       controller.allAnnotationsHidden.removeListener(_onAnnotationsHidden);
       controller.cache.clear();
+      if (unfinished != null) {
+        scheduleMicrotask(
+          () => unawaited(session.apply(unfinished).catchError(_logUnfinished)),
+        );
+      }
       keep(
         KeptDocument._(controller, _host!, _documentAutosave, () {
           controller.liveStroke.removeListener(session.onStrokeChanged);
@@ -1056,7 +1093,7 @@ class _ReaderPageState extends State<ReaderPage> {
       widget.onAnnotationSession?.call(null);
       controller?.dispose();
       unawaited(
-        _closeSource(controller).catchError((Object error) {
+        _closeSource(controller, unfinished).catchError((Object error) {
           debugPrint('Doxa: cannot close ${widget.title}: $error');
         }),
       );
@@ -1089,6 +1126,7 @@ class _ReaderPageState extends State<ReaderPage> {
     switch (action) {
       case ReaderSaveAction.save:
         // A failed save says why itself (onError, a changed file).
+        await _polyline?.finish();
         if (await session.save()) {
           say(l10n.annotationSaved);
         } else if (session.refusal case final refusal? when mounted) {
@@ -1295,7 +1333,7 @@ class _ReaderPageState extends State<ReaderPage> {
     return AnnotationDock(
       tools: tools,
       history: switch (controller.annotationSession) {
-        final session? => _LassoLetGo(session, () => _lasso?.clear()),
+        final session? => _PageHistory(session, controller, _lasso, _polyline),
         null => null,
       },
       overlay: _fullscreen || !visible,
@@ -2188,33 +2226,42 @@ class _PasswordDialogState extends State<_PasswordDialog> {
   }
 }
 
-/// [history] that lets the lasso's selection go before an undo or redo:
-/// the lasso holds copies of what it selected, which the step may change,
-/// as when a redo locks the ink it holds (FR-ANNO-008, #316).
-final class _LassoLetGo implements ToolHistory {
-  _LassoLetGo(this.history, this.letGo);
+/// [history] as the reader's buttons use it. The lasso's selection goes
+/// before an undo or redo: it holds copies of what it selected, which the
+/// step may change, as when a redo locks the ink it holds (FR-ANNO-008,
+/// #316). While a polyline is drawn, undo takes back its last corner.
+final class _PageHistory implements ToolHistory {
+  _PageHistory(this.history, this.reader, this.lasso, this.polyline);
 
   final ToolHistory history;
-  final VoidCallback letGo;
+  final ReaderController reader;
+  final LassoInput? lasso;
+  final PolylineInput? polyline;
+
+  bool get _drawing => reader.liveCorners.value != null;
 
   @override
-  bool get canUndo => history.canUndo;
+  bool get canUndo => _drawing || history.canUndo;
 
   @override
-  bool get canRedo => history.canRedo;
+  bool get canRedo => !_drawing && history.canRedo;
 
   @override
-  Listenable get historyChanges => history.historyChanges;
+  late final Listenable historyChanges = Listenable.merge([
+    history.historyChanges,
+    reader.liveCorners,
+  ]);
 
   @override
-  Future<void> undo() {
-    letGo();
-    return history.undo();
+  Future<void> undo() async {
+    lasso?.clear();
+    if (polyline?.undoCorner() ?? false) return;
+    await history.undo();
   }
 
   @override
   Future<void> redo() {
-    letGo();
+    lasso?.clear();
     return history.redo();
   }
 }

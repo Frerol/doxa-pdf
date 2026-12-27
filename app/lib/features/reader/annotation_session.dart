@@ -36,6 +36,7 @@ final class AnnotationSession implements ToolHistory {
     this.autosave = true,
     this.startTimer = Timer.new,
     this.strokeInProgress,
+    this.finishInput,
     this.backups,
     this.backupOriginals,
     this.fileState,
@@ -60,6 +61,10 @@ final class AnnotationSession implements ToolHistory {
   final Future<String> Function()? cacheDirectory;
   final Timer Function(Duration, void Function()) startTimer;
   final bool Function()? strokeInProgress;
+
+  /// Records what is drawn over several presses, a polyline (FR-NOTE-013),
+  /// so that closing does not wait for it.
+  final Future<void> Function()? finishInput;
 
   /// Where the document's original is kept before its first saved change,
   /// while [backupOriginals] says so (FR-SAVE-006).
@@ -145,6 +150,7 @@ final class AnnotationSession implements ToolHistory {
   bool readOnly = false;
 
   Future<bool> waitForSave() async {
+    await finishInput?.call();
     await _saving;
     return !_inputInProgress && !_restoring;
   }

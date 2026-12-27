@@ -289,6 +289,7 @@ class PresetStylePanel extends StatelessWidget {
       ShapeChoice.heptagon => l10n.shapeHeptagon,
       ShapeChoice.octagon => l10n.shapeOctagon,
       ShapeChoice.cloud => l10n.shapeCloud,
+      ShapeChoice.polyline => l10n.reviewKindPolyline,
     };
     return [
       const SizedBox(height: 16),

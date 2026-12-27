@@ -119,6 +119,11 @@ final class ReaderController {
   /// The shape being drawn (FR-NOTE-004), on the live stroke's layer.
   final liveShape = ValueNotifier<Annotation?>(null);
 
+  /// The ends of the polyline being drawn (FR-NOTE-013), marked on screen:
+  /// a tap on [last] finishes it, one on [first] closes it.
+  final liveCorners =
+      ValueNotifier<({int page, PdfPoint first, PdfPoint last})?>(null);
+
   /// The lasso's path, selection box and moving annotations (FR-INK-008),
   /// drawn with the live stroke.
   final lassoOverlay = ValueNotifier<LassoOverlay?>(null);
@@ -1546,6 +1551,7 @@ final class ReaderController {
     eraserCursor.dispose();
     eraserPreview.dispose();
     liveShape.dispose();
+    liveCorners.dispose();
     lassoOverlay.dispose();
     page.dispose();
     history.dispose();

@@ -918,6 +918,7 @@ class LiveStrokePainter extends CustomPainter {
           controller.eraserCursor,
           controller.eraserPreview,
           controller.liveShape,
+          controller.liveCorners,
           controller.lassoOverlay,
         ]),
       );
@@ -958,6 +959,7 @@ class LiveStrokePainter extends CustomPainter {
         canvas.restore();
       }
     }
+    _paintCorners(canvas, size, offset);
     _paintEraserPreview(canvas, size, offset);
     _paintLasso(canvas, size, offset);
     final eraser = controller.eraserCursor.value;
@@ -1003,6 +1005,43 @@ class LiveStrokePainter extends CustomPainter {
       default:
         break;
     }
+  }
+
+  /// Marks where a tap ends the polyline being drawn, at a constant size on
+  /// screen: a dot on its last corner, a ring on its first.
+  void _paintCorners(Canvas canvas, Size size, Offset offset) {
+    final corners = controller.liveCorners.value;
+    final matrix = corners == null
+        ? null
+        : controller.userToDocument(corners.page);
+    if (corners == null || matrix == null) return;
+    Offset screen(PdfPoint p) =>
+        (Offset(
+              matrix[0] * p.x + matrix[4] * p.y + matrix[12],
+              matrix[1] * p.x + matrix[5] * p.y + matrix[13],
+            ) -
+            offset) *
+        controller.zoom;
+    final last = screen(corners.last);
+    canvas
+      ..save()
+      ..clipRect(Offset.zero & size)
+      ..drawCircle(last, 6, Paint()..color = const Color(0xFFFFFFFF))
+      ..drawCircle(last, 4.5, Paint()..color = accent);
+    if (corners.first != corners.last) {
+      final first = screen(corners.first);
+      canvas
+        ..drawCircle(first, 6, Paint()..color = const Color(0xFFFFFFFF))
+        ..drawCircle(
+          first,
+          5,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..color = accent,
+        );
+    }
+    canvas.restore();
   }
 
   /// The lasso being drawn, the selected ink as it moves, and the

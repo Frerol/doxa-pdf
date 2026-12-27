@@ -68,14 +68,15 @@ enum ShapeChoice {
   hexagon(PolygonKind.hexagon),
   heptagon(PolygonKind.heptagon),
   octagon(PolygonKind.octagon),
-  cloud(PolygonKind.cloud);
+  cloud(PolygonKind.cloud),
+  polyline;
 
   const ShapeChoice([this.polygon]);
 
   /// The corners it has, or null when it is not a polygon.
   final PolygonKind? polygon;
 
-  /// Whether the shape is closed and can therefore be filled.
+  /// Whether the shape is closed, or can be, and so takes a fill.
   bool get closed => this != line && this != arrow;
 }
 

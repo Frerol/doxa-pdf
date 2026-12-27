@@ -166,6 +166,62 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('FR-NOTE-013 a polyline in progress: undo takes back a corner, '
+      'closing the tab records it, and so does leaving the reader', (
+    tester,
+  ) async {
+    final (:session, :tools, engine: _) = await open(tester);
+    tools
+      ..select(AnnotationTool.shape)
+      ..updatePreset(
+        AnnotationTool.shape,
+        0,
+        tools
+            .presets(AnnotationTool.shape)[0]
+            .copyWith(shape: ShapeChoice.polyline),
+      )
+      ..choosePreset(AnnotationTool.shape, 0);
+    await tester.pumpAndSettle();
+    final centre = tester.getCenter(find.byType(ReaderView));
+    Future<void> tap(double dx, double dy) async {
+      final pen = await tester.startGesture(
+        centre + Offset(dx, dy),
+        kind: PointerDeviceKind.stylus,
+      );
+      await pen.up();
+      await tester.pumpAndSettle();
+    }
+
+    List<int> corners() => [
+      for (final ink in session.annotations.page(0).values)
+        if (ink is InkAnnotation) ink.strokes.single.points.length,
+    ];
+
+    await tap(-100, 0);
+    await tap(0, 80);
+    await tap(100, 0);
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(corners(), isEmpty);
+    expect(session.isBusy, isTrue);
+    // What closing a tab does first; it stays open on false.
+    final waited = session.waitForSave();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pumpAndSettle();
+    expect(await waited, isTrue);
+    expect(corners(), [2]);
+
+    await tap(-100, -60);
+    await tap(0, -140);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    expect(corners(), [2, 2]);
+  });
+
   testWidgets('FR-MARK-014 selection and stylus create styled underlines', (
     tester,
   ) async {
