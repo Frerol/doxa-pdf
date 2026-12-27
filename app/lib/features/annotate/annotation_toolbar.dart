@@ -9,6 +9,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../src/icons/tabler_icons.g.dart';
 import 'annotation_tools.dart';
 import 'preset_style_panel.dart';
+import 'shape_preview.dart';
 import 'stamp_preview.dart';
 import 'tool_glyph.dart';
 
@@ -31,6 +32,7 @@ String toolLabel(AppLocalizations l10n, AnnotationTool tool) => switch (tool) {
   AnnotationTool.squiggly => l10n.toolSquiggly,
   AnnotationTool.pen => l10n.toolPen,
   AnnotationTool.highlighterPen => l10n.toolHighlighterPen,
+  AnnotationTool.shape => l10n.toolShape,
   AnnotationTool.eraser => l10n.toolEraser,
   AnnotationTool.select => l10n.toolSelect,
   AnnotationTool.lasso => l10n.toolLasso,
@@ -394,7 +396,7 @@ class AnnotationToolRow extends StatelessWidget {
                   direction: axis,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    for (final tool in AnnotationTool.values)
+                    for (final tool in AnnotationTool.offered)
                       _ToolButton(tools: tools, tool: tool),
                     separator,
                     ListenableBuilder(
@@ -618,7 +620,8 @@ class _PresetButton extends StatelessWidget {
               ),
               alignment: Alignment.center,
               // A stamp preset shows its stamp: the symbol, or the first
-              // letter of its text in its frame.
+              // letter of its text in its frame. A shape preset shows its
+              // shape, filled as it will be.
               child: tool == AnnotationTool.stamp
                   ? SizedBox.square(
                       key: ValueKey('preset-dot-${tool.name}-$index'),
@@ -630,6 +633,21 @@ class _PresetButton extends StatelessWidget {
                           colour: preset.colour,
                           opacity: preset.opacity,
                           initialOnly: true,
+                        ),
+                      ),
+                    )
+                  : tool == AnnotationTool.shape
+                  ? SizedBox.square(
+                      key: ValueKey('preset-dot-${tool.name}-$index'),
+                      dimension: 22,
+                      child: CustomPaint(
+                        painter: ShapePreviewPainter(
+                          shape: preset.shape,
+                          colour: preset.colour,
+                          fill: preset.fill,
+                          lineStyle: preset.lineStyle,
+                          width: preset.width,
+                          opacity: preset.opacity,
                         ),
                       ),
                     )

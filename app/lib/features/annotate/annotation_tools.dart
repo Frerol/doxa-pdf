@@ -16,6 +16,7 @@ enum AnnotationTool {
   squiggly(ToolKind.markup),
   pen(ToolKind.pen),
   highlighterPen(ToolKind.pen),
+  shape(ToolKind.shape),
   eraser(ToolKind.eraser),
   // The pen selects with a tap (#280).
   select(ToolKind.lasso),
@@ -27,6 +28,22 @@ enum AnnotationTool {
   const AnnotationTool(this.kind);
   final ToolKind kind;
 
+  /// The tools the tool row shows, in order. Drawing shapes on the page
+  /// (#234) adds [shape] after [highlighterPen].
+  static const offered = [
+    smartHighlighter,
+    underline,
+    strikeout,
+    squiggly,
+    pen,
+    highlighterPen,
+    eraser,
+    select,
+    lasso,
+    note,
+    stamp,
+  ];
+
   /// Whether the tool leaves wide, translucent marks: its strokes are drawn
   /// with Multiply so the text under them stays readable (FR-INK-004).
   bool get highlights => this == smartHighlighter || this == highlighterPen;
@@ -34,6 +51,7 @@ enum AnnotationTool {
   /// Whether the tool can leave an ink stroke, so it has a width.
   bool get hasWidth =>
       kind == ToolKind.pen ||
+      kind == ToolKind.shape ||
       kind == ToolKind.eraser ||
       this == smartHighlighter;
 
@@ -51,7 +69,18 @@ enum AnnotationTool {
   };
 }
 
-enum ToolKind { markup, pen, eraser, lasso, note, stamp }
+enum ToolKind { markup, pen, shape, eraser, lasso, note, stamp }
+
+/// The shapes the shape tool draws (FR-NOTE-004).
+enum ShapeChoice {
+  line,
+  arrow,
+  rectangle,
+  ellipse;
+
+  /// Whether the shape is closed and can therefore be filled.
+  bool get closed => this == rectangle || this == ellipse;
+}
 
 /// Whether the eraser removes the entire ink annotation or cuts its strokes.
 enum EraserMode { stroke, partial }
@@ -95,6 +124,8 @@ final class ToolPreset {
     this.inkOnly = true,
     this.area = false,
     this.stamp = StampChoice.check,
+    this.shape = ShapeChoice.line,
+    this.fill,
     this.extra = const {},
   });
 
@@ -134,6 +165,12 @@ final class ToolPreset {
 
   /// What the stamp tool places, as a [StampChoice] key (FR-NOTE-006).
   final String stamp;
+
+  /// Which shape the shape tool draws (FR-NOTE-004).
+  final ShapeChoice shape;
+
+  /// The fill of a closed shape as opaque ARGB, or null for no fill.
+  final int? fill;
   final Map<String, Object?> extra;
 
   static const _known = {
@@ -150,6 +187,8 @@ final class ToolPreset {
     'inkOnly',
     'area',
     'stamp',
+    'shape',
+    'fill',
   };
 
   Color get color => Color(colour);
@@ -168,6 +207,8 @@ final class ToolPreset {
     bool? inkOnly,
     bool? area,
     String? stamp,
+    ShapeChoice? shape,
+    int? Function()? fill,
   }) => ToolPreset(
     colour: colour ?? this.colour,
     width: width ?? this.width,
@@ -182,6 +223,8 @@ final class ToolPreset {
     inkOnly: inkOnly ?? this.inkOnly,
     area: area ?? this.area,
     stamp: stamp ?? this.stamp,
+    shape: shape ?? this.shape,
+    fill: fill == null ? this.fill : fill(),
     extra: extra,
   );
 
@@ -200,6 +243,8 @@ final class ToolPreset {
     'inkOnly': inkOnly,
     'area': area,
     'stamp': stamp,
+    'shape': shape.name,
+    'fill': fill,
   };
 
   /// Broken values fall back to [fallback]'s, so a damaged row never hides
@@ -217,6 +262,15 @@ final class ToolPreset {
     final inkOnly = json['inkOnly'];
     final area = json['area'];
     final stamp = json['stamp'];
+    final rawFill = json['fill'];
+    final int? fill;
+    if (!json.containsKey('fill') || rawFill == null) {
+      fill = null;
+    } else if (rawFill is int && rawFill >= 0 && rawFill <= 0xffffffff) {
+      fill = rawFill | 0xff000000;
+    } else {
+      fill = fallback.fill;
+    }
     return ToolPreset(
       colour: colour is int && colour >= 0 && colour <= 0xffffffff
           ? colour | 0xff000000
@@ -245,6 +299,8 @@ final class ToolPreset {
       stamp: stamp is String && StampChoice.isValid(stamp)
           ? stamp
           : fallback.stamp,
+      shape: _named(ShapeChoice.values, json['shape']) ?? fallback.shape,
+      fill: fill,
       extra: {
         for (final entry in json.entries)
           if (!_known.contains(entry.key)) entry.key: entry.value,
@@ -271,6 +327,8 @@ final class ToolPreset {
       inkOnly == other.inkOnly &&
       area == other.area &&
       stamp == other.stamp &&
+      shape == other.shape &&
+      fill == other.fill &&
       _sameExtra(extra, other.extra);
 
   static bool _sameExtra(Map<String, Object?> a, Map<String, Object?> b) =>
@@ -291,6 +349,8 @@ final class ToolPreset {
     inkOnly,
     area,
     stamp,
+    shape,
+    fill,
   );
 }
 
@@ -337,6 +397,11 @@ List<ToolPreset> defaultPresets(AnnotationTool tool) => switch (tool) {
       StampChoice.exclamation,
     ])
       ToolPreset(colour: StampChoice.defaultColour(choice), stamp: choice),
+  ],
+  // Line, arrow, rectangle and ellipse, in the shape tool's blue, no fill.
+  AnnotationTool.shape => [
+    for (final choice in ShapeChoice.values)
+      ToolPreset(colour: 0xFF1971C2, shape: choice),
   ],
   AnnotationTool.select || AnnotationTool.lasso => const [],
 };

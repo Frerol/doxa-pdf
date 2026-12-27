@@ -15,6 +15,7 @@ import 'annotation_toolbar.dart';
 import 'annotation_tools.dart';
 import 'colour_label_dialog.dart';
 import 'markup_input.dart';
+import 'shape_preview.dart';
 import 'stamp_input.dart' show stampSymbolSide, stampTextHeight;
 import 'stamp_preview.dart';
 import 'stamp_text_dialog.dart';
@@ -262,6 +263,8 @@ class PresetStylePanel extends StatelessWidget {
                 ..._eraserSettings(context, preset, update),
               if (tool == AnnotationTool.stamp)
                 ..._stampSettings(context, preset, update),
+              if (tool == AnnotationTool.shape)
+                ..._shapeSettings(context, preset, update),
             ],
           ),
         );
@@ -331,6 +334,69 @@ class PresetStylePanel extends StatelessWidget {
           ],
         ),
       ),
+    ];
+  }
+
+  /// Which shape the tool draws and its line style (FR-NOTE-004). Closed
+  /// shapes also take a fill in the highlighter colours; changing the shape
+  /// keeps the fill, so it comes back when a closed shape is picked again.
+  List<Widget> _shapeSettings(
+    BuildContext context,
+    ToolPreset preset,
+    void Function(ToolPreset) update,
+  ) {
+    final l10n = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    String label(ShapeChoice choice) => switch (choice) {
+      ShapeChoice.line => l10n.reviewKindLine,
+      ShapeChoice.arrow => l10n.reviewKindArrow,
+      ShapeChoice.rectangle => l10n.reviewKindRectangle,
+      ShapeChoice.ellipse => l10n.reviewKindEllipse,
+    };
+    return [
+      const SizedBox(height: 16),
+      Text(l10n.toolStyleShape, style: text.labelLarge),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final choice in ShapeChoice.values)
+            ChoiceChip(
+              key: ValueKey('shape-choice-${choice.name}'),
+              label: Text(label(choice)),
+              selected: preset.shape == choice,
+              onSelected: (_) => update(preset.copyWith(shape: choice)),
+            ),
+        ],
+      ),
+      const SizedBox(height: 16),
+      Text(l10n.toolStyleLineStyle, style: text.labelLarge),
+      const SizedBox(height: 8),
+      _lineStyle(l10n, preset, update),
+      if (preset.shape.closed) ...[
+        const SizedBox(height: 16),
+        Text(l10n.toolStyleFill, style: text.labelLarge),
+        const SizedBox(height: 8),
+        Wrap(
+          children: [
+            ChoiceChip(
+              key: const ValueKey('shape-fill-none'),
+              label: Text(l10n.toolStyleFillNone),
+              selected: preset.fill == null,
+              onSelected: (_) => update(preset.copyWith(fill: () => null)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ColourSwatches(
+          colours: presetSwatchesFor(highlights: true),
+          selected: preset.fill ?? 0,
+          labels: tools.colourLabels,
+          keyPrefix: 'shape-fill-',
+          onPick: (colour) => update(preset.copyWith(fill: () => colour)),
+        ),
+      ],
     ];
   }
 
@@ -654,6 +720,20 @@ class PresetPreviewPainter extends CustomPainter {
           RRect.fromRectAndRadius(rect, const Radius.circular(6)),
           Paint()..color = colour,
         );
+      case ToolKind.shape:
+        final box = Size(size.width - 32, size.height - 16);
+        canvas
+          ..save()
+          ..translate(16, 8);
+        ShapePreviewPainter(
+          shape: preset.shape,
+          colour: preset.colour,
+          fill: preset.fill,
+          lineStyle: preset.lineStyle,
+          width: preset.width * _scale,
+          opacity: preset.opacity,
+        ).paint(canvas, box);
+        canvas.restore();
       case ToolKind.stamp:
         // At its placed size, as on a page at 100 %.
         final height =
