@@ -118,6 +118,7 @@ Android-only and becomes 1.0.0; desktop specifics land in M5 (Linux, 1.1.0) and 
 | FR-NOTE-010 | Create and edit links (to a page or a URL). | C | later |
 | FR-NOTE-011 | Measurement tools: ruler, distance, perimeter and area with a calibrated scale. | C | later |
 | FR-NOTE-012 | Page flaps: give an existing page more room to write by growing it on a side the user chooses, its content kept in place (maintainer idea 2026-12-01). | S | M4 (beta) |
+| FR-NOTE-013 | More shapes: diamond, trapezium, pentagon, hexagon, heptagon, octagon, cloud and polyline, with stroke and fill options (maintainer request 2026-12-27). | S | M3 |
 
 ### 1.7 Annotation management (ANNO)
 | ID | Requirement | Pri | MS |
