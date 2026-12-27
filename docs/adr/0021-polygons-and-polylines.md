@@ -1,6 +1,6 @@
 # ADR-0021 — Polygons, clouds and polylines as ink
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer decision 2026-12-27)
 - **Date:** 2026-12-27
 
 ## Context
