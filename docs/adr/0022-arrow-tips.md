@@ -1,6 +1,6 @@
 # ADR-0022 — Arrow tips
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer decision 2026-12-27)
 - **Date:** 2026-12-27
 
 ## Context
