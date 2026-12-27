@@ -12,6 +12,8 @@ enum ReviewKind {
   ink,
   line,
   arrow,
+  polygon,
+  polyline,
   note,
   rectangle,
   ellipse,
@@ -21,7 +23,7 @@ enum ReviewKind {
 
 /// [a]'s kind: TextMarkup by `kind` (an `area` highlight is
 /// [ReviewKind.areaHighlight]); InkAnnotation by `shape` (null is
-/// [ReviewKind.ink], line is [ReviewKind.line], arrow is [ReviewKind.arrow]);
+/// [ReviewKind.ink]);
 /// TextNote is [ReviewKind.note]; ShapeAnnotation by `kind`; StampAnnotation
 /// is [ReviewKind.stamp]; OtherAnnotation is [ReviewKind.other].
 ReviewKind reviewKind(Annotation a) => switch (a) {
@@ -38,6 +40,8 @@ ReviewKind reviewKind(Annotation a) => switch (a) {
     null => ReviewKind.ink,
     InkShape.line => ReviewKind.line,
     InkShape.arrow => ReviewKind.arrow,
+    InkShape.polygon => ReviewKind.polygon,
+    InkShape.polyline => ReviewKind.polyline,
   },
   TextNote() => ReviewKind.note,
   ShapeAnnotation() => switch (a.kind) {

@@ -489,24 +489,27 @@ final class AnnotationWriter {
     final annot = _pdf.FPDFPage_CreateAnnot(page, FPDF_ANNOT_INK);
     _check(annot != nullptr, 'CreateAnnot');
     try {
+      final shape = ink.shape;
+      final closed = shape == InkShape.polygon;
       for (final stroke in ink.strokes) {
-        final points = calloc<FS_POINTF_>(stroke.points.length);
+        final vertices = closed
+            ? [...stroke.points, stroke.points.first]
+            : stroke.points;
+        final points = calloc<FS_POINTF_>(vertices.length);
         try {
-          for (final (i, p) in stroke.points.indexed) {
+          for (final (i, p) in vertices.indexed) {
             points[i]
               ..x = p.x
               ..y = p.y;
           }
           _check(
-            _pdf.FPDFAnnot_AddInkStroke(annot, points, stroke.points.length) >=
-                0,
+            _pdf.FPDFAnnot_AddInkStroke(annot, points, vertices.length) >= 0,
             'AddInkStroke',
           );
         } finally {
           calloc.free(points);
         }
       }
-      final shape = ink.shape;
       _setRect(
         annot,
         shape == InkShape.arrow
@@ -540,6 +543,29 @@ final class AnnotationWriter {
             for (final s in ink.strokes) s.pressures ?? const <double>[],
           ]),
         );
+      }
+      if (closed || shape == InkShape.polyline) {
+        _setString(annot, DoxaMarker.colorKey, _hexOf(color));
+        if (ink.fill case final fill?) {
+          _setString(annot, DoxaMarker.fillKey, _hexOf(fill));
+        }
+        final points = ink.strokes.single.points;
+        _appendStrokePath(
+          annot,
+          points.first,
+          color,
+          (ink.opacity.clamp(0.0, 1.0) * 255).round(),
+          ink.width,
+          (path) {
+            for (final point in points.skip(1)) {
+              _lineTo(path, point);
+            }
+            if (closed) _check(_pdf.FPDFPath_Close(path) != 0, 'Path_Close');
+          },
+          lineStyle: ink.lineStyle,
+          fill: ink.fill,
+        );
+        return;
       }
       if (shape == InkShape.arrow) {
         final points = ink.strokes.single.points;
@@ -910,22 +936,30 @@ final class AnnotationWriter {
     }
   }
 
-  /// A stroke-only path with round caps and joins: a check, a cross or the
-  /// hook of a question mark.
+  /// A path with round caps and joins and an optional fill.
   void _appendStrokePath(
     _Annot annot,
     PdfPoint start,
     int color,
     int alpha,
     double width,
-    void Function(Pointer<fpdf_pageobject_t__> path) draw,
-  ) {
+    void Function(Pointer<fpdf_pageobject_t__> path) draw, {
+    InkLineStyle lineStyle = InkLineStyle.solid,
+    int? fill,
+  }) {
     final path = _newPath(start);
     var appended = false;
     try {
       draw(path);
+      // One fill-and-stroke operation gives the same translucent overlap
+      // as the appearance of a rectangle or ellipse.
       _check(
-        _pdf.FPDFPath_SetDrawMode(path, FPDF_FILLMODE_NONE, 1) != 0,
+        _pdf.FPDFPath_SetDrawMode(
+              path,
+              fill == null ? FPDF_FILLMODE_NONE : FPDF_FILLMODE_WINDING,
+              1,
+            ) !=
+            0,
         'Path_SetDrawMode',
       );
       _check(
@@ -951,6 +985,32 @@ final class AnnotationWriter {
         _pdf.FPDFPageObj_SetLineJoin(path, FPDF_LINEJOIN_ROUND) != 0,
         'PageObj_SetLineJoin',
       );
+      if (fill != null) {
+        _check(
+          _pdf.FPDFPageObj_SetFillColor(
+                path,
+                fill >> 16 & 0xFF,
+                fill >> 8 & 0xFF,
+                fill & 0xFF,
+                alpha,
+              ) !=
+              0,
+          'PageObj_SetFillColor',
+        );
+      }
+      if (lineStyle != InkLineStyle.solid) {
+        final dash = calloc<Float>(2);
+        try {
+          dash[0] = lineStyle == InkLineStyle.dotted ? 0 : width * 3;
+          dash[1] = width * 2;
+          _check(
+            _pdf.FPDFPageObj_SetDashArray(path, dash, 2, 0) != 0,
+            'PageObj_SetDashArray',
+          );
+        } finally {
+          calloc.free(dash);
+        }
+      }
       appended = _pdf.FPDFAnnot_AppendObject(annot, path) != 0;
       _check(appended, 'AppendObject');
     } finally {
@@ -1287,6 +1347,7 @@ final class AnnotationWriter {
       a.width == b.width &&
           a.tool == b.tool &&
           a.shape == b.shape &&
+          a.fill == b.fill &&
           a.lineStyle == b.lineStyle &&
           _listEquals(a.strokes, b.strokes),
     (TextNote a, TextNote b) => a.rect == b.rect,

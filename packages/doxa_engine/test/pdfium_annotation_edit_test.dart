@@ -664,6 +664,143 @@ void main() {
     await verifySave(reopened, 'edited', edited);
   });
 
+  test(
+    'FR-NOTE-013 ink shapes round trip and render their appearance',
+    () async {
+      final doc = await openCopy('annotations.pdf');
+      InkAnnotation ink(
+        InkShape shape,
+        double x,
+        InkLineStyle style, {
+        int? fill,
+      }) => InkAnnotation(
+        id: DoxaMarker.newId(),
+        pageIndex: 0,
+        width: 6,
+        strokes: [
+          InkStroke([
+            PdfPoint(x, 90),
+            PdfPoint(x + 80, 90),
+            PdfPoint(x + 80, 170),
+            PdfPoint(x, 170),
+          ]),
+        ],
+        shape: shape,
+        color: 0x0000FF,
+        fill: fill,
+        opacity: 0.6,
+        lineStyle: style,
+        byDoxa: true,
+      );
+      final filled = ink(
+        InkShape.polygon,
+        60,
+        InkLineStyle.solid,
+        fill: 0xFF0000,
+      );
+      final dashed = ink(InkShape.polygon, 200, InkLineStyle.dashed);
+      final dotted = ink(InkShape.polyline, 340, InkLineStyle.dotted);
+      final shapes = [filled, dashed, dotted];
+      await engine.addAnnotations(doc, shapes);
+      final dir = Directory.systemTemp.createTempSync('doxa-polygons-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final path = '${dir.path}/shapes.pdf';
+      expect(await engine.save(doc, path), isA<Saved>());
+
+      Future<DocumentHandle> reopen(Uint8List bytes) async {
+        final handle =
+            (await engine.open(MemorySource(bytes)) as DocumentOpened).handle;
+        addTearDown(() => engine.close(handle));
+        return handle;
+      }
+
+      final bytes = File(path).readAsBytesSync();
+      final reopened = await reopen(bytes);
+      for (final expected in shapes) {
+        final read = await find<InkAnnotation>(reopened, 0, expected.id);
+        expect(read.shape, expected.shape);
+        expect(read.strokes, expected.strokes);
+        expect(read.width, expected.width);
+        expect(read.color, expected.color);
+        expect(read.opacity, closeTo(expected.opacity, 1 / 255));
+        expect(read.lineStyle, expected.lineStyle);
+        expect(read.fill, expected.fill);
+      }
+
+      final pdf = latin1.decode(bytes);
+      final dictionary = _inkDictionary(pdf, filled.id)!;
+      expect(
+        dictionary,
+        matches(
+          r'/InkList\s*\[\[\s*60\s+90\s+140\s+90\s+140\s+170\s+60\s+170\s+60\s+90\s*\]\]',
+        ),
+      );
+
+      // Let the render instance show the saved appearances as foreign ink.
+      final visible = await reopen(
+        latin1.encode(pdf.replaceAll('/DoxaVersion', '/TestVersion')),
+      );
+      final bitmap = await engine.render(
+        RenderRequest(
+          document: visible,
+          pageIndex: 0,
+          scale: 1,
+          x: 0,
+          y: 0,
+          width: 612,
+          height: 792,
+          priority: RenderPriority.visibleTile,
+          generation: 0,
+        ),
+      ) as RenderedBitmap;
+      List<int> pixel(int x, int y) {
+        final i = ((792 - y) * bitmap.width + x) * 4;
+        return bitmap.pixels.sublist(i, i + 3);
+      }
+
+      expect(pixel(100, 130), [255, 102, 102]);
+      for (final (x, y) in [
+        (100, 89),
+        (100, 91),
+        (139, 130),
+        (100, 169),
+        (61, 130),
+      ]) {
+        expect(pixel(x, y), [102, 102, 255], reason: 'Outline at ($x, $y)');
+      }
+      const white = [255, 255, 255];
+      expect(pixel(50, 130), white);
+      expect(pixel(210, 90), isNot(white));
+      expect(pixel(222, 90), white);
+      expect(pixel(352, 90), isNot(white));
+      expect(pixel(358, 90), white);
+      expect(pixel(340, 130), white);
+
+      // Remove two corners without shifting xref offsets.
+      final malformed = await reopen(
+        latin1.encode(
+          pdf.replaceFirst(
+            dictionary,
+            dictionary.replaceFirstMapped(
+              RegExp(
+                r'(/InkList\s*\[\[\s*60\s+90\s+140\s+90)(\s+140\s+170\s+60\s+170)(\s+60\s+90)',
+              ),
+              (m) => '${m[1]}${' ' * m[2]!.length}${m[3]}',
+            ),
+          ),
+        ),
+      );
+      final plain = await find<InkAnnotation>(malformed, 0, filled.id);
+      expect(plain.shape, isNull);
+      expect(plain.fill, isNull);
+      expect(plain.strokes.single.points, hasLength(3));
+      expect(
+        plain.strokes.single.points.last,
+        filled.strokes.single.points.first,
+      );
+    },
+  );
+
   test('FR-NOTE-004 ignores unknown and malformed shape markers and '
       'preserves a foreign ink marker on save', () async {
     final doc = await openCopy('annotations.pdf');

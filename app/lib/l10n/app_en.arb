@@ -1361,6 +1361,8 @@
   "reviewKindInk": "Handwriting",
   "reviewKindLine": "Line",
   "reviewKindArrow": "Arrow",
+  "reviewKindPolygon": "Polygon",
+  "reviewKindPolyline": "Polyline",
   "reviewKindNote": "Note",
   "reviewKindRectangle": "Rectangle",
   "reviewKindEllipse": "Ellipse",

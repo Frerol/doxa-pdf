@@ -172,14 +172,26 @@ final class AnnotationReader {
     if (subtype == FPDF_ANNOT_INK) {
       final paths = _inkPaths(annot);
       if (paths.isEmpty) return other();
-      final shape =
-          byDoxa &&
-              paths.length == 1 &&
-              paths.single.length == 2 &&
-              _pdf.FPDFAnnot_GetInkListCount(annot) == 1 &&
-              paths.single.every((p) => p.x.isFinite && p.y.isFinite)
+      var shape = byDoxa
           ? InkShape.values.asNameMap()[_string(annot, DoxaMarker.shapeKey)]
           : null;
+      if (shape != null) {
+        if (paths.length != 1 || _pdf.FPDFAnnot_GetInkListCount(annot) != 1) {
+          shape = null;
+        } else {
+          final points = paths.single;
+          final corners =
+              shape == InkShape.polygon && points.first == points.last
+              ? points.sublist(0, points.length - 1)
+              : points;
+          if (!shape.acceptsPoints(corners) ||
+              !corners.every((p) => p.x.isFinite && p.y.isFinite)) {
+            shape = null;
+          } else {
+            paths[0] = corners;
+          }
+        }
+      }
       final pressures = byDoxa && shape == null ? _pressures(annot) : null;
       final strokes = [
         for (final (i, points) in paths.indexed)
@@ -196,6 +208,9 @@ final class AnnotationReader {
       final styleName = byDoxa ? _string(annot, DoxaMarker.lineStyleKey) : null;
       return InkAnnotation(
         shape: shape,
+        fill: shape == InkShape.polygon
+            ? _hex(annot, DoxaMarker.fillKey)
+            : null,
         lineStyle: InkLineStyle.values.firstWhere(
           (style) => style.name == styleName,
           orElse: () => InkLineStyle.solid,
@@ -210,7 +225,9 @@ final class AnnotationReader {
             ? InkTool.highlighter
             : InkTool.pen,
         rect: rect,
-        color: color,
+        color: shape == InkShape.polygon || shape == InkShape.polyline
+            ? _hex(annot, DoxaMarker.colorKey) ?? color
+            : color,
         opacity: opacity,
         author: author,
         contents: contents,

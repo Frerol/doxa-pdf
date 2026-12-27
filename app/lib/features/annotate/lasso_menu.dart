@@ -305,6 +305,7 @@ class PasteMenu extends StatelessWidget {
             tool: a.tool,
             lineStyle: a.lineStyle,
             shape: a.shape,
+            fill: a.fill,
             color: a.color,
             opacity: a.opacity,
             author: tools.author,
