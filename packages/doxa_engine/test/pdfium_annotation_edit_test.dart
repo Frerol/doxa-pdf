@@ -825,7 +825,7 @@ void main() {
       final [tail, tip] = arrow.strokes.single.points;
       final inset = switch (arrow.arrowTip) {
         ArrowTip.filled => 7,
-        ArrowTip.open => 12,
+        ArrowTip.open => 6,
         ArrowTip.circle => 7,
         ArrowTip.bar => 2,
       };

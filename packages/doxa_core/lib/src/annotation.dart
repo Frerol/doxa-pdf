@@ -414,8 +414,10 @@ arrowGeometry(
   if (length == 0 || !length.isFinite) return null;
 
   // Leave room for the shaft, even when there is a head at each end.
+  // Open barbs need to be longer, or they close into a filled triangle.
+  final open = arrowTip == ArrowTip.open;
   final headLength = math.min(
-    math.max(3 * width, 6.0),
+    open ? math.max(4.5 * width, 8.0) : math.max(3 * width, 6.0),
     length / (bothEnds ? 3 : 2),
   );
   final halfBase = math.max(headLength, width) / 2;
@@ -423,7 +425,7 @@ arrowGeometry(
   final halfWidth = width / 2;
   // Keep the opening visible on short arrows and leave room for the shaft
   // where it meets the inner corner.
-  final barbBase = math.max(halfBase, halfWidth / 0.8);
+  final barbBase = math.max(0.8 * headLength, halfWidth / 0.8);
   final slope = barbBase / headLength;
   final barbOffset = math.min(
     width * math.sqrt(1 + slope * slope),

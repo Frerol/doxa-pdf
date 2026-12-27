@@ -244,4 +244,24 @@ void main() {
       }
     });
   });
+
+  test('FR-NOTE-014 an open tip leaves a gap between its barbs and the shaft, '
+      'at thin and thick widths', () {
+    for (final width in [1.0, 5.0, 12.0]) {
+      final arrow = arrowGeometry(
+        const PdfPoint(0, 0),
+        const PdfPoint(200, 0),
+        width,
+        arrowTip: ArrowTip.open,
+      )!;
+      final head = arrow.contours.single;
+      final back = head.map((p) => p.x).reduce(math.min);
+      // At the back of the head, the inner side of a barb.
+      final inner = head
+          .where((p) => (p.x - back).abs() < 1e-6 && p.y > 0)
+          .map((p) => p.y)
+          .reduce(math.min);
+      expect(inner - width / 2, greaterThan(width));
+    }
+  });
 }
