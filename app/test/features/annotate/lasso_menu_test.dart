@@ -172,6 +172,42 @@ void main() {
     expect((pasted.rect.left + pasted.rect.right) / 2, closeTo(300, 0.01));
   });
 
+  testWidgets('FR-NOTE-004 a copied rectangle pastes as a new one with its '
+      'whole style', (tester) async {
+    final m = await _menu(tester);
+    final shape = ShapeAnnotation(
+      id: DoxaMarker.newId(),
+      pageIndex: 0,
+      kind: ShapeKind.ellipse,
+      rect: const PdfRect(100, 100, 180, 120),
+      width: 3,
+      fill: 0xFFEC99,
+      lineStyle: InkLineStyle.dotted,
+      color: 0xE03131,
+      opacity: 0.8,
+      byDoxa: true,
+    );
+    m.h.reader.annotations.apply(AddAnnotations([shape]));
+    m.lasso.select(0, [shape]);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Copy'));
+    await tester.pump();
+    m.lasso.pasteAt.value = (page: 0, point: const PdfPoint(300, 150));
+    await tester.pump();
+    await tester.tap(find.text('Paste'));
+    await tester.pump();
+    final pasted =
+        (m.h.recorded.last as AddAnnotations).annotations.single
+            as ShapeAnnotation;
+    expect(pasted.id, isNot(shape.id));
+    expect(
+      (pasted.kind, pasted.width, pasted.fill, pasted.lineStyle),
+      (shape.kind, shape.width, shape.fill, shape.lineStyle),
+    );
+    expect((pasted.color, pasted.opacity), (shape.color, shape.opacity));
+    expect((pasted.rect.left + pasted.rect.right) / 2, closeTo(300, 0.01));
+  });
+
   testWidgets('FR-NOTE-006 the lasso style panel recolours a stamp, with the '
       'line colours (#344)', (tester) async {
     final (:h, :lasso) = await _menu(tester);

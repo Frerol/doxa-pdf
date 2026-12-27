@@ -15,6 +15,7 @@ import 'annotation_layer.dart';
 import 'frame_probe.dart';
 import 'reader_controller.dart';
 import 'reader_geometry.dart';
+import 'shape_painter.dart';
 import 'stamp_painter.dart';
 import 'text_selection.dart';
 
@@ -766,6 +767,10 @@ class ReaderPainter extends CustomPainter {
     for (final markup in drawn.whereType<TextMarkup>()) {
       paintMarkup(canvas, markup, tint);
     }
+    // Shapes (FR-NOTE-004) under ink: a fill must not hide handwriting.
+    for (final shape in drawn.whereType<ShapeAnnotation>()) {
+      paintShape(canvas, shape, tint);
+    }
     canvas.restore();
     final multiply = Paint()
       ..filterQuality = FilterQuality.low
@@ -887,6 +892,7 @@ class LiveStrokePainter extends CustomPainter {
           controller.liveStroke,
           controller.eraserCursor,
           controller.eraserPreview,
+          controller.liveShape,
           controller.lassoOverlay,
         ]),
       );
@@ -911,6 +917,20 @@ class LiveStrokePainter extends CustomPainter {
           ..transform(matrix)
           ..drawPath(stroke.path(), stroke.paint(controller.annotationTint))
           ..restore();
+      }
+    }
+    final shape = controller.liveShape.value;
+    if (shape != null) {
+      final matrix = controller.userToDocument(shape.pageIndex);
+      if (matrix != null) {
+        canvas
+          ..save()
+          ..clipRect(Offset.zero & size)
+          ..scale(controller.zoom)
+          ..translate(-offset.dx, -offset.dy)
+          ..transform(matrix);
+        _paintMoving(canvas, shape);
+        canvas.restore();
       }
     }
     _paintEraserPreview(canvas, size, offset);
@@ -944,6 +964,22 @@ class LiveStrokePainter extends CustomPainter {
       ..restore();
   }
 
+  /// Draws [a], in PDF user space, as the page will: ink, a stamp or a
+  /// shape. Notes keep their size on screen, so they are drawn apart.
+  void _paintMoving(Canvas canvas, Annotation a) {
+    final tint = controller.annotationTint;
+    switch (a) {
+      case InkAnnotation():
+        canvas.drawPath(inkPath(a), inkPaint(a, tint));
+      case StampAnnotation():
+        paintStamp(canvas, a, tint);
+      case ShapeAnnotation():
+        paintShape(canvas, a, tint);
+      default:
+        break;
+    }
+  }
+
   /// The lasso being drawn, the selected ink as it moves, and the
   /// selection box with its handles, at a constant size on screen.
   void _paintLasso(Canvas canvas, Size size, Offset offset) {
@@ -967,11 +1003,7 @@ class LiveStrokePainter extends CustomPainter {
         ..translate(-offset.dx, -offset.dy)
         ..transform(matrix);
       for (final a in lasso.moving) {
-        if (a is InkAnnotation) {
-          canvas.drawPath(inkPath(a), inkPaint(a, controller.annotationTint));
-        } else if (a is StampAnnotation) {
-          paintStamp(canvas, a, controller.annotationTint);
-        }
+        _paintMoving(canvas, a);
       }
       canvas.restore();
       for (final note in lasso.moving.whereType<TextNote>()) {
@@ -1020,13 +1052,10 @@ class LiveStrokePainter extends CustomPainter {
     if (preview == null || matrix == null) return;
     void paintAll(List<Annotation> annotations) {
       for (final a in annotations) {
-        switch (a) {
-          case TextMarkup():
-            paintMarkup(canvas, a, controller.annotationTint);
-          case InkAnnotation():
-            canvas.drawPath(inkPath(a), inkPaint(a, controller.annotationTint));
-          default:
-            break;
+        if (a is TextMarkup) {
+          paintMarkup(canvas, a, controller.annotationTint);
+        } else {
+          _paintMoving(canvas, a);
         }
       }
     }

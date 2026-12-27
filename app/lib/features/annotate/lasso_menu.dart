@@ -335,6 +335,21 @@ class PasteMenu extends StatelessWidget {
             modified: now,
             byDoxa: true,
           ),
+          final ShapeAnnotation a => ShapeAnnotation(
+            id: DoxaMarker.newId(),
+            pageIndex: target.page,
+            kind: a.kind,
+            rect: a.rect,
+            width: a.width,
+            fill: a.fill,
+            lineStyle: a.lineStyle,
+            color: a.color,
+            opacity: a.opacity,
+            contents: a.contents,
+            author: tools.author,
+            modified: now,
+            byDoxa: true,
+          ),
           _ => null,
         },
     ].nonNulls.toList();
@@ -345,7 +360,25 @@ class PasteMenu extends StatelessWidget {
   }
 }
 
-/// Recolours the selection and sets the width of its ink (§7, "Lasso").
+double? _lineWidth(Annotation a) => switch (a) {
+  InkAnnotation(:final width) || ShapeAnnotation(:final width) => width,
+  _ => null,
+};
+
+Annotation _withLineWidth(Annotation a, double width) => switch (a) {
+  final InkAnnotation a => a.copyWith(width: width),
+  // The outline is drawn inside the shape: one wider than half of it would
+  // leave nothing to draw.
+  final ShapeAnnotation a => a.copyWith(
+    width: math.min(
+      width,
+      math.min(a.rect.normalized().width, a.rect.normalized().height) / 2,
+    ),
+  ),
+  _ => a,
+};
+
+/// Recolours the selection and sets the width of its ink and shapes (§7, "Lasso").
 Future<void> showLassoStylePanel(
   BuildContext context, {
   required LassoInput lasso,
@@ -372,7 +405,7 @@ Future<void> showLassoStylePanel(
       final selection = lasso.selection.value;
       if (selection == null) return const SizedBox.shrink();
       final first = selection.annotations.first;
-      final inks = selection.annotations.whereType<InkAnnotation>().toList();
+      final width = selection.annotations.map(_lineWidth).nonNulls.firstOrNull;
       // Notes take the highlighter colours, as their presets do; stamps
       // the line colours.
       final highlights = selection.annotations.every(
@@ -406,23 +439,24 @@ Future<void> showLassoStylePanel(
                   final StampAnnotation a => a.copyWith(
                     color: swatch & 0xFFFFFF,
                   ),
+                  final ShapeAnnotation a => a.copyWith(
+                    color: swatch & 0xFFFFFF,
+                  ),
                   _ => a,
                 },
               ),
             ),
-            if (inks.isNotEmpty) ...[
+            if (width != null) ...[
               const SizedBox(height: 16),
               Text(l10n.toolStyleWidth),
               _WidthSlider(
-                initial: inks.first.width,
+                initial: width,
                 range:
                     (highlights
                             ? AnnotationTool.highlighterPen
                             : AnnotationTool.pen)
                         .widthRange,
-                onChanged: (width) => change(
-                  (a) => a is InkAnnotation ? a.copyWith(width: width) : a,
-                ),
+                onChanged: (width) => change((a) => _withLineWidth(a, width)),
               ),
             ],
           ],

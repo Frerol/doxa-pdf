@@ -102,6 +102,44 @@ void main() {
     });
   }
 
+  for (final mode in EraserMode.values) {
+    testWidgets('FR-NOTE-004 ${mode.name} erase removes a filled rectangle '
+        'whole by its outline, never from inside its fill', (tester) async {
+      final shape = ShapeAnnotation(
+        id: 'shape',
+        pageIndex: 0,
+        kind: ShapeKind.rectangle,
+        rect: const PdfRect(100, 200, 300, 400),
+        width: 2,
+        fill: 0xFFEC99,
+        byDoxa: true,
+      );
+      final h = await _harness(tester, [shape]);
+      h.tools
+        ..select(AnnotationTool.eraser)
+        ..updatePreset(
+          AnnotationTool.eraser,
+          0,
+          h.tools
+              .preset(AnnotationTool.eraser)!
+              .copyWith(width: 6, eraserMode: mode),
+        );
+      _eraser(h)
+        ..start(_at(h, 200, 300), PointerDeviceKind.stylus)
+        ..end();
+      await tester.pump();
+      expect(h.recorded, isEmpty);
+
+      _eraser(h)
+        ..start(_at(h, 100, 300), PointerDeviceKind.stylus)
+        ..end();
+      await tester.pump();
+      expect(h.reader.annotations.page(0), isEmpty);
+      h.reader.annotations.apply(h.recorded.single.inverse());
+      expect(h.reader.annotations.page(0).values.single, shape);
+    });
+  }
+
   testWidgets('FR-INK-005 a fast pass splits ink and undo restores it', (
     tester,
   ) async {

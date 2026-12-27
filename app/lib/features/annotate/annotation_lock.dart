@@ -53,9 +53,10 @@ AnnotationCommand? lockCommand(
 /// The menu of a tapped locked ink annotation or stamp (FR-ANNO-008): the
 /// lasso never selects it, so this is where it is unlocked. It follows the
 /// annotation while the view moves and closes once it is unlocked or gone.
-/// Whether a tap on [a], once locked, opens [LockedAnnotationMenu]: ink
-/// and stamps, which the lasso would otherwise select.
-bool lockedMenuFor(Annotation a) => a is InkAnnotation || a is StampAnnotation;
+/// Whether a tap on [a], once locked, opens [LockedAnnotationMenu]: ink,
+/// stamps and shapes, which the lasso would otherwise select.
+bool lockedMenuFor(Annotation a) =>
+    a is InkAnnotation || a is StampAnnotation || a is ShapeAnnotation;
 
 class LockedAnnotationMenu extends StatelessWidget {
   const LockedAnnotationMenu({

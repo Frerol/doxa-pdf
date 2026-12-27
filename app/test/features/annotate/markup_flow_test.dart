@@ -25,6 +25,20 @@ import '../reader/test_images.dart';
 const _source = FileSource('book.pdf');
 const _identity = 'identity';
 
+/// The colour the screen shows at [position], in [view].
+Future<(int, int, int)> _pixel(
+  WidgetTester tester,
+  Finder view,
+  Offset position,
+) async => (await tester.runAsync(() async {
+  // The capture is of the whole screen.
+  final image = await captureImage(view.evaluate().single);
+  final bytes = (await image.toByteData())!;
+  final i = (position.dy.round() * image.width + position.dx.round()) * 4;
+  image.dispose();
+  return (bytes.getUint8(i), bytes.getUint8(i + 1), bytes.getUint8(i + 2));
+}))!;
+
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   late LibraryDatabase db;
@@ -794,22 +808,9 @@ void main() {
       0,
       const PdfRect(120.6, 580, 120.6, 580),
     )!;
-    // The capture is of the whole screen.
     final onFrame =
         tester.getTopLeft(view) + (frame.topLeft - reader.offset) * reader.zoom;
-    final pixels = (await tester.runAsync(() async {
-      final image = await captureImage(view.evaluate().single);
-      final bytes = await image.toByteData();
-      final width = image.width;
-      image.dispose();
-      return (bytes: bytes!, width: width);
-    }))!;
-    final i = (onFrame.dy.round() * pixels.width + onFrame.dx.round()) * 4;
-    final (r, g, b) = (
-      pixels.bytes.getUint8(i),
-      pixels.bytes.getUint8(i + 1),
-      pixels.bytes.getUint8(i + 2),
-    );
+    final (r, g, b) = await _pixel(tester, view, onFrame);
     expect(r, greaterThan(150));
     expect(g, lessThan(120));
     expect(b, lessThan(120));
@@ -840,6 +841,63 @@ void main() {
     );
     await tester.pump();
     expect(session.annotations.page(0)[stamp.id]!.isLocked, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-NOTE-004 the stylus draws a rectangle on the page, a tap '
+      'on its outline selects it, and undo removes it (#234)', (tester) async {
+    final (:session, :tools, engine: _) = await open(tester);
+    tools
+      ..select(AnnotationTool.shape)
+      ..choosePreset(
+        AnnotationTool.shape,
+        tools
+            .presets(AnnotationTool.shape)
+            .indexWhere((p) => p.shape == ShapeChoice.rectangle),
+      );
+    await tester.pumpAndSettle();
+    final view = find.byType(ReaderView);
+    final reader = tester.widget<ReaderView>(view).controller;
+    Offset at(PdfPoint p) {
+      final rect = reader.documentRect(0, PdfRect(p.x, p.y, p.x, p.y))!;
+      return tester.getTopLeft(view) +
+          (rect.topLeft - reader.offset) * reader.zoom;
+    }
+
+    final pen = await tester.startGesture(
+      at(const PdfPoint(150, 600)),
+      kind: PointerDeviceKind.stylus,
+    );
+    await pen.moveTo(at(const PdfPoint(200, 560)));
+    await pen.moveTo(at(const PdfPoint(300, 500)));
+    await tester.pump();
+    // Autosave waits while the shape is drawn.
+    expect(session.strokeInProgress!(), isTrue);
+    await pen.up();
+    await tester.pumpAndSettle();
+    expect(session.strokeInProgress!(), isFalse);
+    // The page draws it: its left side is blue on the white page.
+    final (r, g, b) = await _pixel(tester, view, at(const PdfPoint(150, 550)));
+    expect(b - r, greaterThan(80));
+    expect(r + g + b, lessThan(600));
+    expect(
+      session.annotations.page(0).values.whereType<ShapeAnnotation>(),
+      hasLength(1),
+    );
+
+    tools.select(AnnotationTool.select);
+    await tester.pumpAndSettle();
+    await tester.tapAt(at(const PdfPoint(150, 550)));
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('lasso-menu')), findsOneWidget);
+
+    await tester.runAsync(session.undo);
+    await tester.pumpAndSettle();
+    expect(
+      session.annotations.page(0).values.whereType<ShapeAnnotation>(),
+      isEmpty,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

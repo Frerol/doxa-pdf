@@ -115,6 +115,9 @@ final class ReaderController {
   /// shows are hidden from the page meanwhile ([hideAnnotations]).
   final eraserPreview = ValueNotifier<EraserPreview?>(null);
 
+  /// The shape being drawn (FR-NOTE-004), on the live stroke's layer.
+  final liveShape = ValueNotifier<Annotation?>(null);
+
   /// The lasso's path, selection box and moving annotations (FR-INK-008),
   /// drawn with the live stroke.
   final lassoOverlay = ValueNotifier<LassoOverlay?>(null);
@@ -1539,6 +1542,7 @@ final class ReaderController {
     liveStroke.dispose();
     eraserCursor.dispose();
     eraserPreview.dispose();
+    liveShape.dispose();
     lassoOverlay.dispose();
     page.dispose();
     history.dispose();
