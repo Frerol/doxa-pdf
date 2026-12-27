@@ -11,6 +11,7 @@ import 'package:flutter/gestures.dart';
 import '../reader/annotation_layer.dart';
 import '../reader/reader_controller.dart';
 import '../reader/reader_view.dart';
+import 'annotation_at.dart' show shapeOutline;
 import 'annotation_tools.dart';
 
 /// Snaps a rotation delta to the nearest 45° step within 6° of it.
@@ -31,10 +32,13 @@ typedef LassoSelection = ({
   List<PdfPoint> box,
 });
 
-/// What the lasso can select: Doxa's ink, sticky notes and stamps that are
-/// shown and not locked (`05-ux-design.md` §7, "Lasso").
+/// What the lasso can select: Doxa's ink, sticky notes, stamps and shapes
+/// that are shown and not locked (`05-ux-design.md` §7, "Lasso").
 bool lassoCanSelect(Annotation a) =>
-    (a is InkAnnotation || a is TextNote || a is StampAnnotation) &&
+    (a is InkAnnotation ||
+        a is TextNote ||
+        a is StampAnnotation ||
+        a is ShapeAnnotation) &&
     a.byDoxa &&
     !a.isHidden &&
     !a.isLocked;
@@ -58,8 +62,8 @@ enum _Drag { lasso, move, resize, rotate, tap }
 /// "Lasso"). It selects Doxa's ink, sticky notes and stamps; text markup
 /// belongs to its text.
 ///
-/// - A drag outside the selection draws a lasso; the ink at least half
-///   inside it, and the notes whose icon's centre and the stamps whose
+/// - A drag outside the selection draws a lasso; the ink and shapes at
+///   least half inside it, and the notes whose icon's centre and the stamps whose
 ///   centre is inside it, are selected, with a box around them. A note keeps its size when the
 ///   selection is resized or turned: only its corner moves.
 /// - A drag inside the box moves the selection, from a corner resizes it
@@ -73,7 +77,11 @@ enum _Drag { lasso, move, resize, rotate, tap }
 /// to [onTap], which selects the annotation there (ink with [select]), and
 /// a tap on nothing clears the selection; the box's handles work as with
 /// the lasso, but a drag elsewhere draws nothing.
-final class LassoInput implements PageInput {
+///
+/// With any tool, or none, the box of a selection and its handles take a
+/// finger, the stylus and the mouse (#234): a finger tap selects with any
+/// tool, so what it selected can be edited at once.
+final class LassoInput implements GrabbingInput {
   LassoInput({
     required this.reader,
     required this.tools,
@@ -127,6 +135,28 @@ final class LassoInput implements PageInput {
         onTap != null && kind == PointerDeviceKind.stylus,
       _ => false,
     };
+  }
+
+  @override
+  bool grabs(Offset position, PointerDeviceKind kind) {
+    final current = selection.value;
+    if (current == null || apply() == null) return false;
+    if (kind != PointerDeviceKind.touch &&
+        kind != PointerDeviceKind.stylus &&
+        kind != PointerDeviceKind.mouse) {
+      return false;
+    }
+    final layout = reader.layout;
+    if (layout == null || layout.pageCount == 0) return false;
+    final document = reader.toDocument(position);
+    if (layout.pageAt(document) != current.page) return false;
+    final user = reader.userPoint(current.page, document);
+    return user != null && _handleAt(current, position, user) != null;
+  }
+
+  @override
+  void letGo() {
+    if (selection.value != null) clear();
   }
 
   @override
@@ -264,8 +294,7 @@ final class LassoInput implements PageInput {
     }
   }
 
-  /// Selects Doxa's ink on [page] at least half inside [path], and the
-  /// notes whose icon's centre is inside it.
+  /// Selects what [lassoCanSelect] on [page] inside [path] ([_points]).
   void _select(int page, List<PdfPoint> path) {
     final chosen = [
       for (final a in reader.annotations.page(page).values)
@@ -287,6 +316,7 @@ final class LassoInput implements PageInput {
     StampAnnotation(:final rect) => [
       PdfPoint((rect.left + rect.right) / 2, (rect.bottom + rect.top) / 2),
     ],
+    final ShapeAnnotation shape => shapeOutline(shape),
     _ => null,
   };
 
@@ -441,26 +471,30 @@ final class LassoInput implements PageInput {
       math.sqrt(math.pow(a.x - b.x, 2) + math.pow(a.y - b.y, 2));
 
   static Annotation _apply(Annotation a, PdfAffine m) {
+    // A rectangle or an ellipse has no angle in the PDF either (/Square,
+    // /Circle), but a quarter turn swaps its sides exactly.
+    final quarter = m.a.abs() < 1e-9 && m.d.abs() < 1e-9;
+    if (a is ShapeAnnotation && !quarter && (m.b != 0 || m.c != 0)) {
+      return a.copyWith(rect: _upright(a.rect, m));
+    }
     // A stamp is never turned (FR-NOTE-006): when the selection turns, it
     // stays upright and keeps its size, and only its centre moves, as a
     // note's corner does. The box around its turned corners would grow at
     // every turn.
     if (a is StampAnnotation && (m.b != 0 || m.c != 0)) {
-      final r = a.rect.normalized();
-      final centre = m.apply(
-        PdfPoint((r.left + r.right) / 2, (r.bottom + r.top) / 2),
-      );
-      final dx = r.width / 2, dy = r.height / 2;
-      return a.copyWith(
-        rect: PdfRect(
-          centre.x - dx,
-          centre.y - dy,
-          centre.x + dx,
-          centre.y + dy,
-        ),
-      );
+      return a.copyWith(rect: _upright(a.rect, m));
     }
     return transformAnnotation(a, m);
+  }
+
+  /// [rect] at its size, with its centre moved by [m].
+  static PdfRect _upright(PdfRect rect, PdfAffine m) {
+    final r = rect.normalized();
+    final centre = m.apply(
+      PdfPoint((r.left + r.right) / 2, (r.bottom + r.top) / 2),
+    );
+    final dx = r.width / 2, dy = r.height / 2;
+    return PdfRect(centre.x - dx, centre.y - dy, centre.x + dx, centre.y + dy);
   }
 
   void _reset() {

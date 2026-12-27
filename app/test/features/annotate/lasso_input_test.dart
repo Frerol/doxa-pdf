@@ -6,6 +6,7 @@ import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/testing.dart';
 import 'package:doxa_pdf/features/annotate/annotation_tools.dart';
 import 'package:doxa_pdf/features/annotate/lasso_input.dart';
+import 'package:doxa_pdf/features/annotate/tool_input.dart';
 import 'package:doxa_pdf/features/reader/annotation_layer.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -429,6 +430,118 @@ void main() {
       );
       expect((now.x - was.x).abs() + (now.y - was.y).abs(), greaterThan(10));
     });
+  });
+
+  group('FR-NOTE-004 rectangles and ellipses (#234)', () {
+    ShapeAnnotation shape(
+      String id,
+      PdfRect rect, {
+      bool byDoxa = true,
+      int flags = Annotation.printFlag,
+    }) => ShapeAnnotation(
+      id: id,
+      pageIndex: 0,
+      kind: ShapeKind.rectangle,
+      rect: rect,
+      width: 2,
+      flags: flags,
+      byDoxa: byDoxa,
+    );
+    final inside = shape('shape', const PdfRect(150, 330, 210, 370));
+
+    testWidgets('the lasso selects shapes at least half inside it, never '
+        'foreign or locked ones', (tester) async {
+      final l = await _setUp(
+        tester,
+        more: [
+          inside,
+          shape(
+            'foreign-shape',
+            const PdfRect(70, 270, 94, 294),
+            byDoxa: false,
+          ),
+          shape(
+            'locked-shape',
+            const PdfRect(70, 360, 94, 384),
+            flags: Annotation.printFlag | Annotation.lockedFlag,
+          ),
+          // Mostly beyond the lasso's right side.
+          shape('edge-shape', const PdfRect(220, 300, 330, 390)),
+        ],
+      );
+      await _drag(tester, l, _around);
+      expect(l.lasso.selection.value!.annotations.map((a) => a.id).toSet(), {
+        'inside',
+        'shape',
+      });
+    });
+
+    /// Turns the selection of [inside] by [degrees]; the shape after it.
+    Future<ShapeAnnotation> turn(WidgetTester tester, double degrees) async {
+      final l = await _setUp(tester, more: [inside]);
+      final ink = l.h.reader.annotations.page(0)['inside']!;
+      l.lasso.select(0, [ink, inside]);
+      await tester.pump();
+      final corners = [
+        for (final p in l.lasso.selection.value!.box) screenOf(l.h.reader, p),
+      ];
+      final handle = lassoRotateHandle(corners);
+      final centre =
+          corners.reduce((a, b) => a + b) / corners.length.toDouble();
+      final arm = handle - centre;
+      l.lasso.start(sampleAt(handle), PointerDeviceKind.stylus);
+      for (var i = 1; i <= 10; i++) {
+        final t = i / 10 * _radians(degrees);
+        l.lasso.update(
+          sampleAt(
+            centre +
+                Offset(
+                  arm.dx * math.cos(t) - arm.dy * math.sin(t),
+                  arm.dx * math.sin(t) + arm.dy * math.cos(t),
+                ),
+          ),
+        );
+      }
+      l.lasso.end();
+      await tester.pump();
+      return l.h.reader.annotations.page(0)['shape']! as ShapeAnnotation;
+    }
+
+    testWidgets('a turn by 45° keeps a shape upright at its size', (
+      tester,
+    ) async {
+      final turned = await turn(tester, 45);
+      expect(turned.rect.width, closeTo(inside.rect.width, 1e-6));
+      expect(turned.rect.height, closeTo(inside.rect.height, 1e-6));
+      expect(turned.rect, isNot(inside.rect));
+    });
+
+    testWidgets('a quarter turn swaps the sides of a shape', (tester) async {
+      final turned = await turn(tester, 90);
+      expect(turned.rect.width, closeTo(inside.rect.height, 1e-6));
+      expect(turned.rect.height, closeTo(inside.rect.width, 1e-6));
+    });
+  });
+
+  testWidgets('with the pen, a stroke outside the box draws and lets the '
+      'selection go; a finger outside it is left to pan (#234)', (
+    tester,
+  ) async {
+    final l = await _setUp(tester);
+    l.h.tools.select(AnnotationTool.pen);
+    final ink = l.h.reader.annotations.page(0)['inside']!;
+    l.lasso.select(0, [ink]);
+    final input = ToolInput([l.h.input, l.lasso]);
+    final outside = screenOf(l.h.reader, const PdfPoint(300, 150));
+    expect(input.grabs(outside, PointerDeviceKind.touch), isFalse);
+    expect(input.accepts(PointerDeviceKind.touch), isFalse);
+    input
+      ..start(sampleAt(outside), PointerDeviceKind.stylus)
+      ..update(sampleAt(outside + const Offset(40, 0)))
+      ..end();
+    await tester.pump();
+    expect(l.lasso.selection.value, isNull);
+    expect(l.h.recorded.single, isA<AddAnnotations>());
   });
 
   testWidgets('a tap outside the box clears the selection', (tester) async {

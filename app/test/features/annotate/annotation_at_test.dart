@@ -116,4 +116,29 @@ void main() {
       isNull,
     );
   });
+
+  for (final kind in ShapeKind.values) {
+    test('FR-NOTE-004 a tap picks a Doxa ${kind.name} by its outline, and '
+        'from inside only when filled', () {
+      ShapeAnnotation shape({int? fill, bool byDoxa = true}) => ShapeAnnotation(
+        id: 'shape',
+        pageIndex: 0,
+        kind: kind,
+        rect: const PdfRect(100, 100, 300, 200),
+        width: 2,
+        fill: fill,
+        byDoxa: byDoxa,
+      );
+      const edge = PdfPoint(100, 150), centre = PdfPoint(200, 150);
+      expect(annotationAt([shape()], edge, 4), isNotNull);
+      expect(annotationAt([shape()], centre, 4), isNull);
+      expect(annotationAt([shape(fill: 0xFFEC99)], centre, 4), isNotNull);
+      expect(annotationAt([shape(byDoxa: false)], edge, 4), isNull);
+      // The corner of the box is on a rectangle, but far from an ellipse.
+      expect(
+        annotationAt([shape()], const PdfPoint(100, 100), 4),
+        kind == ShapeKind.rectangle ? isNotNull : isNull,
+      );
+    });
+  }
 }

@@ -29,6 +29,7 @@ import '../annotate/note_editor.dart';
 import '../annotate/note_input.dart';
 import '../annotate/pen_input.dart';
 import '../annotate/pen_keyboard.dart';
+import '../annotate/shape_input.dart';
 import '../annotate/stamp_input.dart';
 import '../annotate/stamp_preview.dart';
 import '../annotate/tool_glyph.dart';
@@ -264,9 +265,9 @@ class _ReaderPageState extends State<ReaderPage> {
         _showNote(a);
       case TextMarkup(:final id, pageIndex: final page):
         setState(() => _tappedMarkup = (page: page, id: id));
-      case InkAnnotation(isLocked: true) || StampAnnotation(isLocked: true):
+      case final Annotation a when a.isLocked && lockedMenuFor(a):
         setState(() => _lockedInk = (page: a.pageIndex, id: a.id));
-      case InkAnnotation() || StampAnnotation():
+      case InkAnnotation() || StampAnnotation() || ShapeAnnotation():
         _lasso?.select(a.pageIndex, [a]);
       default:
         break;
@@ -398,23 +399,26 @@ class _ReaderPageState extends State<ReaderPage> {
         _lasso?.clear();
         setState(() => _tappedMarkup = (page: page, id: id));
         return true;
-      // The lasso never holds locked ink or stamps: their menu only
-      // unlocks them.
+      // The lasso never holds a locked annotation: its menu only unlocks
+      // it.
       case final Annotation a when a.isLocked && lockedMenuFor(a):
         _selection?.clear();
         _lasso?.clear();
         setState(() => _lockedInk = (page: a.pageIndex, id: a.id));
         return true;
-      case final Annotation a when a is InkAnnotation || a is StampAnnotation:
+      case InkAnnotation() || StampAnnotation() || ShapeAnnotation():
         _selection?.clear();
-        _lasso?.select(a.pageIndex, [a]);
+        _lasso?.select(hit!.pageIndex, [hit]);
         return true;
       default:
-        return false;
+        // A tap on nothing only lets the selection go.
+        if (_lasso?.selection.value == null) return false;
+        _lasso?.clear();
+        return true;
     }
   }
 
-  /// The markup, or Doxa's ink or stamp, a tap at [position] selects, if
+  /// The markup, or Doxa's ink, stamp or shape, a tap at [position] selects, if
   /// any.
   Annotation? _annotationUnder(ReaderController c, Offset position) {
     final layout = c.layout;
@@ -445,6 +449,7 @@ class _ReaderPageState extends State<ReaderPage> {
     if (_tappedMarkup != null || _openNote != null || _lockedInk != null) {
       return true;
     }
+    if (_lasso?.selection.value != null) return true;
     if (noteAt(c, position) != null) return true;
     if (markupNoteAt(c, position) != null) return true;
     if (widget.tools?.active?.kind case ToolKind.note || ToolKind.stamp) {
@@ -598,6 +603,12 @@ class _ReaderPageState extends State<ReaderPage> {
           reader: controller,
           tools: tools,
           apply: () => _recorder(controller),
+        ),
+        ShapeInput(
+          reader: controller,
+          tools: tools,
+          apply: () => _recorder(controller),
+          onTap: (position) => _selectAt(controller, position),
         ),
         _notes = NoteInput(
           reader: controller,
@@ -870,6 +881,7 @@ class _ReaderPageState extends State<ReaderPage> {
         // Autosave waits while a stroke is drawn or the eraser erases.
         strokeInProgress: () =>
             controller.liveStroke.value != null ||
+            controller.liveShape.value != null ||
             controller.eraserCursor.value != null,
         autosave: _autosave,
         backups: OriginalBackupsScope.maybeOf(context),
@@ -932,6 +944,7 @@ class _ReaderPageState extends State<ReaderPage> {
       if (controller.annotationSession case final session?) {
         controller.liveStroke.removeListener(session.onStrokeChanged);
         controller.eraserCursor.removeListener(session.onStrokeChanged);
+        controller.liveShape.removeListener(session.onStrokeChanged);
         setState(() => controller.annotationSession = null);
         widget.onAnnotationSession?.call(null);
         await session.dispose();
@@ -951,6 +964,7 @@ class _ReaderPageState extends State<ReaderPage> {
     setState(() => controller.annotationSession = session);
     controller.liveStroke.addListener(session.onStrokeChanged);
     controller.eraserCursor.addListener(session.onStrokeChanged);
+    controller.liveShape.addListener(session.onStrokeChanged);
     widget.onAnnotationSession?.call(session);
   }
 
@@ -1031,6 +1045,7 @@ class _ReaderPageState extends State<ReaderPage> {
         KeptDocument._(controller, _host!, _documentAutosave, () {
           controller.liveStroke.removeListener(session.onStrokeChanged);
           controller.eraserCursor.removeListener(session.onStrokeChanged);
+          controller.liveShape.removeListener(session.onStrokeChanged);
           controller.dispose();
           return _closeSource(controller);
         }),

@@ -28,22 +28,6 @@ enum AnnotationTool {
   const AnnotationTool(this.kind);
   final ToolKind kind;
 
-  /// The tools the tool row shows, in order. Drawing shapes on the page
-  /// (#234) adds [shape] after [highlighterPen].
-  static const offered = [
-    smartHighlighter,
-    underline,
-    strikeout,
-    squiggly,
-    pen,
-    highlighterPen,
-    eraser,
-    select,
-    lasso,
-    note,
-    stamp,
-  ];
-
   /// Whether the tool leaves wide, translucent marks: its strokes are drawn
   /// with Multiply so the text under them stays readable (FR-INK-004).
   bool get highlights => this == smartHighlighter || this == highlighterPen;

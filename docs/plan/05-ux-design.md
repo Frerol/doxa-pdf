@@ -38,7 +38,7 @@ Move opens Doxa's own folder picker: the library folders on the same storage, th
 | **Expanded** (large tablets, desktop) | Tabs row, annotation toolbar **fixed at the top**, a **side panel docked on the left** (bookmarks, contents, annotations) and a full-screen thumbnail grid (§7). |
 
 ### Annotation toolbar (all sizes)
-`[Smart highlighter] [Underline] [Strikeout] [Squiggly] [Pen] [Highlighter pen] [Eraser] [Select] [Lasso] [Note] [Text box] | [Undo] [Redo] | [Hide ⌃]`
+`[Smart highlighter] [Underline] [Strikeout] [Squiggly] [Pen] [Highlighter pen] [Shapes] [Eraser] [Select] [Lasso] [Note] [Text box] | [Undo] [Redo] | [Hide ⌃]`
 
 The tools and their behaviour are in §7, "Annotation toolbar (maintainer decisions 2026-11-28)".
 
@@ -233,7 +233,7 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
 - **Position:** the tool row sits under the app bar by default. On medium and expanded widths a handle at its end drags it to the **top,
   bottom, left or right** edge, with drop zones shown while dragging; on a side edge it becomes a vertical rail. The edge is remembered.
   Phones keep the row at the top (§7 "Phones").
-- **Tools, in order:** smart highlighter, underline, strikeout, squiggly, pen, highlighter pen, eraser, select, lasso, note, text box; then undo
+- **Tools, in order:** smart highlighter, underline, strikeout, squiggly, pen, highlighter pen, shapes, eraser, select, lasso, note, text box; then undo
   and redo; then a button that folds the row away. Every markup type is its own button, none hide in a submenu.
   - **A finger never annotates** (maintainer decision 2026-11-28): with any tool it scrolls, zooms and selects text, and the
     selection menu marks the text. The stylus (and the mouse on desktop) annotates, so there is no stylus-only switch.
@@ -266,7 +266,8 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
   - The eraser reaches a stroke's visible edge, not only its centreline, so a wide highlighter erases where it is touched.
 - **Select (#280):** a pen tap selects a markup (its menu) or handwriting (the lasso's box and menu); the box's handles move, resize and
   rotate the handwriting, and a tap on nothing clears the selection. With **no tool** chosen the pen writes with the pen's chosen preset;
-  a finger tap near an annotation selects it with any tool (maintainer decisions 2026-12-07/08). The pen's default first preset is blue.
+  a finger tap near an annotation selects it with any tool (maintainer decisions 2026-12-07/08). The box of a selection and its handles take
+  **a finger and the stylus with any tool** (maintainer decision 2026-12-27); a tap or a stroke outside the box lets the selection go. The pen's default first preset is blue.
 - **Lasso (FR-INK-008):** a box with handles to move, resize and **rotate**, and a pop-up with style (recolour, width), copy, delete, and
   **bring forward / send back**. Maintainer decisions (2026-11-29):
   - The lasso selects **ink only** (pen and highlighter pen strokes; notes and text boxes when they come). Text markup belongs to its text
@@ -307,6 +308,11 @@ Every answer to #228's questionnaire was its recommended option, except where th
 **Drawing extras**
 - **Shapes (FR-NOTE-004):** one "Shapes" tool in the row, after the highlighter pen, with line, arrow, rectangle and ellipse as its
   presets. No fill by default; the style panel offers a fill in the light highlighter colours, with opacity.
+  - A drag of the stylus or the mouse draws the shape, shown live; a finger still scrolls. The tool stays on.
+  - A tap selects a shape by its outline, and from inside only when it has a fill, so the text inside an empty box stays reachable.
+  - Shapes are drawn under the ink. The eraser removes a shape whole, by its outline: handwriting over a fill can be erased without it.
+  - The lasso turns lines and arrows like ink. Rectangles and ellipses have no angle in the PDF: they stay upright, and a quarter turn swaps
+    their sides.
 - **Shape recognition (FR-INK-010):** holding the pen still for **0.5 s** at the end of a stroke turns it into the shape, with a short
   vibration; on by default, switched in the pen's style panel.
 - **Stamps (FR-NOTE-006):** a "Stamp" button after the text box; ✓, ✗, ? and ! as its presets; "Important", "Review" and the user's text

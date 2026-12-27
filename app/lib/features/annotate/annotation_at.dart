@@ -12,8 +12,10 @@ import 'markup_input.dart' show quadDistance;
 /// their page. Text markup counts from its quads; Doxa's ink from the
 /// visible edge of its strokes, locked or not: a tap on locked ink opens
 /// the menu that unlocks it (FR-ANNO-008), though the lasso never holds
-/// it; Doxa's stamps from anywhere inside their rectangle. Of annotations at the same distance (the tap inside several), the
-/// last, which is drawn on top.
+/// it; Doxa's stamps from anywhere inside their rectangle; Doxa's shapes
+/// from their outline, and from inside when they are filled. Of annotations
+/// at the same distance (the tap inside several), the last, which is drawn
+/// on top.
 Annotation? annotationAt(
   List<Annotation> annotations,
   PdfPoint point,
@@ -56,8 +58,62 @@ double? _distance(Annotation annotation, PdfPoint point) {
       final dx = math.max(0.0, math.max(r.left - point.x, point.x - r.right));
       final dy = math.max(0.0, math.max(r.bottom - point.y, point.y - r.top));
       return math.sqrt(dx * dx + dy * dy);
+    // Inside an unfilled shape is the page's own text (FR-NOTE-004).
+    case ShapeAnnotation(byDoxa: true, :final fill):
+      if (fill != null && polygonContains(shapeOutline(annotation), point)) {
+        return 0;
+      }
+      return shapeOutlineDistance(annotation, point);
     default:
       return null;
+  }
+}
+
+/// Distance from [point] to the visible edge of the outline of [shape], in
+/// PDF user space; its fill does not count.
+double shapeOutlineDistance(ShapeAnnotation shape, PdfPoint point) {
+  final outline = shapeOutline(shape);
+  final centre = distanceToPolyline(point.x, point.y, [
+    for (final p in [...outline, outline.first]) InkSample(p.x, p.y, 0, 0),
+  ]);
+  return math.max(0, centre - shape.width / 2);
+}
+
+/// Points along the middle of the outline of [shape], in order and evenly
+/// spread, in PDF user space.
+List<PdfPoint> shapeOutline(ShapeAnnotation shape) {
+  const perSide = 16;
+  final r = shape.rect.normalized();
+  final inset = shape.width / 2;
+  final left = r.left + inset, right = r.right - inset;
+  final bottom = r.bottom + inset, top = r.top - inset;
+  switch (shape.kind) {
+    case ShapeKind.rectangle:
+      final corners = [
+        PdfPoint(left, bottom),
+        PdfPoint(right, bottom),
+        PdfPoint(right, top),
+        PdfPoint(left, top),
+      ];
+      return [
+        for (final (i, a) in corners.indexed)
+          for (var step = 0; step < perSide; step++)
+            PdfPoint(
+              a.x + (corners[(i + 1) % 4].x - a.x) * step / perSide,
+              a.y + (corners[(i + 1) % 4].y - a.y) * step / perSide,
+            ),
+      ];
+    case ShapeKind.ellipse:
+      const count = 4 * perSide;
+      return [
+        for (var i = 0; i < count; i++)
+          PdfPoint(
+            (left + right) / 2 +
+                (right - left) / 2 * math.cos(2 * math.pi * i / count),
+            (bottom + top) / 2 +
+                (top - bottom) / 2 * math.sin(2 * math.pi * i / count),
+          ),
+      ];
   }
 }
 

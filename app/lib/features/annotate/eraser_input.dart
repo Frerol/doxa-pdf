@@ -9,7 +9,7 @@ import 'package:flutter/gestures.dart';
 
 import '../reader/reader_controller.dart';
 import '../reader/reader_view.dart';
-import 'annotation_at.dart' show arrowHeadDistance;
+import 'annotation_at.dart' show arrowHeadDistance, shapeOutlineDistance;
 import 'annotation_tools.dart';
 import 'markup_input.dart' show quadContains;
 
@@ -23,8 +23,9 @@ import 'markup_input.dart' show quadContains;
 /// ([ReaderController.eraserCursor]). When the pen lifts, the gesture is
 /// recorded as one command (one undo step).
 ///
-/// - Partial: cuts the touched strokes where the eraser passes. Lines and
-///   arrows are removed whole in either mode.
+/// - Partial: cuts the touched strokes where the eraser passes. Shapes
+///   (FR-NOTE-004) are removed whole in either mode, where the eraser meets
+///   their outline: handwriting over a fill can be erased without it.
 /// - Whole stroke: removes each touched stroke, so after a partial pass it
 ///   takes the piece that was left, not the strokes that join it in the
 ///   same annotation (a handwritten word is one annotation, FR-INK-011).
@@ -200,7 +201,7 @@ final class EraserInput implements PageInput {
     Map<String, Annotation?> working,
   ) {
     final erasures = <StrokeErasure>[];
-    final markups = <Annotation>[];
+    final removed = <Annotation>[];
     for (final MapEntry(key: id, value: before) in original.entries) {
       switch (before) {
         case InkAnnotation():
@@ -208,12 +209,12 @@ final class EraserInput implements PageInput {
             StrokeErasure(before: before, after: working[id] as InkAnnotation?),
           );
         default:
-          markups.add(before);
+          removed.add(before);
       }
     }
     final commands = [
       if (erasures.isNotEmpty) EraseStrokeSegments(erasures),
-      if (markups.isNotEmpty) DeleteAnnotations(markups),
+      if (removed.isNotEmpty) DeleteAnnotations(removed),
     ];
     return switch (commands) {
       [] => null,
@@ -254,6 +255,13 @@ final class EraserInput implements PageInput {
             preset.eraserMode,
           );
           if (!identical(after, annotation)) changes[annotation.id] = after;
+        case ShapeAnnotation():
+          final bounds = annotation.rect.inflate(radius);
+          if (centres
+              .where(bounds.contains)
+              .any((p) => shapeOutlineDistance(annotation, p) < radius)) {
+            changes[annotation.id] = null;
+          }
         case TextMarkup() when !preset.inkOnly:
           final bounds = annotation.rect.inflate(radius);
           final nearby = centres.where(bounds.contains).toList();
