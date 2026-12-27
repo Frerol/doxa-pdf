@@ -770,6 +770,13 @@ final class AnnotationTools extends ChangeNotifier {
     _settingsChanged();
   }
 
+  /// Adds a selection's colour to the same history as preset colours.
+  void rememberColour(int colour) {
+    if (_recent.firstOrNull == colour) return;
+    _remember(colour);
+    notifyListeners();
+  }
+
   void _remember(int colour) {
     _recent
       ..remove(colour)
