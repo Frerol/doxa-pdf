@@ -208,6 +208,33 @@ void main() {
     }
   });
 
+  testWidgets('FR-INK-010 FR-NOTE-013 a held triangle becomes one, level '
+      'when its base almost is', (tester) async {
+    final p = await _setUp(tester);
+    for (final (degrees, level) in [(5.0, true), (20.0, false)]) {
+      p.h.recorded.clear();
+      final t = degrees * math.pi / 180;
+      final corners = [
+        for (final (x, y) in [(-80, -50), (80, -50), (0, 70)])
+          PdfPoint(
+            200 + x * math.cos(t) - y * math.sin(t),
+            300 + x * math.sin(t) + y * math.cos(t),
+          ),
+      ];
+      await _draw(tester, p, [
+        for (var i = 0; i < 3; i++) ...path(corners[i], corners[(i + 1) % 3]),
+      ]);
+      await _hold(tester);
+      await _lift(tester, p);
+      final ink = _added(p.h.recorded.single) as InkAnnotation;
+      expect(ink.shape, InkShape.polygon);
+      final points = ink.strokes.single.points;
+      expect(points, hasLength(3));
+      final ys = points.map((q) => q.y).toList()..sort();
+      expect(ys[1] - ys[0], level ? closeTo(0, 0.01) : greaterThan(40));
+    }
+  });
+
   testWidgets('FR-INK-010 a trembling pen still rests; one that moves on '
       'does not', (tester) async {
     final p = await _setUp(tester);

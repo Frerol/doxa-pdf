@@ -114,7 +114,8 @@ InkAnnotation inkShape(
 
 /// The annotation for a stroke recognized as [shape] (FR-INK-010), in the
 /// style of [preset]. A rectangle or an ellipse drawn at a slant is a
-/// polygon, which keeps its angle: `/Square` and `/Circle` have none.
+/// polygon, which keeps its angle: `/Square` and `/Circle` have none. So is
+/// a triangle, levelled when one of its sides almost is.
 Annotation? recognizedAnnotation(
   ToolPreset preset,
   int page,
@@ -160,6 +161,7 @@ Annotation? recognizedAnnotation(
           ),
       ],
     ),
+    TriangleShape(:final corners) => _levelled(corners),
     // Always upright.
     LineShape() || ArrowShape() => (const PdfPoint(0, 0), 0, const []),
   };
@@ -179,6 +181,32 @@ Annotation? recognizedAnnotation(
   );
 }
 
+/// A side of a drawn triangle that leans less than this is made level, in
+/// radians (7.5°): less than for a rectangle, as one side of any triangle
+/// is within 30° of level.
+const maxTriangleLean = math.pi / 24;
+
+/// The centre of the triangle, the turn that levels its most level side when
+/// that is within [maxTriangleLean], and the corners around the centre.
+(PdfPoint, double, List<PdfPoint>) _levelled(List<PdfPoint> corners) {
+  var lean = math.pi;
+  for (final (i, a) in corners.indexed) {
+    final b = corners[(i + 1) % corners.length];
+    final angle = math.atan2(b.y - a.y, b.x - a.x);
+    final off = angle - (angle / math.pi).round() * math.pi;
+    if (off.abs() < lean.abs()) lean = off;
+  }
+  final centre = PdfPoint(
+    corners.map((p) => p.x).reduce((a, b) => a + b) / corners.length,
+    corners.map((p) => p.y).reduce((a, b) => a + b) / corners.length,
+  );
+  return (
+    centre,
+    lean.abs() <= maxTriangleLean ? -lean : 0,
+    [for (final p in corners) PdfPoint(p.x - centre.x, p.y - centre.y)],
+  );
+}
+
 /// How far a drawn rectangle or ellipse may lean and still be made upright,
 /// in radians (15°).
 const maxShapeLean = math.pi / 12;
@@ -188,7 +216,8 @@ const maxShapeLean = math.pi / 12;
 const roundEllipse = 0.7;
 
 /// The shape a stroke was recognized as (FR-INK-010) as the shape tool
-/// would draw it: which one, and between which points. Null for a rectangle
+/// would draw it: which one, and between which points. Null for a triangle,
+/// which has corners of its own, and for a rectangle
 /// or an ellipse drawn at a slant: an upright one would not be what was
 /// drawn.
 ({ShapeChoice shape, PdfPoint a, PdfPoint b})? uprightShape(
@@ -208,6 +237,8 @@ const roundEllipse = 0.7;
       // The angle is within 45° of level: the sides are swapped to match.
       if (angle.abs() > maxShapeLean) return null;
       return _around(ShapeChoice.rectangle, centre, halfWidth, halfHeight);
+    case TriangleShape():
+      return null;
     case EllipseShape(:final centre, :final rx, :final ry, :final angle):
       const quarter = math.pi / 2;
       final lean = (angle - (angle / quarter).round() * quarter).abs();

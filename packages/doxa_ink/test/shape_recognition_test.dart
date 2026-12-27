@@ -304,7 +304,49 @@ void main() {
       expect(recognizeShape(stroke(leaning)), isA<RectangleShape>());
     });
 
-    test('a triangle, a tick and a figure of eight stay ink', () {
+    test('a triangle keeps its corners, whatever its angles, also when they '
+        'are rounded or the ends do not meet', () {
+      const sharp = [PdfPoint(0, 0), PdfPoint(100, 0), PdfPoint(50, 87)];
+      const flat = [PdfPoint(0, 0), PdfPoint(150, 0), PdfPoint(75, 45)];
+      const right = [PdfPoint(0, 0), PdfPoint(100, 0), PdfPoint(0, 100)];
+      const rounded = [
+        PdfPoint(12, 0),
+        PdfPoint(88, 0),
+        PdfPoint(94, 10),
+        PdfPoint(56, 77),
+        PdfPoint(44, 77),
+        PdfPoint(6, 10),
+        PdfPoint(12, 0),
+      ];
+      const open = [
+        PdfPoint(8, 14),
+        PdfPoint(50, 87),
+        PdfPoint(100, 0),
+        PdfPoint(12, 0),
+      ];
+      for (final (drawn, corners) in [
+        ([...sharp, sharp.first], sharp),
+        ([...flat, flat.first], flat),
+        ([...right, right.first], right),
+        (rounded, sharp),
+        (open, sharp),
+      ]) {
+        final shape = recognizeShape(stroke(drawn))! as TriangleShape;
+        for (final corner in corners) {
+          final nearest = shape.corners
+              .map(
+                (c) => math.sqrt(
+                  math.pow(c.x - corner.x, 2) + math.pow(c.y - corner.y, 2),
+                ),
+              )
+              .reduce(math.min);
+          expect(nearest, lessThan(7), reason: '$corner of $corners');
+        }
+      }
+    });
+
+    test('a star, a tick, a trapezium and a figure of eight are not '
+        'triangles', () {
       final eight = [
         for (var i = 0; i <= 40; i++)
           PdfPoint(
@@ -314,12 +356,13 @@ void main() {
       ];
       for (final (name, points) in [
         (
-          'triangle',
-          const [
-            PdfPoint(0, 0),
-            PdfPoint(100, 0),
-            PdfPoint(50, 87),
-            PdfPoint(0, 0),
+          'star',
+          [
+            for (var i = 0; i <= 10; i++)
+              PdfPoint(
+                100 + (i.isEven ? 60 : 25) * math.cos(i * math.pi / 5),
+                100 + (i.isEven ? 60 : 25) * math.sin(i * math.pi / 5),
+              ),
           ],
         ),
         ('tick', const [PdfPoint(0, 20), PdfPoint(12, 0), PdfPoint(45, 60)]),
@@ -327,6 +370,14 @@ void main() {
       ]) {
         expect(recognizeShape(stroke(points)), isNull, reason: name);
       }
+      const trapezium = [
+        PdfPoint(0, 0),
+        PdfPoint(100, 0),
+        PdfPoint(75, 60),
+        PdfPoint(25, 60),
+        PdfPoint(0, 0),
+      ];
+      expect(recognizeShape(stroke(trapezium)), isNot(isA<TriangleShape>()));
     });
 
     test('a tiny or broken stroke is not a shape', () {
