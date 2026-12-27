@@ -1,6 +1,6 @@
 # ADR-0018 — Writing the document outline after PDFium's full save
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer decision 2026-12-27)
 - **Date:** 2026-11-30
 
 ## Context
