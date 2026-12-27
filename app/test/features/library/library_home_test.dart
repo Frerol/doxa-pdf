@@ -1501,8 +1501,8 @@ void main() {
     );
 
     for (final (name, signatures, message) in [
-      ('signed', 1, 'digitally signed'),
-      ('read-only', 0, 'This PDF cannot be changed'),
+      ('signed', 1, 'digital signature'),
+      ('read-only', 0, 'This PDF is read-only'),
     ]) {
       _SavePlatform install() {
         final previous = DoxaPlatformPlatform.instance;

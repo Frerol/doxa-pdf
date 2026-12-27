@@ -1136,8 +1136,8 @@
   "annotationClosePrompt": "Save changes before closing this tab?",
   "annotationSaveFailed": "Could not save the annotations.",
   "annotationEditFailed": "Could not apply the annotation changes.",
-  "annotationReadOnly": "This PDF cannot be changed. Your changes are kept; save a copy to have them in a PDF.",
-  "annotationSigned": "This PDF is digitally signed, and saving to it would invalidate the signature. Your changes are kept; save a copy to have them in a PDF.",
+  "annotationReadOnly": "This PDF is read-only. Your changes can be saved in a copy.",
+  "annotationSigned": "Saving would invalidate this PDF's digital signature. Your changes can be saved in a copy.",
   "@annotationSkipped": {
     "placeholders": {
       "count": {
