@@ -14,11 +14,17 @@ import '../reader/reader_view.dart';
 import 'annotation_at.dart' show shapeOutline;
 import 'annotation_tools.dart';
 
-/// Snaps a rotation delta to the nearest 45° step within 6° of it.
-double snapRotation(double radians, {double tolerance = 6 * math.pi / 180}) {
+/// How near an angle must be to a 45° step to take it, in radians (3°), so
+/// that a slight slant is still possible (maintainer decision 2026-12-27).
+const snapTolerance = math.pi / 60;
+
+/// Snaps an angle, of a selection being turned or of a line, to the nearest
+/// 45° step within [snapTolerance] of it.
+double snapRotation(double radians) {
   const step = math.pi / 4;
   final nearest = (radians / step).round() * step;
-  return radians >= nearest - tolerance && radians <= nearest + tolerance
+  return radians >= nearest - snapTolerance &&
+          radians <= nearest + snapTolerance
       ? nearest
       : radians;
 }

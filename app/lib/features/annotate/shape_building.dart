@@ -12,18 +12,13 @@ import 'lasso_input.dart' show snapRotation;
 /// PDF points.
 const minShapeSize = 1.0;
 
-/// How near a line must be to an angle to take it, in radians (3°): less
-/// than a selection being turned, so that a slight slant can still be drawn
-/// (maintainer decision 2026-12-27).
-const lineSnap = math.pi / 60;
-
 /// The end of a line from [a] to [b], level, upright or at 45° when it is
-/// within [lineSnap] of it. It stays inside the box of the two points, and so
-/// on their page.
+/// nearly so ([snapRotation]). It stays inside the box of the two points, and
+/// so on their page.
 PdfPoint snapLineEnd(PdfPoint a, PdfPoint b) {
   final dx = b.x - a.x, dy = b.y - a.y;
   final angle = math.atan2(dy, dx);
-  final snapped = snapRotation(angle, tolerance: lineSnap);
+  final snapped = snapRotation(angle);
   if (snapped == angle) return b;
   if ((snapped / (math.pi / 4)).round().isOdd) {
     final side = math.min(dx.abs(), dy.abs());
@@ -34,7 +29,8 @@ PdfPoint snapLineEnd(PdfPoint a, PdfPoint b) {
 
 /// The shape of [preset] from [a] to [b] (FR-NOTE-004), in PDF user space
 /// of [page], or null while it is too small. A line or an arrow points at
-/// [b], snapped by [snapLineEnd]; a rectangle or an ellipse has the middle of its outline on both.
+/// [b], snapped by [snapLineEnd]; a rectangle or an ellipse has the middle of
+/// its outline on both.
 Annotation? shapeBetween(
   ToolPreset preset,
   int page,
