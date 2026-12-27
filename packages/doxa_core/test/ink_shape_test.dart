@@ -140,29 +140,84 @@ void main() {
     });
 
     test('head grows with width and fits in both short arrows and bounds', () {
-      final thin = arrowHead(tail, tip, 0.2)!;
-      final thinner = arrowHead(tail, tip, 0.1)!;
-      final thick = arrowHead(tail, tip, 4)!;
+      final thin = arrowGeometry(tail, tip, 0.2)!;
+      final thinner = arrowGeometry(tail, tip, 0.1)!;
+      final thick = arrowGeometry(tail, tip, 4)!;
       expect(thin.shaftEnd.x, closeTo(thinner.shaftEnd.x, 1e-9));
       expect(thick.shaftEnd.x, lessThan(thin.shaftEnd.x));
       expect(
-        thick.left.y - thick.right.y,
-        greaterThan(thin.left.y - thin.right.y),
+        thick.contours.single[2].y - thick.contours.single[1].y,
+        greaterThan(thin.contours.single[2].y - thin.contours.single[1].y),
       );
 
       const near = PdfPoint(11, 20);
-      final short = arrowHead(tail, near, 4)!;
+      final short = arrowGeometry(tail, near, 4)!;
       expect(
         near.x - short.shaftEnd.x,
         lessThanOrEqualTo((near.x - tail.x) / 2),
       );
       expect(short.shaftEnd.x, lessThan(near.x));
-      expect(arrowHead(tail, tail, 4), isNull);
+      expect(arrowGeometry(tail, tail, 4), isNull);
 
       final arrow = ink(InkShape.arrow);
-      final head = arrowHead(tail, tip, arrow.width)!;
-      for (final point in [head.tip, head.left, head.right]) {
+      final head = arrowGeometry(tail, tip, arrow.width)!;
+      for (final point in head.contours.single) {
         expect(arrow.rect.contains(point), isTrue);
+      }
+    });
+
+    test('arrow tips survive the journal and fit at every orientation', () {
+      for (final arrowTip in ArrowTip.values) {
+        for (final bothEnds in [false, true]) {
+          final arrow = ink(InkShape.arrow)
+              .copyWith(arrowTip: arrowTip, bothEnds: bothEnds);
+          final json = AnnotationJson.encode(arrow);
+          expect(
+            json['arrowTip'],
+            arrowTip == ArrowTip.filled ? null : arrowTip.name,
+          );
+          expect(json['bothEnds'], bothEnds ? true : null);
+          expect(AnnotationJson.decode(json), arrow);
+          final unknown = AnnotationJson.decode({
+            ...json,
+            'arrowTip': 'future',
+          }) as InkAnnotation;
+          expect(unknown.arrowTip, ArrowTip.filled);
+          final moved = translateAnnotation(arrow, 3, 5) as InkAnnotation;
+          for (final angle in [0.0, math.pi / 5, -math.pi / 2]) {
+            for (final scale in [1.0, 0.01]) {
+              final transformed = transformAnnotation(
+                moved.copyWith(
+                  strokes: [
+                    InkStroke([
+                      tail,
+                      PdfPoint(tail.x + (tip.x - tail.x) * scale, tail.y),
+                    ]),
+                  ],
+                ),
+                PdfAffine.rotation(angle, tail),
+              ) as InkAnnotation;
+              expect(transformed.arrowTip, arrowTip);
+              expect(transformed.bothEnds, bothEnds);
+              final [a, b] = transformed.strokes.single.points;
+              final geometry = arrowGeometry(
+                a,
+                b,
+                transformed.width,
+                arrowTip: arrowTip,
+                bothEnds: bothEnds,
+              )!;
+              expect(geometry.contours, hasLength(bothEnds ? 2 : 1));
+              for (final point in [
+                geometry.shaftStart,
+                geometry.shaftEnd,
+                ...geometry.contours.expand((head) => head),
+              ]) {
+                expect(transformed.rect.contains(point), isTrue);
+              }
+            }
+          }
+        }
       }
     });
 
@@ -183,9 +238,30 @@ void main() {
       expect(to.x, closeTo(from.x, 1e-9));
       expect(to.y - from.y, closeTo(2 * (tip.x - tail.x), 1e-9));
       expect(transformed.width, closeTo(2 * original.width, 1e-9));
-      final head = arrowHead(from, to, transformed.width)!;
-      expect(transformed.rect.contains(head.left), isTrue);
-      expect(transformed.rect.contains(head.right), isTrue);
+      final head = arrowGeometry(from, to, transformed.width)!;
+      for (final point in head.contours.single) {
+        expect(transformed.rect.contains(point), isTrue);
+      }
     });
+  });
+
+  test('FR-NOTE-014 an open tip leaves a gap between its barbs and the shaft, '
+      'at thin and thick widths', () {
+    for (final width in [1.0, 5.0, 12.0]) {
+      final arrow = arrowGeometry(
+        const PdfPoint(0, 0),
+        const PdfPoint(200, 0),
+        width,
+        arrowTip: ArrowTip.open,
+      )!;
+      final head = arrow.contours.single;
+      final back = head.map((p) => p.x).reduce(math.min);
+      // At the back of the head, the inner side of a barb.
+      final inner = head
+          .where((p) => (p.x - back).abs() < 1e-6 && p.y > 0)
+          .map((p) => p.y)
+          .reduce(math.min);
+      expect(inner - width / 2, greaterThan(width));
+    }
   });
 }

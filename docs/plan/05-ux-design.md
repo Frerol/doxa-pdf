@@ -308,8 +308,8 @@ Every answer to #228's questionnaire was its recommended option, except where th
 
 **Drawing extras**
 - **Shapes (FR-NOTE-004, FR-NOTE-013):** one "Shapes" tool in the row, after the highlighter pen. Its options show every shape (maintainer
-  decision 2026-12-27): line, arrow, polyline, rectangle, ellipse and cloud, and a menu with triangle, diamond, trapezium, pentagon, hexagon,
-  heptagon and octagon, whose button shows the one used last. Each shape keeps its own style. No fill by default; the style panel offers a
+  decision 2026-12-27): line, polyline, rectangle, ellipse and cloud; a menu of arrows (filled, open, circle and bar tips, on one end or both; FR-NOTE-014); and a menu with triangle, diamond, trapezium, pentagon, hexagon,
+  heptagon and octagon, each menu's button showing the one used last. Each shape keeps its own style. No fill by default; the style panel offers a
   fill in the light highlighter colours, with opacity.
   - A drag of the stylus or the mouse draws the shape, shown live; a finger still scrolls. The tool stays on.
   - **Polyline:** each press of the stylus adds a corner. A tap on the last corner (a dot) finishes the line, one on the first (a ring) closes

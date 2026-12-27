@@ -119,6 +119,21 @@ void main() {
     });
   }
 
+  testWidgets('FR-NOTE-014 a drag draws an arrow with the tip and the ends '
+      'of its choice', (tester) async {
+    for (final choice in ShapeChoice.arrows) {
+      final s = await _setUp(tester, choice);
+      _press(s, const PdfPoint(100, 200));
+      _moveTo(s, const PdfPoint(300, 200));
+      s.input.end();
+      await tester.pump();
+      final ink = _added(s) as InkAnnotation;
+      expect(ink.shape, InkShape.arrow);
+      expect(ink.arrowTip, choice.arrowTip);
+      expect(ink.bothEnds, choice.bothEnds);
+    }
+  });
+
   testWidgets('FR-NOTE-013 a drag in any direction draws a polygon in its '
       'box, with the preset\'s style and fill', (tester) async {
     final s = await _setUp(tester, ShapeChoice.pentagon);

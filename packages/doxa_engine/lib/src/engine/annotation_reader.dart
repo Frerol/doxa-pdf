@@ -208,6 +208,16 @@ final class AnnotationReader {
       final styleName = byDoxa ? _string(annot, DoxaMarker.lineStyleKey) : null;
       return InkAnnotation(
         shape: shape,
+        arrowTip: shape == InkShape.arrow
+            ? ArrowTip.values.asNameMap()[_string(
+                    annot,
+                    DoxaMarker.arrowTipKey,
+                  )] ??
+                  ArrowTip.filled
+            : ArrowTip.filled,
+        bothEnds:
+            shape == InkShape.arrow &&
+            _string(annot, DoxaMarker.arrowEndsKey) == 'both',
         fill: shape == InkShape.polygon
             ? _hex(annot, DoxaMarker.fillKey)
             : null,

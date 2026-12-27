@@ -704,8 +704,8 @@ class PresetStrip extends StatelessWidget {
   }
 }
 
-/// The shapes the shape tool draws, with the polygons in a menu (maintainer
-/// decision 2026-12-27). Each shape keeps its own style.
+/// The shapes the shape tool draws, with the arrows and the polygons in
+/// menus (maintainer decisions 2026-12-27). Each shape keeps its own style.
 class _ShapeStrip extends StatelessWidget {
   const _ShapeStrip({required this.tools, required this.axis});
 
@@ -717,85 +717,122 @@ class _ShapeStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final colours = Theme.of(context).colorScheme;
-    final presets = tools.presets(_tool);
-    final chosen = tools.chosenIndex(_tool);
-    final polygonIndex = tools.lastPolygon.index;
+    final [line, ...others] = ShapeChoice.direct;
     return Flex(
       direction: axis,
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final shape in ShapeChoice.direct)
-          Tooltip(
-            message: shapeLabel(l10n, shape),
-            excludeFromSemantics: true,
-            child: _PresetButton(
-              key: ValueKey('preset-shape-${shape.index}'),
-              tool: _tool,
-              preset: presets[shape.index],
-              index: shape.index,
-              label: shapeLabel(l10n, shape),
-              chosen: shape.index == chosen,
-              onTap: () {
-                if (shape.index != chosen) {
-                  return tools.choosePreset(_tool, shape.index);
-                }
-                unawaited(
-                  showPresetStylePanel(
-                    context,
-                    tools: tools,
-                    tool: _tool,
-                    index: chosen,
-                  ),
-                );
-              },
-            ),
-          ),
-        MenuAnchor(
-          menuChildren: [
-            for (final shape in ShapeChoice.polygons)
-              MenuItemButton(
-                key: ValueKey('polygon-${shape.name}'),
-                leadingIcon: SizedBox.square(
-                  dimension: 22,
-                  child: CustomPaint(
-                    painter: ShapePreviewPainter.of(presets[shape.index]),
-                  ),
-                ),
-                onPressed: () => tools.choosePreset(_tool, shape.index),
-                child: Text(shapeLabel(l10n, shape)),
-              ),
-          ],
-          builder: (context, menu, _) => Tooltip(
-            message: l10n.shapePolygons,
-            excludeFromSemantics: true,
-            child: Stack(
-              alignment: Alignment.bottomRight,
-              children: [
-                _PresetButton(
-                  key: const ValueKey('shape-polygons'),
-                  tool: _tool,
-                  preset: presets[polygonIndex],
-                  index: polygonIndex,
-                  label:
-                      '${l10n.shapePolygons}: '
-                      '${shapeLabel(l10n, tools.lastPolygon)}',
-                  chosen: polygonIndex == chosen,
-                  onTap: () => menu.isOpen ? menu.close() : menu.open(),
-                ),
-                // Tells that it opens a menu.
-                IgnorePointer(
-                  child: Icon(
-                    TablerIcons.chevronDown,
-                    size: 12,
-                    color: colours.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
+        _direct(context, line),
+        _ShapeMenu(
+          key: const ValueKey('shape-arrows'),
+          tools: tools,
+          label: l10n.shapeArrows,
+          shapes: ShapeChoice.arrows,
+          shown: tools.lastArrow,
+        ),
+        for (final shape in others) _direct(context, shape),
+        _ShapeMenu(
+          key: const ValueKey('shape-polygons'),
+          tools: tools,
+          label: l10n.shapePolygons,
+          shapes: ShapeChoice.polygons,
+          shown: tools.lastPolygon,
         ),
       ],
+    );
+  }
+
+  Widget _direct(BuildContext context, ShapeChoice shape) {
+    final label = shapeLabel(AppLocalizations.of(context), shape);
+    final chosen = tools.chosenIndex(_tool) == shape.index;
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: _PresetButton(
+        key: ValueKey('preset-shape-${shape.index}'),
+        tool: _tool,
+        preset: tools.presets(_tool)[shape.index],
+        index: shape.index,
+        label: label,
+        chosen: chosen,
+        onTap: () {
+          if (!chosen) return tools.choosePreset(_tool, shape.index);
+          unawaited(
+            showPresetStylePanel(
+              context,
+              tools: tools,
+              tool: _tool,
+              index: shape.index,
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A button of the shape bar that opens a menu of [shapes] and looks like
+/// [shown], the one chosen last.
+class _ShapeMenu extends StatelessWidget {
+  const _ShapeMenu({
+    super.key,
+    required this.tools,
+    required this.label,
+    required this.shapes,
+    required this.shown,
+  });
+
+  final AnnotationTools tools;
+  final String label;
+  final List<ShapeChoice> shapes;
+  final ShapeChoice shown;
+
+  static const _tool = AnnotationTool.shape;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final presets = tools.presets(_tool);
+    return MenuAnchor(
+      menuChildren: [
+        for (final shape in shapes)
+          MenuItemButton(
+            key: ValueKey('shape-${shape.name}'),
+            leadingIcon: SizedBox.square(
+              dimension: 22,
+              child: CustomPaint(
+                painter: ShapePreviewPainter.of(presets[shape.index]),
+              ),
+            ),
+            onPressed: () => tools.choosePreset(_tool, shape.index),
+            child: Text(shapeLabel(l10n, shape)),
+          ),
+      ],
+      builder: (context, menu, _) => Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: Stack(
+          alignment: Alignment.bottomRight,
+          children: [
+            _PresetButton(
+              tool: _tool,
+              preset: presets[shown.index],
+              index: shown.index,
+              label: '$label: ${shapeLabel(l10n, shown)}',
+              chosen: tools.chosenIndex(_tool) == shown.index,
+              onTap: () => menu.isOpen ? menu.close() : menu.open(),
+            ),
+            // Tells that it opens a menu.
+            IgnorePointer(
+              child: Icon(
+                TablerIcons.chevronDown,
+                size: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

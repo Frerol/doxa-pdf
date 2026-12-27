@@ -75,6 +75,25 @@ void main() {
     expect(annotationAt([arrow], point, 0), arrow);
   });
 
+  test('FR-NOTE-004 a tail head can be selected and erased', () {
+    for (final (tip, point) in [
+      (ArrowTip.filled, const PdfPoint(27, 60)),
+      (ArrowTip.open, const PdfPoint(27, 60)),
+      (ArrowTip.circle, const PdfPoint(0, 60)),
+      (ArrowTip.bar, const PdfPoint(0, 60)),
+    ]) {
+      final single = ink(
+        'arrow',
+        50,
+        width: 10,
+      ).copyWith(shape: () => InkShape.arrow, arrowTip: tip);
+      final double = single.copyWith(bothEnds: true);
+      expect(annotationAt([single], point, 0), isNull, reason: tip.name);
+      expect(annotationAt([double], point, 0), double, reason: tip.name);
+      expect(arrowHeadDistance(double, point), 0, reason: tip.name);
+    }
+  });
+
   test('#280 the nearer of markup and ink wins', () {
     final line = markup('markup', const PdfRect(0, 0, 100, 10));
     final writing = ink('ink', 20);

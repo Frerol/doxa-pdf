@@ -91,6 +91,13 @@ String shapeLabel(AppLocalizations l10n, ShapeChoice choice) =>
       ShapeChoice.cloud => l10n.shapeCloud,
       ShapeChoice.polyline => l10n.reviewKindPolyline,
       ShapeChoice.triangle => l10n.shapeTriangle,
+      ShapeChoice.arrowOpen => l10n.shapeArrowOpen,
+      ShapeChoice.arrowCircle => l10n.shapeArrowCircle,
+      ShapeChoice.arrowBar => l10n.shapeArrowBar,
+      ShapeChoice.arrowBoth => l10n.shapeArrowBoth,
+      ShapeChoice.arrowOpenBoth => l10n.shapeArrowOpenBoth,
+      ShapeChoice.arrowCircleBoth => l10n.shapeArrowCircleBoth,
+      ShapeChoice.arrowBarBoth => l10n.shapeArrowBarBoth,
     };
 
 class PresetStylePanel extends StatelessWidget {
