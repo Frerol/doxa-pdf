@@ -1363,6 +1363,8 @@
   "reviewKindArrow": "Arrow",
   "reviewKindPolygon": "Polygon",
   "reviewKindPolyline": "Polyline",
+  "shapePolygons": "Polygons",
+  "shapeTriangle": "Triangle",
   "shapeDiamond": "Diamond",
   "shapeTrapezium": "Trapezium",
   "shapePentagon": "Pentagon",
@@ -1534,10 +1536,6 @@
   "toolShape": "Shapes",
   "@toolShape": {
     "description": "The shape tool in the annotation toolbar (FR-NOTE-004)."
-  },
-  "toolStyleShape": "Shape",
-  "@toolStyleShape": {
-    "description": "Heading of the shape chooser in the shape tool's style panel (FR-NOTE-004)."
   },
   "toolStyleFill": "Fill",
   "@toolStyleFill": {

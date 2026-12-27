@@ -22,6 +22,17 @@ class ShapePreviewPainter extends CustomPainter {
     this.opacity = 1,
   });
 
+  /// [preset]'s shape in its own style.
+  ShapePreviewPainter.of(ToolPreset preset)
+    : this(
+        shape: preset.shape,
+        colour: preset.colour,
+        fill: preset.fill,
+        lineStyle: preset.lineStyle,
+        width: preset.width,
+        opacity: preset.opacity,
+      );
+
   final ShapeChoice shape;
 
   /// Opaque ARGB.
@@ -66,30 +77,36 @@ class ShapePreviewPainter extends CustomPainter {
             ),
           );
         }
-      case ShapeChoice(polygon: final kind?):
+      case ShapeChoice(:final polygon)
+          when polygon != null || shape == ShapeChoice.polyline:
         // No wider than twice its height, or the shapes look alike.
         final pad = 1 + w / 2;
         final height = size.height - 2 * pad;
         final across = math.min(size.width - 2 * pad, 2 * height);
         if (across > 0 && height > 0) {
           final left = (size.width - across) / 2;
+          final box = PdfRect(left, pad, left + across, pad + height);
+          final corners = polygon != null
+              ? polygonIn(polygon, box)
+              : [
+                  for (final (x, y) in const [
+                    (0.0, 0.2),
+                    (0.35, 0.9),
+                    (0.6, 0.1),
+                    (1.0, 0.8),
+                  ])
+                    PdfPoint(left + x * across, pad + y * height),
+                ];
           paintInk(
             canvas,
             InkAnnotation(
               id: 'preview',
               pageIndex: 0,
-              strokes: [
-                InkStroke(
-                  polygonIn(
-                    kind,
-                    PdfRect(left, pad, left + across, pad + height),
-                  ),
-                ),
-              ],
+              strokes: [InkStroke(corners)],
               width: w,
               lineStyle: lineStyle,
-              shape: InkShape.polygon,
-              fill: fill == null ? null : fill! & 0xFFFFFF,
+              shape: polygon != null ? InkShape.polygon : InkShape.polyline,
+              fill: fill == null || polygon == null ? null : fill! & 0xFFFFFF,
               color: colour & 0xFFFFFF,
               opacity: opacity,
             ),

@@ -647,7 +647,8 @@ class _ToolButton extends StatelessWidget {
   }
 }
 
-/// A tool's four presets; tapping the chosen one again opens its style.
+/// A tool's presets; tapping the chosen one again opens its style. The shape
+/// tool has one for each shape ([_ShapeStrip]).
 class PresetStrip extends StatelessWidget {
   const PresetStrip({
     super.key,
@@ -665,6 +666,9 @@ class PresetStrip extends StatelessWidget {
     return ListenableBuilder(
       listenable: tools,
       builder: (context, _) {
+        if (tool == AnnotationTool.shape) {
+          return _ShapeStrip(tools: tools, axis: axis);
+        }
         final presets = tools.presets(tool);
         final chosen = tools.chosenIndex(tool);
         return Flex(
@@ -700,6 +704,102 @@ class PresetStrip extends StatelessWidget {
   }
 }
 
+/// The shapes the shape tool draws, with the polygons in a menu (maintainer
+/// decision 2026-12-27). Each shape keeps its own style.
+class _ShapeStrip extends StatelessWidget {
+  const _ShapeStrip({required this.tools, required this.axis});
+
+  final AnnotationTools tools;
+  final Axis axis;
+
+  static const _tool = AnnotationTool.shape;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colours = Theme.of(context).colorScheme;
+    final presets = tools.presets(_tool);
+    final chosen = tools.chosenIndex(_tool);
+    final polygonIndex = tools.lastPolygon.index;
+    return Flex(
+      direction: axis,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final shape in ShapeChoice.direct)
+          Tooltip(
+            message: shapeLabel(l10n, shape),
+            excludeFromSemantics: true,
+            child: _PresetButton(
+              key: ValueKey('preset-shape-${shape.index}'),
+              tool: _tool,
+              preset: presets[shape.index],
+              index: shape.index,
+              label: shapeLabel(l10n, shape),
+              chosen: shape.index == chosen,
+              onTap: () {
+                if (shape.index != chosen) {
+                  return tools.choosePreset(_tool, shape.index);
+                }
+                unawaited(
+                  showPresetStylePanel(
+                    context,
+                    tools: tools,
+                    tool: _tool,
+                    index: chosen,
+                  ),
+                );
+              },
+            ),
+          ),
+        MenuAnchor(
+          menuChildren: [
+            for (final shape in ShapeChoice.polygons)
+              MenuItemButton(
+                key: ValueKey('polygon-${shape.name}'),
+                leadingIcon: SizedBox.square(
+                  dimension: 22,
+                  child: CustomPaint(
+                    painter: ShapePreviewPainter.of(presets[shape.index]),
+                  ),
+                ),
+                onPressed: () => tools.choosePreset(_tool, shape.index),
+                child: Text(shapeLabel(l10n, shape)),
+              ),
+          ],
+          builder: (context, menu, _) => Tooltip(
+            message: l10n.shapePolygons,
+            excludeFromSemantics: true,
+            child: Stack(
+              alignment: Alignment.bottomRight,
+              children: [
+                _PresetButton(
+                  key: const ValueKey('shape-polygons'),
+                  tool: _tool,
+                  preset: presets[polygonIndex],
+                  index: polygonIndex,
+                  label:
+                      '${l10n.shapePolygons}: '
+                      '${shapeLabel(l10n, tools.lastPolygon)}',
+                  chosen: polygonIndex == chosen,
+                  onTap: () => menu.isOpen ? menu.close() : menu.open(),
+                ),
+                // Tells that it opens a menu.
+                IgnorePointer(
+                  child: Icon(
+                    TablerIcons.chevronDown,
+                    size: 12,
+                    color: colours.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _PresetButton extends StatelessWidget {
   const _PresetButton({
     super.key,
@@ -708,11 +808,15 @@ class _PresetButton extends StatelessWidget {
     required this.index,
     required this.chosen,
     required this.onTap,
+    this.label,
   });
 
   final AnnotationTool tool;
   final ToolPreset preset;
   final int index;
+
+  /// What screen readers say; the preset's number without it.
+  final String? label;
   final bool chosen;
   final VoidCallback onTap;
 
@@ -726,7 +830,7 @@ class _PresetButton extends StatelessWidget {
         ? 24.0
         : 8 + 16 * ((preset.width - range.min) / (range.max - range.min));
     return Semantics(
-      label: l10n.toolPreset(index + 1),
+      label: label ?? l10n.toolPreset(index + 1),
       button: true,
       selected: chosen,
       child: InkResponse(
@@ -768,14 +872,7 @@ class _PresetButton extends StatelessWidget {
                       key: ValueKey('preset-dot-${tool.name}-$index'),
                       dimension: 22,
                       child: CustomPaint(
-                        painter: ShapePreviewPainter(
-                          shape: preset.shape,
-                          colour: preset.colour,
-                          fill: preset.fill,
-                          lineStyle: preset.lineStyle,
-                          width: preset.width,
-                          opacity: preset.opacity,
-                        ),
+                        painter: ShapePreviewPainter.of(preset),
                       ),
                     )
                   : Container(

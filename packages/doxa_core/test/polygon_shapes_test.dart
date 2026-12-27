@@ -126,6 +126,7 @@ void main() {
   test('point counts do not repeat the first point', () {
     const counts = {
       PolygonKind.diamond: 4,
+      PolygonKind.triangle: 3,
       PolygonKind.trapezium: 4,
       PolygonKind.pentagon: 5,
       PolygonKind.hexagon: 6,
@@ -164,6 +165,7 @@ void main() {
 
   test('regular polygons have equal sides in natural proportions', () {
     final shapes = [
+      (PolygonKind.triangle, 3, math.pi / 2),
       (PolygonKind.pentagon, 5, math.pi / 2),
       (PolygonKind.hexagon, 6, 0.0),
       (PolygonKind.heptagon, 7, math.pi / 2),

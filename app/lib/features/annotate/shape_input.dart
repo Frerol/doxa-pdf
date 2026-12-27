@@ -51,6 +51,8 @@ final class ShapeInput implements PageInput {
   @override
   bool accepts(PointerDeviceKind kind) =>
       tools.active?.kind == ToolKind.shape &&
+      // PolylineInput draws those.
+      tools.preset(AnnotationTool.shape)?.shape != ShapeChoice.polyline &&
       (kind == PointerDeviceKind.stylus || kind == PointerDeviceKind.mouse) &&
       apply() != null;
 

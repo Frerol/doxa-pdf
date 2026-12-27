@@ -307,9 +307,13 @@ Every answer to #228's questionnaire was its recommended option, except where th
   licence check) plus the system fonts. A tap with the tool creates a box and opens the keyboard; a drag sets its width.
 
 **Drawing extras**
-- **Shapes (FR-NOTE-004):** one "Shapes" tool in the row, after the highlighter pen, with line, arrow, rectangle and ellipse as its
-  presets. No fill by default; the style panel offers a fill in the light highlighter colours, with opacity.
+- **Shapes (FR-NOTE-004, FR-NOTE-013):** one "Shapes" tool in the row, after the highlighter pen. Its options show every shape (maintainer
+  decision 2026-12-27): line, arrow, polyline, rectangle, ellipse and cloud, and a menu with triangle, diamond, trapezium, pentagon, hexagon,
+  heptagon and octagon, whose button shows the one used last. Each shape keeps its own style. No fill by default; the style panel offers a
+  fill in the light highlighter colours, with opacity.
   - A drag of the stylus or the mouse draws the shape, shown live; a finger still scrolls. The tool stays on.
+  - **Polyline:** each press of the stylus adds a corner. A tap on the last corner (a dot) finishes the line, one on the first (a ring) closes
+    it. The whole is one undo step; while it is drawn, undo takes back a corner. Another tool, or leaving the document, keeps what is drawn.
   - A tap selects a shape by its outline, and from inside only when it has a fill, so the text inside an empty box stays reachable.
   - Shapes are drawn under the ink. The eraser removes a shape whole, by its outline: handwriting over a fill can be erased without it.
   - The lasso turns lines and arrows like ink. Rectangles and ellipses have no angle in the PDF: they stay upright, and a quarter turn swaps
@@ -318,8 +322,8 @@ Every answer to #228's questionnaire was its recommended option, except where th
   vibration; on by default, switched in the pen's style panel.
   - Only the pen does it, not the highlighter pen. The shape takes the stroke's colour, width, opacity and line style, with no fill, and
     replaces it in one undo step.
-  - A rectangle or an ellipse that leans up to 15° is made upright. One drawn at a greater slant stays ink, since the PDF shapes have no
-    angle; an almost round ellipse is always made upright.
+  - A rectangle or an ellipse that leans up to 15° is made upright. One drawn at a greater slant becomes a polygon with that angle
+    (ADR-0021); an almost round ellipse is always made upright.
 - **Stamps (FR-NOTE-006):** a "Stamp" button after the text box; ✓, ✗, ? and ! as its presets; "Important", "Review" and the user's text
   stamps in its style panel. Maintainer decisions (2026-12-16, #345):
   - A tap places the preset's stamp centred on it, with the stylus, the mouse or a finger, as with the note tool; a finger drag still scrolls.

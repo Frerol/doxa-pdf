@@ -45,9 +45,10 @@ Annotation? shapeBetween(
   }
   if (dx < minShapeSize || dy < minShapeSize) return null;
   if (preset.shape.polygon case final kind?) {
-    return _polygon(
+    return inkShape(
       preset,
       page,
+      InkShape.polygon,
       polygonIn(kind, PdfRect(a.x, a.y, b.x, b.y)),
       id: id,
       author: author,
@@ -83,10 +84,12 @@ Annotation? shapeBetween(
   );
 }
 
-/// A polygon through [corners] in the style of [preset] (ADR-0021).
-InkAnnotation _polygon(
+/// A polygon or a polyline ([shape]) through [corners] in the style of
+/// [preset] (ADR-0021).
+InkAnnotation inkShape(
   ToolPreset preset,
   int page,
+  InkShape shape,
   List<PdfPoint> corners, {
   required String id,
   required String? author,
@@ -97,10 +100,10 @@ InkAnnotation _polygon(
   strokes: [InkStroke(corners)],
   width: preset.width,
   lineStyle: preset.lineStyle,
-  shape: InkShape.polygon,
+  shape: shape,
   fill: switch (preset.fill) {
-    final fill? => fill & 0xFFFFFF,
-    null => null,
+    final fill? when shape == InkShape.polygon => fill & 0xFFFFFF,
+    _ => null,
   },
   color: preset.colour & 0xFFFFFF,
   opacity: preset.opacity,
@@ -162,9 +165,10 @@ Annotation? recognizedAnnotation(
   };
   if (corners.isEmpty) return null;
   final c = math.cos(angle), s = math.sin(angle);
-  return _polygon(
+  return inkShape(
     preset,
     page,
+    InkShape.polygon,
     [
       for (final p in corners)
         PdfPoint(centre.x + p.x * c - p.y * s, centre.y + p.x * s + p.y * c),

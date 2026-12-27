@@ -12,6 +12,7 @@ enum PolygonKind {
   heptagon,
   octagon,
   cloud,
+  triangle,
 }
 
 /// The corners of [kind] filling [box], in order, without repeating the first.
@@ -32,6 +33,8 @@ List<PdfPoint> polygonIn(PolygonKind kind, PdfRect box) {
         PdfPoint(0.75, 1),
         PdfPoint(0.25, 1),
       ], normalized);
+    case PolygonKind.triangle:
+      return _fit(_regular(3, math.pi / 2), normalized);
     case PolygonKind.pentagon:
       return _fit(_regular(5, math.pi / 2), normalized);
     case PolygonKind.hexagon:
