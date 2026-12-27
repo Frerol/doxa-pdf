@@ -6,6 +6,7 @@ import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/testing.dart';
 import 'package:doxa_pdf/features/annotate/annotation_tools.dart';
 import 'package:doxa_pdf/features/annotate/lasso_input.dart';
+import 'package:doxa_pdf/features/annotate/tool_input.dart';
 import 'package:doxa_pdf/features/reader/annotation_layer.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -520,6 +521,27 @@ void main() {
       expect(turned.rect.width, closeTo(inside.rect.height, 1e-6));
       expect(turned.rect.height, closeTo(inside.rect.width, 1e-6));
     });
+  });
+
+  testWidgets('with the pen, a stroke outside the box draws and lets the '
+      'selection go; a finger outside it is left to pan (#234)', (
+    tester,
+  ) async {
+    final l = await _setUp(tester);
+    l.h.tools.select(AnnotationTool.pen);
+    final ink = l.h.reader.annotations.page(0)['inside']!;
+    l.lasso.select(0, [ink]);
+    final input = ToolInput([l.h.input, l.lasso]);
+    final outside = screenOf(l.h.reader, const PdfPoint(300, 150));
+    expect(input.grabs(outside, PointerDeviceKind.touch), isFalse);
+    expect(input.accepts(PointerDeviceKind.touch), isFalse);
+    input
+      ..start(sampleAt(outside), PointerDeviceKind.stylus)
+      ..update(sampleAt(outside + const Offset(40, 0)))
+      ..end();
+    await tester.pump();
+    expect(l.lasso.selection.value, isNull);
+    expect(l.h.recorded.single, isA<AddAnnotations>());
   });
 
   testWidgets('a tap outside the box clears the selection', (tester) async {
