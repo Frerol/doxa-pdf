@@ -15,6 +15,8 @@ import 'annotation_reader.dart';
 import 'annotation_writer.dart';
 import 'backend.dart';
 import 'document_saver.dart';
+import 'outline_writer.dart';
+import 'pdf_objects.dart';
 import 'protocol.dart';
 
 typedef _DocPtr = Pointer<fpdf_document_t__>;
@@ -236,8 +238,10 @@ final class PdfiumBackend implements EngineBackend {
   }
 
   @override
-  List<OutlineNode> outline(int documentId) {
-    final doc = _document(documentId).render;
+  List<OutlineNode> outline(int documentId) =>
+      _readOutline(_document(documentId).render);
+
+  List<OutlineNode> _readOutline(_DocPtr doc) {
     final budget = _Budget(maxOutlineNodes);
     return _outlineChildren(doc, nullptr, 0, <int>{}, budget);
   }
@@ -474,41 +478,113 @@ final class PdfiumBackend implements EngineBackend {
   }
 
   @override
+  void setOutline(int documentId, List<OutlineEntry>? entries) {
+    final document = _document(documentId);
+    if (entries != null &&
+        _pdf.FPDF_GetSecurityHandlerRevision(document.render) >= 0) {
+      throw const PdfEngineException(
+        EngineErrorKind.unsupportedEdit,
+        'Cannot edit the outline of an encrypted document',
+      );
+    }
+    document.pendingOutline = entries;
+  }
+
+  @override
   SaveResult save(int documentId, String path) {
     final document = _document(documentId);
-    if (document.removedSinceLoad) _reloadEdit(document);
-    final result = saver.save(
-      editInstance(documentId),
-      path: path,
-      password: document.password,
-      changedPages: document.changedPages,
-    );
-    if (result is Saved) {
+    editInstance(documentId);
+    final edit = document.edit!;
+    final pending = document.pendingOutline;
+    final snapshot = pending != null || document.removedSinceLoad
+        ? saver.snapshot(edit.doc)
+        : null;
+    var outline = OutlineSave.none;
+    ({_DocPtr doc, _Buffer? buffer})? candidate;
+    try {
+      if (pending != null) {
+        candidate = _loadWithOutline(snapshot, pending);
+        if (candidate == null) {
+          outline = OutlineSave.refused;
+          document.pendingOutline = null;
+        } else {
+          outline = OutlineSave.written;
+        }
+      }
+      // A reload also drops removed annotation objects (ADR-0015).
+      if (candidate == null && snapshot != null && document.removedSinceLoad) {
+        candidate = _load(MemorySource(snapshot), document.password);
+      }
+
+      final saving = candidate?.doc ?? edit.doc;
+      final expected = outline == OutlineSave.written
+          ? _outlineTitles(_readOutline(saving)).toList()
+          : null;
+      final result = saver.save(
+        saving,
+        path: path,
+        password: document.password,
+        changedPages: document.changedPages,
+        verifyOutline: expected == null
+            ? null
+            : (copy) {
+                final actual = _outlineTitles(_readOutline(copy)).toList();
+                return actual.length == expected.length &&
+                    actual.indexed.every(
+                      (item) => expected[item.$1] == item.$2,
+                    );
+              },
+      );
+      if (result is! Saved) return result;
+
+      // Until the replacement succeeds, source paths still refer to edit.
+      if (candidate != null) {
+        document.edit = candidate;
+        candidate = null;
+        _pdf.FPDF_CloseDocument(edit.doc);
+        edit.buffer?.free();
+        document.removedSinceLoad = false;
+      }
+      document.pendingOutline = null;
       document.changedPages.clear();
       final source = document.source;
       if (source is FileSource &&
           File(source.path).absolute.path == File(path).absolute.path) {
         _reopenRender(document);
       }
+      return Saved(result.bytes, outline: outline);
+    } finally {
+      if (candidate != null) {
+        _pdf.FPDF_CloseDocument(candidate.doc);
+        candidate.buffer?.free();
+      }
     }
-    return result;
   }
 
-  /// Replaces the editing instance with a copy of itself loaded from
-  /// memory: the copy holds no removed objects, so saving it writes none
-  /// (ADR-0015). On failure the old instance stays and is saved as it is.
-  void _reloadEdit(_Document document) {
-    final edit = document.edit;
-    if (edit == null) return;
-    final bytes = saver.snapshot(edit.doc);
-    if (bytes == null) return;
-    final loaded = _load(MemorySource(bytes), document.password);
-    if (loaded == null) return;
-    _pdf.FPDF_CloseDocument(edit.doc);
-    edit.buffer?.free();
-    document
-      ..edit = loaded
-      ..removedSinceLoad = false;
+  ({_DocPtr doc, _Buffer? buffer})? _loadWithOutline(
+    Uint8List? snapshot,
+    List<OutlineEntry> entries,
+  ) {
+    if (snapshot == null) return null;
+    final Uint8List updated;
+    try {
+      updated = writeOutline(snapshot, entries);
+    } on PdfStructureException {
+      return null;
+    } on ArgumentError {
+      return null;
+    }
+    return _load(MemorySource(updated), null);
+  }
+
+  Iterable<(int, String)> _outlineTitles(
+    List<OutlineNode> nodes, [
+    int depth = 0,
+  ]) sync* {
+    for (final node in nodes) {
+      yield (depth, node.title);
+      yield* _outlineTitles(node.children, depth + 1);
+    }
   }
 
   /// Reopens the render instance on the saved file, so it does not read
@@ -755,6 +831,8 @@ final class _Document {
   final DocumentSource source;
   final String? password;
   ({_DocPtr doc, _Buffer? buffer})? edit;
+
+  List<OutlineEntry>? pendingOutline;
 
   /// Pages whose annotations changed since the last save.
   final changedPages = <int>{};

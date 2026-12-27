@@ -6,32 +6,6 @@ import 'dart:typed_data';
 import '../api/types.dart';
 import 'pdf_objects.dart';
 
-/// An entry of the outline to write (FR-BOOK-003): a new one, or one the
-/// file has, with only the given fields changed.
-final class OutlineEntry {
-  const OutlineEntry({
-    this.source,
-    this.title,
-    this.destination,
-    this.open,
-    this.children = const [],
-  });
-
-  /// The existing entry this one keeps, as sibling indexes from the top
-  /// level in the saved file; null for a new entry.
-  final List<int>? source;
-
-  /// Null keeps the source's title; a new entry needs one.
-  final String? title;
-
-  /// Replaces the source's `/Dest` or `/A`; null keeps them.
-  final PdfDestination? destination;
-
-  /// Null keeps the source's state; a new entry starts closed.
-  final bool? open;
-  final List<OutlineEntry> children;
-}
-
 /// Appends [entries], as the whole outline, to [saved], the output of a
 /// PDFium full save. The update is temporary: a second full save folds it,
 /// so it never reaches the disk (ADR-0018). Throws [PdfStructureException]

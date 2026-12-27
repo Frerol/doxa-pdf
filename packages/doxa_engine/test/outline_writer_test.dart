@@ -111,6 +111,37 @@ void main() {
       });
     }
 
+    test('FR-BOOK-003 keeps entry color and style after saving a rename', () {
+      final dir = Directory.systemTemp.createTempSync('doxa-outline-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final output = File('${dir.path}/renamed.pdf');
+      expect(
+        backend.open(1, MemorySource(_fixture()), null),
+        isA<DocumentOpened>(),
+      );
+      backend.setOutline(1, const [
+        OutlineEntry(source: [0], title: 'Renamed'),
+      ]);
+      expect(
+        (backend.save(1, output.path) as Saved).outline,
+        OutlineSave.written,
+      );
+
+      final bytes = output.readAsBytesSync();
+      final pdf = PdfObjects(bytes);
+      final catalog = _follow(pdf, pdf.trailer, 'Root');
+      final root = _follow(pdf, catalog, 'Outlines');
+      final entry = _follow(pdf, root, 'First');
+      expect(entry['C']!.require<List<PdfValue>>().map((v) => v.value), [
+        .4,
+        0,
+        .6,
+      ]);
+      expect(entry['F']!.value, 2);
+      backend.close(1);
+      expect(read(bytes).$2.single.title, 'Renamed');
+    });
+
     test('navigation: move, nest, rename, delete, and retain targets', () {
       final saved = fullSave(_corpus('navigation'));
       final (_, before) = read(saved);

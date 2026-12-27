@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:doxa_core/doxa_core.dart';
@@ -44,11 +45,11 @@ void main() {
   });
 
   /// Copies a corpus file into the temp folder and opens it from there.
-  (int, File) openCopy(String name) {
+  (int, File) openCopy(String name, {String? password}) {
     final file = File(corpus(name)).copySync('${dir.path}/$name');
     final id = nextId++;
     expect(
-      backend.open(id, FileSource(file.path), null),
+      backend.open(id, FileSource(file.path), password),
       isA<DocumentOpened>(),
     );
     return (id, file);
@@ -56,6 +57,146 @@ void main() {
 
   List<String> filesInDir() =>
       dir.listSync().map((e) => e.uri.pathSegments.last).toList()..sort();
+
+  int reopen(String path, {String? password}) {
+    final id = nextId++;
+    expect(backend.open(id, FileSource(path), password), isA<DocumentOpened>());
+    return id;
+  }
+
+  group('outline saves (FR-BOOK-003)', () {
+    test(
+      'edits the tree and annotations, also when deleting the whole tree',
+      () {
+        final (doc, file) = openCopy('navigation.pdf');
+        final added = _highlight(0);
+        backend.edit(doc, AddAnnotationsEdit([added]));
+        backend.setOutline(doc, const [
+          OutlineEntry(
+            source: [2],
+            title: 'Links',
+            children: [
+              OutlineEntry(source: [1, 0]),
+            ],
+          ),
+          OutlineEntry(title: 'New', destination: PdfDestination(0)),
+        ]);
+        expect(
+          (backend.save(doc, file.path) as Saved).outline,
+          OutlineSave.written,
+        );
+        final reopened = reopen(file.path);
+        final tree = backend.outline(reopened);
+        expect(tree.map((entry) => entry.title), ['Links', 'New']);
+        expect(tree.first.children.single.title, 'Section 1.1');
+        expect(backend.outline(doc).map((entry) => entry.title), [
+          'Links',
+          'New',
+        ]);
+        expect(
+          backend.annotations(reopened, 0).map((a) => a.id),
+          contains(added.id),
+        );
+        final contents = latin1.decode(file.readAsBytesSync());
+        expect('startxref'.allMatches(contents), hasLength(1));
+
+        backend.setOutline(doc, const []);
+        backend.edit(doc, DeleteAnnotationsEdit(0, [added.id]));
+        expect(
+          (backend.save(doc, file.path) as Saved).outline,
+          OutlineSave.written,
+        );
+        final cleared = reopen(file.path);
+        expect(backend.outline(cleared), isEmpty);
+        expect(
+          backend.annotations(cleared, 0).map((a) => a.id),
+          isNot(contains(added.id)),
+        );
+      },
+    );
+
+    test('sources follow the last save even when saving a copy', () {
+      final (doc, file) = openCopy('navigation.pdf');
+      final copy = '${dir.path}/copy.pdf';
+      backend.setOutline(doc, const [
+        OutlineEntry(source: [2]),
+      ]);
+      expect((backend.save(doc, copy) as Saved).outline, OutlineSave.written);
+
+      backend.setOutline(doc, const [
+        OutlineEntry(source: [0], title: 'Revised'),
+      ]);
+      expect(
+        (backend.save(doc, file.path) as Saved).outline,
+        OutlineSave.written,
+      );
+
+      backend.setOutline(doc, const []);
+      backend.setOutline(doc, null);
+      expect((backend.save(doc, file.path) as Saved).outline, OutlineSave.none);
+      final node = backend.outline(reopen(file.path)).single;
+      expect(node.title, 'Revised');
+      expect(node.target, isA<UriTarget>());
+    });
+
+    test('verification rejects a file with the old outline', () {
+      final (doc, file) = openCopy('navigation.pdf');
+      final before = file.readAsBytesSync();
+      backend.setOutline(doc, const [OutlineEntry(title: 'Changed')]);
+      backend.saver.fault = (step) {
+        if (step != SaveStep.verify) return;
+        final temp = dir.listSync().whereType<File>().singleWhere(
+          (entry) => entry.path.endsWith('.tmp'),
+        );
+        temp.writeAsBytesSync(before);
+      };
+      final result = backend.save(doc, file.path) as SaveFailed;
+      expect(result.reason, SaveFailure.verifyFailed);
+      expect(file.readAsBytesSync(), before);
+    });
+
+    test('a refused outline still saves annotations and is dropped', () {
+      final (doc, file) = openCopy('navigation.pdf');
+      final added = _highlight(0);
+      backend.edit(doc, AddAnnotationsEdit([added]));
+      backend.setOutline(doc, const [
+        OutlineEntry(source: [99]),
+      ]);
+      expect(
+        (backend.save(doc, file.path) as Saved).outline,
+        OutlineSave.refused,
+      );
+      final reopened = reopen(file.path);
+      expect(backend.outline(reopened).first.title, 'Preface');
+      expect(
+        backend.annotations(reopened, 0).map((a) => a.id),
+        contains(added.id),
+      );
+      expect((backend.save(doc, file.path) as Saved).outline, OutlineSave.none);
+    });
+
+    test('encrypted files reject outline edits and still save annotations', () {
+      final (doc, file) = openCopy('encrypted.pdf', password: 'study');
+      expect(
+        () => backend.setOutline(doc, const []),
+        throwsA(
+          isA<PdfEngineException>().having(
+            (error) => error.kind,
+            'kind',
+            EngineErrorKind.unsupportedEdit,
+          ),
+        ),
+      );
+      final added = _highlight(0);
+      backend.edit(doc, AddAnnotationsEdit([added]));
+      expect((backend.save(doc, file.path) as Saved).outline, OutlineSave.none);
+      final reopened = reopen(file.path, password: 'study');
+      expect(
+        backend.annotations(reopened, 0).map((a) => a.id),
+        contains(added.id),
+      );
+    });
+  });
 
   group('saving (FR-SAVE-002, ADR-0008)', () {
     test(
@@ -145,9 +286,13 @@ void main() {
 
     for (final step in SaveStep.values) {
       test('a failure while ${step.name} leaves the original as it was', () {
-        final (doc, file) = openCopy('annotations.pdf');
+        final (doc, file) = openCopy('navigation.pdf');
         final before = file.readAsBytesSync();
-        backend.edit(doc, AddAnnotationsEdit([_highlight(0)]));
+        final added = _highlight(0);
+        backend.edit(doc, AddAnnotationsEdit([added]));
+        backend.setOutline(doc, const [
+          OutlineEntry(source: [2]),
+        ]);
         backend.saver.fault = (at) {
           if (at == step) throw const FileSystemException('injected');
         };
@@ -159,12 +304,20 @@ void main() {
           SaveStep.replace => SaveFailure.cannotReplace,
         });
         expect(file.readAsBytesSync(), before);
-        expect(filesInDir(), ['annotations.pdf']);
+        expect(filesInDir(), ['navigation.pdf']);
 
         // The changes are still there: the next save writes them.
         backend.saver.fault = null;
-        expect(backend.save(doc, file.path), isA<Saved>());
-        expect(file.readAsBytesSync(), isNot(before));
+        expect(
+          (backend.save(doc, file.path) as Saved).outline,
+          OutlineSave.written,
+        );
+        final reopened = reopen(file.path);
+        expect(backend.outline(reopened).single.title, 'Project site');
+        expect(
+          backend.annotations(reopened, 0).map((a) => a.id),
+          contains(added.id),
+        );
       });
     }
 

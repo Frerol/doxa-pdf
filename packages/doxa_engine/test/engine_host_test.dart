@@ -61,6 +61,9 @@ final class RecordingBackend implements EngineBackend {
   Annotation? edit(int documentId, AnnotationEdit edit) => null;
 
   @override
+  void setOutline(int documentId, List<OutlineEntry>? entries) {}
+
+  @override
   SaveResult save(int documentId, String path) => const Saved(0);
 
   @override

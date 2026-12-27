@@ -85,6 +85,9 @@ final class FakePdfEngine implements PdfEngine {
   /// Every save, as (document id, path), in order; for tests.
   final saveLog = <(int, String)>[];
 
+  /// Every outline edit, as (document id, entries), in order.
+  final setOutlineLog = <(int, List<OutlineEntry>?)>[];
+
   /// What the next saves return; [Saved] by default.
   SaveResult saveResult = const Saved(0);
 
@@ -191,6 +194,15 @@ final class FakePdfEngine implements PdfEngine {
       }
       list.add(annotation);
     }
+  }
+
+  @override
+  Future<void> setOutline(
+    DocumentHandle document,
+    List<OutlineEntry>? entries,
+  ) async {
+    _document(document);
+    setOutlineLog.add((document.id, entries));
   }
 
   @override

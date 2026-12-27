@@ -76,6 +76,12 @@ final class ReorderAnnotationsEdit extends AnnotationEdit {
   final List<String> ids;
 }
 
+final class SetOutlineCommand extends EngineCommand {
+  const SetOutlineCommand(super.id, this.documentId, this.entries);
+  final int documentId;
+  final List<OutlineEntry>? entries;
+}
+
 /// Saves the editing instance to [path] (ADR-0008).
 final class SaveCommand extends EngineCommand {
   const SaveCommand(super.id, this.documentId, this.path);

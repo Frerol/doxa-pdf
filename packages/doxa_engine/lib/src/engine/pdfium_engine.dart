@@ -134,6 +134,15 @@ final class PdfiumEngine implements PdfEngine {
   ) => _edit(document, DeleteAnnotationsEdit(pageIndex, ids));
 
   @override
+  Future<void> setOutline(
+    DocumentHandle document,
+    List<OutlineEntry>? entries,
+  ) async {
+    final id = _nextId++;
+    await _request(id, SetOutlineCommand(id, document.id, entries));
+  }
+
+  @override
   Future<SaveResult> save(DocumentHandle document, String path) async {
     final id = _nextId++;
     return await _request(id, SaveCommand(id, document.id, path)) as SaveResult;
