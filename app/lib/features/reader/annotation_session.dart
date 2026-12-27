@@ -40,6 +40,7 @@ final class AnnotationSession implements ToolHistory {
     this.backupOriginals,
     this.fileState,
     this.onExternalChange,
+    this.onSaveRefused,
   }) : _identity = baseIdentity;
 
   static const quietPeriod = Duration(seconds: 5);
@@ -72,6 +73,28 @@ final class AnnotationSession implements ToolHistory {
   /// Called when a save stops because the file changed or went away
   /// outside Doxa. The changes stay in the journal.
   final void Function(ExternalChange change)? onExternalChange;
+
+  /// Called once per document when an autosave stops because the file must
+  /// not or cannot be written (FR-FILE-010). Returns whether the user was
+  /// told; if not, the next autosave tries again.
+  final bool Function(SaveRefusal refusal)? onSaveRefused;
+
+  /// Why the last save was refused, or null when it was not.
+  SaveRefusal? get refusal => _refusal;
+  SaveRefusal? _refusal;
+
+  /// Whether the user knows about [refusal], so autosave stays quiet.
+  bool refusalTold = false;
+
+  /// Journal commands whose changes a verified copy holds while the file
+  /// does not. The journal is empty then, and the next edit writes them
+  /// back first: it may build on them, and replay starts from the file.
+  List<AnnotationCommand>? _copied;
+  bool _copiedInJournal = false;
+  bool _copying = false;
+
+  /// Counts finished edits, to notice one made while a copy is written.
+  int _edits = 0;
 
   DocumentFileState? _knownState;
   bool _overwrite = false;
@@ -227,6 +250,7 @@ final class AnnotationSession implements ToolHistory {
     List<AnnotationCommand>? replacement,
   }) {
     _dirty = true;
+    _edits++;
     _saveChanges.notify();
     _editedPages.addAll(command.pageIndexes);
     _unjournaled.add((
@@ -253,6 +277,7 @@ final class AnnotationSession implements ToolHistory {
       return;
     }
     await library.discardJournal(documentId);
+    _copiedInJournal = false;
     _timer?.cancel();
     _dirty = false;
     _saveChanges.notify();
@@ -263,6 +288,9 @@ final class AnnotationSession implements ToolHistory {
       final edit = _unjournaled.first;
       if (edit.replacement case final replacement?) {
         await library.replaceJournal(_row, replacement);
+      } else if (_copied case final copied? when !_copiedInJournal) {
+        await library.replaceJournal(_row, [...copied, edit.journalCommand]);
+        _copiedInJournal = true;
       } else {
         await library.appendJournal(_row, edit.journalCommand);
       }
@@ -297,7 +325,15 @@ final class AnnotationSession implements ToolHistory {
   }
 
   void backgroundSave() {
-    if (autosave) unawaited(save());
+    // The system picker of a copy sends the app to the background.
+    if (autosave && !_copying) unawaited(_autosave());
+  }
+
+  Future<void> _autosave() async {
+    if (await save() || refusalTold) return;
+    if (_refusal case final refusal?) {
+      refusalTold = onSaveRefused?.call(refusal) ?? false;
+    }
   }
 
   /// The caller confirms recovery before invoking this method.
@@ -502,6 +538,7 @@ final class AnnotationSession implements ToolHistory {
 
   Future<bool> _save() async {
     Directory? staging;
+    _refusal = null;
     try {
       await _pending;
       await _flushEdits();
@@ -516,14 +553,9 @@ final class AnnotationSession implements ToolHistory {
         }
       }
       final platform = saf;
-      readOnly = platform != null && !await platform.canWrite(location);
-      if (readOnly) {
-        // TODO: Offer Save a copy, then clear the journal after verification.
-        return false;
-      }
-      if (await engine.signatureCount(document) != 0) {
-        throw StateError('Saving would invalidate digital signatures');
-      }
+      _refusal = await _findRefusal();
+      readOnly = _refusal == SaveRefusal.readOnly;
+      if (_refusal != null) return false;
       if (platform != null) {
         staging = await Directory(await cacheDirectory!())
             .createTemp('annotation-');
@@ -555,6 +587,8 @@ final class AnnotationSession implements ToolHistory {
         }
       }
       await library.completeAnnotationSave(documentId, identity);
+      _copied = null;
+      _copiedInJournal = false;
       _editedPages.clear();
       _savedBefore.addAll(persisted);
       _savedIds.addAll(_engineIds);
@@ -580,23 +614,74 @@ final class AnnotationSession implements ToolHistory {
     }
   }
 
+  /// Why Doxa must not or cannot write the document's file, if so
+  /// (FR-FILE-010).
+  Future<SaveRefusal?> _findRefusal() async {
+    if (saf case final platform? when !await platform.canWrite(location)) {
+      return SaveRefusal.readOnly;
+    }
+    // A full save breaks digital signatures (ADR-0008, R15).
+    if (await engine.signatureCount(document) != 0) return SaveRefusal.signed;
+    return null;
+  }
+
   /// Saves the document with its changes as a new file through the system
   /// picker, leaving the original file alone; the URI of the copy, or null
   /// when cancelled or not possible here.
+  ///
+  /// When the original cannot be saved, the verified copy settles the
+  /// changes: nothing is left to save or recover (FR-FILE-010).
   Future<String?> saveCopy() async {
     final platform = saf;
     if (platform == null || cacheDirectory == null) return null;
-    await _pending;
-    await _flushEdits();
-    final staging = await Directory(await cacheDirectory!())
-        .createTemp('annotation-copy-');
+    Directory? staging;
+    _copying = true;
+    _timer?.cancel();
     try {
+      await _saving;
+      await _pending;
+      await _flushEdits();
+      // The editing instance may hold only part of the changes.
+      if (_syncError case final error?) throw error;
+      final edits = _edits;
+      final journal = await library.journalFor(documentId);
+      final commands = journal == null
+          ? null
+          : await library.journalCommands(journal);
+      staging = await Directory(await cacheDirectory!())
+          .createTemp('annotation-copy-');
       final copy = '${staging.path}/copy.pdf';
       final result = await engine.save(document, copy);
       if (result case SaveFailed(:final reason)) throw StateError(reason.name);
-      return await platform.saveCopy(copy, displayName);
+      final uri = await platform.saveCopy(copy, displayName);
+      if (uri != null &&
+          commands != null &&
+          _dirty &&
+          edits == _edits &&
+          _group == null &&
+          await _cannotSaveOriginal()) {
+        await library.discardJournal(documentId);
+        _copied = commands;
+        _copiedInJournal = false;
+        _history.markSaved();
+        _dirty = false;
+        _saveChanges.notify();
+      }
+      return uri;
     } finally {
-      await staging.delete(recursive: true);
+      _copying = false;
+      _schedule();
+      await staging?.delete(recursive: true);
+    }
+  }
+
+  Future<bool> _cannotSaveOriginal() async {
+    try {
+      return await _findRefusal() != null;
+    } on Object catch (error) {
+      // Keep the changes for recovery when that cannot be told.
+      debugPrint('Doxa: cannot check whether the file can be saved: $error');
+      return false;
     }
   }
 
@@ -626,6 +711,15 @@ final class _Changes extends ChangeNotifier {
 
 /// A document file's size and last change (FR-FILE-008).
 typedef DocumentFileState = ({int size, int lastModified});
+
+/// Why Doxa does not save over a document's file (FR-FILE-010).
+enum SaveRefusal {
+  /// The file, or Doxa's access to it, is read-only.
+  readOnly,
+
+  /// A save would invalidate the document's digital signatures (R15).
+  signed,
+}
 
 /// What happened to the document's file outside Doxa.
 enum ExternalChange { changed, removed }

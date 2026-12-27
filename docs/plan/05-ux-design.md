@@ -346,6 +346,9 @@ Every answer to #228's questionnaire was its recommended option, except where th
 - **Export (FR-ANNO-005):** "⋮ › Export annotations" opens a sheet of options (Markdown or plain text, by section or by page, ink or not,
   colours or labels), then **Share** (the Android share sheet) or **Save…** (a `.md` or `.txt` file through the system picker).
   The document's name without `.pdf` is the title and the file name; sections come from the outline, page references use the page labels.
+- **A PDF that is not saved (FR-FILE-010, #343):** a digitally signed or read-only PDF is never saved over. A message says why, that the changes are
+  kept, and offers **Save a copy**; it stays until dismissed, and autosave shows it once per document. Closing the tab asks the same, without "Save".
+  Once a copy is saved, nothing is left to save or recover for the original.
 - **Print (FR-SAVE-007):** "⋮ › Print" asks "With annotations" or "Without annotations", then opens the system print dialog.
 
 **Note pages and page flaps (FR-NOTE-005, FR-NOTE-012)**

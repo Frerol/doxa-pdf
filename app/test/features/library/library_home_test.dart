@@ -143,6 +143,7 @@ class _SavePlatform extends DoxaPlatformPlatform
   final copies = <(String, String)>[];
   final writeBacks = <String>[];
   bool cancel = false;
+  bool writable = true;
 
   @override
   PdfSaves get pdfSaves => this;
@@ -158,7 +159,7 @@ class _SavePlatform extends DoxaPlatformPlatform
       (size: -1, lastModified: -1);
 
   @override
-  Future<bool> canWrite(String uri) async => true;
+  Future<bool> canWrite(String uri) async => writable;
 
   @override
   Future<void> writeBack(String uri, String tempPath) async {
@@ -1333,8 +1334,11 @@ void main() {
       await settleIo(tester);
     }
 
-    PlatformPdf book({bool saf = false}) {
-      engine.documents[original.path] = const FakeDocument(pages: [FakePage()]);
+    PlatformPdf book({bool saf = false, int signatures = 0}) {
+      engine.documents[original.path] = FakeDocument(
+        pages: const [FakePage()],
+        signatureCount: signatures,
+      );
       return PlatformPdf(
         leaseId: 3,
         uri: saf ? 'content://provider/book' : original.uri.toString(),
@@ -1495,6 +1499,73 @@ void main() {
         await finish(tester);
       },
     );
+
+    for (final (name, signatures, message) in [
+      ('signed', 1, 'digitally signed'),
+      ('read-only', 0, 'This PDF cannot be changed'),
+    ]) {
+      _SavePlatform install() {
+        final previous = DoxaPlatformPlatform.instance;
+        addTearDown(() => DoxaPlatformPlatform.instance = previous);
+        final platform = _SavePlatform(directory)..writable = signatures != 0;
+        return DoxaPlatformPlatform.instance = platform;
+      }
+
+      testWidgets('FR-FILE-010 autosave on a $name PDF says why and saves a '
+          'copy from the message', (tester) async {
+        final platform = install();
+        await launchBook(tester, book(saf: true, signatures: signatures));
+        final id = (await tester.runAsync(() => library.watchRecents().first))!
+            .single
+            .id;
+        await edit(tester);
+        await tester.pump(AnnotationSession.quietPeriod);
+        await settleIo(tester);
+        expect(find.textContaining(message), findsOneWidget);
+        expect(engine.saveLog, isEmpty);
+
+        await tester.tap(find.text('Save a copy'));
+        for (var turn = 0; turn < 5; turn++) {
+          await settleIo(tester);
+        }
+        expect(find.text('Copy saved'), findsOneWidget);
+        expect(
+          File('${directory.path}/export.pdf').readAsStringSync(),
+          'new-highlight',
+        );
+        expect(platform.writeBacks, isEmpty);
+        expect(original.readAsStringSync(), 'original');
+        expect(await tester.runAsync(() => library.journalFor(id)), isNull);
+        await finish(tester);
+      });
+
+      testWidgets('FR-FILE-010 closing an edited $name PDF offers a copy '
+          'instead of Save', (tester) async {
+        final platform = install();
+        await launchBook(tester, book(saf: true, signatures: signatures));
+        await edit(tester);
+        final workspace = find.byType(ReaderWorkspace);
+        final tabs = tester.widget<ReaderWorkspace>(workspace).tabs;
+        var finished = false;
+        final closing = tabs
+            .requestClose(tester.element(workspace), tabs.activeIndex)
+            .then((_) => finished = true);
+        await tester.pumpAndSettle();
+        expect(find.textContaining(message), findsOneWidget);
+        expect(find.text('Save'), findsNothing);
+        await tester.tap(copy);
+        await tester.pumpAndSettle();
+        for (var turn = 0; !finished && turn < 5; turn++) {
+          await settleIo(tester);
+        }
+        expect(finished, isTrue, reason: 'The close request must finish');
+        await closing;
+        expect(platform.copies, hasLength(1));
+        expect(find.byType(ReaderPage), findsNothing);
+        expect(original.readAsStringSync(), 'original');
+        await finish(tester);
+      });
+    }
 
     for (final cancel in [false, true]) {
       testWidgets(

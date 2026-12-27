@@ -10,6 +10,7 @@ import '../../src/icons/tabler_icons.g.dart';
 import '../library/favorite_button.dart';
 import '../library/library_database.dart';
 import '../library/library_repository.dart';
+import 'annotation_session.dart';
 import 'reader_bookmarks.dart';
 import 'reader_controller.dart';
 import 'reader_geometry.dart';
@@ -622,6 +623,14 @@ class _ReaderDocumentActionsState extends State<ReaderDocumentActions> {
     );
   }
 }
+
+/// Why the PDF itself is not saved, and what keeps the changes
+/// (FR-FILE-010).
+String saveRefusalText(AppLocalizations l10n, SaveRefusal refusal) =>
+    switch (refusal) {
+      SaveRefusal.readOnly => l10n.annotationReadOnly,
+      SaveRefusal.signed => l10n.annotationSigned,
+    };
 
 /// What the reader's ⋮ menu does with the document's annotations (#279).
 enum ReaderSaveAction { save, saveCopy, autosave, exportAnnotations }
