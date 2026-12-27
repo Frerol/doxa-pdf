@@ -77,7 +77,11 @@ enum _Drag { lasso, move, resize, rotate, tap }
 /// to [onTap], which selects the annotation there (ink with [select]), and
 /// a tap on nothing clears the selection; the box's handles work as with
 /// the lasso, but a drag elsewhere draws nothing.
-final class LassoInput implements PageInput {
+///
+/// With any tool, or none, the box of a selection and its handles take a
+/// finger, the stylus and the mouse (#234): a finger tap selects with any
+/// tool, so what it selected can be edited at once.
+final class LassoInput implements GrabbingInput {
   LassoInput({
     required this.reader,
     required this.tools,
@@ -131,6 +135,28 @@ final class LassoInput implements PageInput {
         onTap != null && kind == PointerDeviceKind.stylus,
       _ => false,
     };
+  }
+
+  @override
+  bool grabs(Offset position, PointerDeviceKind kind) {
+    final current = selection.value;
+    if (current == null || apply() == null) return false;
+    if (kind != PointerDeviceKind.touch &&
+        kind != PointerDeviceKind.stylus &&
+        kind != PointerDeviceKind.mouse) {
+      return false;
+    }
+    final layout = reader.layout;
+    if (layout == null || layout.pageCount == 0) return false;
+    final document = reader.toDocument(position);
+    if (layout.pageAt(document) != current.page) return false;
+    final user = reader.userPoint(current.page, document);
+    return user != null && _handleAt(current, position, user) != null;
+  }
+
+  @override
+  void letGo() {
+    if (selection.value != null) clear();
   }
 
   @override

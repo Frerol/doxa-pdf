@@ -48,6 +48,17 @@ abstract interface class PageInput {
   void cancel();
 }
 
+/// A [PageInput] with something on the page to take hold of, as the box of
+/// a selection: it takes a press there whatever tool is active, from a
+/// finger too, which elsewhere pans.
+abstract interface class GrabbingInput implements PageInput {
+  /// Whether a press of [kind] at [position] takes hold of it.
+  bool grabs(Offset position, PointerDeviceKind kind);
+
+  /// Another input took a press: what could be held goes.
+  void letGo();
+}
+
 typedef PageSample = ({Offset position, double? pressure, Duration time});
 
 /// [event] as a [PageSample]: the pressure of a stylus mapped to 0..1
@@ -221,6 +232,9 @@ class _ReaderViewState extends State<ReaderView>
   /// pan or fling until a second finger makes it a pinch.
   bool _inputGesture = false;
 
+  /// A long press is selecting text.
+  bool _selectingText = false;
+
   /// Where the last finger went down, so a one-finger drag counts from
   /// there (#175).
   Offset? _touchDown;
@@ -241,7 +255,10 @@ class _ReaderViewState extends State<ReaderView>
       return;
     }
     final kind = inputKind(event);
-    if (input == null || !input.accepts(kind)) return;
+    if (input == null) return;
+    final grabbed =
+        input is GrabbingInput && input.grabs(event.localPosition, kind);
+    if (!grabbed && !input.accepts(kind)) return;
     if (kind == PointerDeviceKind.touch && _touches.length > 1) return;
     _inputPointer = event.pointer;
     _inputKind = kind;
@@ -593,17 +610,25 @@ class _ReaderViewState extends State<ReaderView>
             onLongPressStart: selecting == null
                 ? null
                 : (details) {
+                    // Nor may one that holds a selected annotation.
+                    if (_inputPointer != null) return;
+                    _selectingText = true;
                     _ticker.stop();
                     _turn.stop();
                     unawaited(selecting.selectWordAt(details.localPosition));
                   },
             onLongPressMoveUpdate: selecting == null
                 ? null
-                : (details) =>
-                      unawaited(selecting.extendTo(details.localPosition)),
+                : (details) {
+                    if (!_selectingText) return;
+                    unawaited(selecting.extendTo(details.localPosition));
+                  },
             onLongPressEnd: selecting == null
                 ? null
-                : (_) => selecting.endDrag(),
+                : (_) {
+                    if (_selectingText) selecting.endDrag();
+                    _selectingText = false;
+                  },
             child: Stack(
               children: [
                 RepaintBoundary(
