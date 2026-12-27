@@ -387,6 +387,66 @@ void main() {
       expect(streams.any((s) => s.contains('101.5 101.5 147 77 re')), isTrue);
     });
 
+    test('FR-NOTE-004 a filled shape keeps its opacity in the saved file, '
+        'read back and drawn', () async {
+      final doc = await openCopy('annotations.pdf');
+      final box = ShapeAnnotation(
+        id: DoxaMarker.newId(),
+        pageIndex: 0,
+        kind: ShapeKind.rectangle,
+        rect: const PdfRect(60, 90, 140, 170),
+        width: 10,
+        fill: 0xFF0000,
+        color: 0x0000FF,
+        opacity: 0.6,
+        byDoxa: true,
+      );
+      await engine.addAnnotations(doc, [box]);
+      final dir = Directory.systemTemp.createTempSync('doxa-filled-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final path = '${dir.path}/filled.pdf';
+      expect(await engine.save(doc, path), isA<Saved>());
+      Future<DocumentHandle> reopen(Uint8List bytes) async {
+        final handle =
+            (await engine.open(MemorySource(bytes)) as DocumentOpened).handle;
+        addTearDown(() => engine.close(handle));
+        return handle;
+      }
+
+      final bytes = File(path).readAsBytesSync();
+      final read = await find<ShapeAnnotation>(await reopen(bytes), 0, box.id);
+      expect(read.opacity, closeTo(0.6, 1 / 255));
+      expect(read.fill, box.fill);
+
+      // Without Doxa's marker it is drawn as another app would draw it.
+      final foreign = await reopen(
+        latin1.encode(
+          latin1.decode(bytes).replaceAll('/DoxaVersion', '/TestVersion'),
+        ),
+      );
+      final bitmap = await engine.render(
+        RenderRequest(
+          document: foreign,
+          pageIndex: 0,
+          scale: 1,
+          x: 0,
+          y: 0,
+          width: 612,
+          height: 792,
+          priority: RenderPriority.visibleTile,
+          generation: 0,
+        ),
+      ) as RenderedBitmap;
+      List<int> pixel(int x, int y) {
+        final i = ((792 - y) * bitmap.width + x) * 4;
+        return bitmap.pixels.sublist(i, i + 3);
+      }
+
+      // The page shows through the fill and the outline.
+      expect(pixel(100, 130), [255, 102, 102]);
+      expect(pixel(65, 130), [102, 102, 255]);
+    });
+
     test('only Doxa ids, only once, and only markup or ink', () async {
       final doc = await openCopy('annotations.pdf');
       await expectLater(
