@@ -97,7 +97,7 @@ Android-only and becomes 1.0.0; desktop specifics land in M5 (Linux, 1.1.0) and 
 | FR-INK-007 | Stylus button/eraser end mapping (side button → eraser or lasso; eraser tip → eraser). | M | M2 |
 | FR-INK-008 | Lasso selection of strokes and annotations: move, resize, recolor, delete, copy/paste. | M | M2 |
 | FR-INK-009 | Pen presets: at least 3 favorite pen configurations (color, width, type) one tap away. | M | M2 |
-| FR-INK-010 | Shape recognition: hold at the end of a stroke to snap it to a line, rectangle, ellipse or arrow. | M | M3 |
+| FR-INK-010 | Shape recognition: hold at the end of a stroke to snap it to a line, arrow, rectangle, ellipse or triangle. | M | M3 |
 | FR-INK-011 | Group strokes drawn within a short window into one Ink annotation to keep files lean. | M | M2 |
 | FR-INK-012 | A stroke belongs to the page it starts on and is clipped to it; the view never scrolls or zooms while a stroke is in progress. | M | M2 |
 | FR-INK-013 | Zoomed-in writing area ("magnifier box" that auto-advances) for neat handwriting. | C | later |

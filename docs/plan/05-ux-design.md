@@ -324,6 +324,7 @@ Every answer to #228's questionnaire was its recommended option, except where th
     replaces it in one undo step.
   - A rectangle or an ellipse that leans up to 15° is made upright. One drawn at a greater slant becomes a polygon with that angle
     (ADR-0021); an almost round ellipse is always made upright.
+  - A triangle keeps its corners; a side that leans up to 7.5° is made level (maintainer request 2026-12-27).
 - **Stamps (FR-NOTE-006):** a "Stamp" button after the text box; ✓, ✗, ? and ! as its presets; "Important", "Review" and the user's text
   stamps in its style panel. Maintainer decisions (2026-12-16, #345):
   - A tap places the preset's stamp centred on it, with the stylus, the mouse or a finger, as with the note tool; a finger drag still scrolls.

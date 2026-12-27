@@ -69,6 +69,16 @@ final class RectangleShape extends RecognizedShape {
   ];
 }
 
+/// Three straight sides at any angle.
+final class TriangleShape extends RecognizedShape {
+  const TriangleShape(this.corners, {required this.error});
+
+  /// The three corners, counterclockwise.
+  final List<PdfPoint> corners;
+  @override
+  final double error;
+}
+
 /// An ellipse with radii [rx] along [angle] and [ry] across it; a circle
 /// when they are equal.
 final class EllipseShape extends RecognizedShape {
@@ -107,6 +117,17 @@ const cornerSlack = math.pi / 8;
 
 /// Opposite sides of a hand-drawn rectangle are at least this alike.
 const sideRatio = 0.6;
+
+/// The sharpest corner of a triangle, in radians (20°): a sharper one is a
+/// stroke that doubles back.
+const minTriangleCorner = math.pi / 9;
+
+/// Three free corners come close to many round or cut shapes, a heart or a
+/// trapezium. So the sides of a triangle must be straight between their
+/// corners, bowing at most this share of their length, and it must enclose
+/// what was drawn, give or take this share of its area.
+const triangleMaxBow = 0.07;
+const triangleAreaSlack = 0.18;
 
 /// A stroke is closed when its ends are this close, as a share of its
 /// length.
@@ -165,8 +186,11 @@ RecognizedShape? _shapeOf(List<PdfPoint> points) {
   final length = _length(points);
   final closed = _distance(points.first, points.last) <= closedGap * length;
   if (!closed) return _line(points, length);
-  final candidates = [?_rectangle(points, length), ?_ellipse(points, length)]
-    ..sort((a, b) => a.error.compareTo(b.error));
+  final candidates = <RecognizedShape>[
+    ?_rectangle(points, length),
+    ?_ellipse(points, length),
+    ?_triangle(points, length),
+  ]..sort((a, b) => a.error.compareTo(b.error));
   return candidates.firstOrNull;
 }
 
@@ -275,7 +299,7 @@ ArrowShape? _arrow(List<PdfPoint> points) {
 /// The rectangle a hand meant by [points]: its four corners are found
 /// first, so the sides may lean and the whole may be turned.
 RectangleShape? _rectangle(List<PdfPoint> points, double length) {
-  final corners = _fourCorners(points);
+  final corners = _corners(points, 4);
   if (corners == null) return null;
   final sides = [
     for (var i = 0; i < 4; i++)
@@ -368,12 +392,106 @@ RectangleShape? _rectangle(List<PdfPoint> points, double length) {
   );
 }
 
-/// The four corners of the convex hull of [points] that matter most,
+/// The triangle a hand meant by [points]: a line through the points of each
+/// side, meeting at the corners, which a hand rounds or cuts.
+TriangleShape? _triangle(List<PdfPoint> points, double length) {
+  final rough = _corners(points, 3);
+  if (rough == null) return null;
+  final sides = [<PdfPoint>[], <PdfPoint>[], <PdfPoint>[]];
+  for (final p in points) {
+    double off(int i) => _distanceToSegment(p, rough[i], rough[(i + 1) % 3]);
+    var nearest = 0;
+    for (var i = 1; i < 3; i++) {
+      if (off(i) < off(nearest)) nearest = i;
+    }
+    sides[nearest].add(p);
+  }
+  if (sides.any((side) => side.length < 3)) return null;
+  final lines = [for (final side in sides) _fitLine(side)];
+  final corners = <PdfPoint>[];
+  for (var i = 0; i < 3; i++) {
+    final corner = _crossing(lines[(i + 2) % 3], lines[i]);
+    if (corner == null) return null;
+    corners.add(corner);
+  }
+  final sizes = [
+    for (var i = 0; i < 3; i++) _distance(corners[i], corners[(i + 1) % 3]),
+  ];
+  final perimeter = sizes.reduce((a, b) => a + b);
+  for (var i = 0; i < 3; i++) {
+    final a = sizes[i], b = sizes[(i + 2) % 3], across = sizes[(i + 1) % 3];
+    if (a == 0 || b == 0) return null;
+    final cosine = (a * a + b * b - across * across) / (2 * a * b);
+    if (cosine > math.cos(minTriangleCorner)) return null;
+  }
+  // One time round, as for a rectangle.
+  if (length < 0.8 * perimeter || length > 1.3 * perimeter) return null;
+  var sum = 0.0;
+  for (final p in points) {
+    sum += [
+      for (var i = 0; i < 3; i++)
+        _distanceToSegment(p, corners[i], corners[(i + 1) % 3]),
+    ].reduce(math.min);
+  }
+  final error = sum / points.length / (perimeter / 6);
+  if (error > shapeMaxError) return null;
+  for (final (i, side) in sides.indexed) {
+    final a = corners[i], b = corners[(i + 1) % 3];
+    for (final p in side) {
+      final along =
+          ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) /
+          (sizes[i] * sizes[i]);
+      // A hand rounds the corners themselves.
+      if (along < 0.2 || along > 0.8) continue;
+      if (_distanceToSegment(p, a, b) > triangleMaxBow * sizes[i]) return null;
+    }
+  }
+  final drawn = _area(_convexHull(points)) / _area(corners);
+  if ((drawn - 1).abs() > triangleAreaSlack) return null;
+  return TriangleShape(corners, error: error);
+}
+
+double _area(List<PdfPoint> polygon) {
+  var twice = 0.0;
+  for (final (i, a) in polygon.indexed) {
+    final b = polygon[(i + 1) % polygon.length];
+    twice += a.x * b.y - b.x * a.y;
+  }
+  return twice.abs() / 2;
+}
+
+/// The line closest to [points]: a point on it and its direction.
+(PdfPoint, PdfPoint) _fitLine(List<PdfPoint> points) {
+  final n = points.length;
+  final cx = points.map((p) => p.x).reduce((a, b) => a + b) / n;
+  final cy = points.map((p) => p.y).reduce((a, b) => a + b) / n;
+  var xx = 0.0, yy = 0.0, xy = 0.0;
+  for (final p in points) {
+    final dx = p.x - cx, dy = p.y - cy;
+    xx += dx * dx;
+    yy += dy * dy;
+    xy += dx * dy;
+  }
+  final angle = math.atan2(2 * xy, xx - yy) / 2;
+  return (PdfPoint(cx, cy), PdfPoint(math.cos(angle), math.sin(angle)));
+}
+
+/// Where two lines, as [_fitLine] gives them, meet; null when parallel.
+PdfPoint? _crossing((PdfPoint, PdfPoint) one, (PdfPoint, PdfPoint) other) {
+  final (p, d) = one;
+  final (q, e) = other;
+  final cross = d.x * e.y - d.y * e.x;
+  if (cross.abs() < 1e-6) return null;
+  final t = ((q.x - p.x) * e.y - (q.y - p.y) * e.x) / cross;
+  return PdfPoint(p.x + t * d.x, p.y + t * d.y);
+}
+
+/// The [count] corners of the convex hull of [points] that matter most,
 /// counterclockwise: the hull loses the corner that adds the least area
-/// until four are left.
-List<PdfPoint>? _fourCorners(List<PdfPoint> points) {
+/// until they are left.
+List<PdfPoint>? _corners(List<PdfPoint> points, int count) {
   final hull = _convexHull(points);
-  while (hull.length > 4) {
+  while (hull.length > count) {
     var least = 0;
     var leastArea = double.infinity;
     for (var i = 0; i < hull.length; i++) {
@@ -388,7 +506,7 @@ List<PdfPoint>? _fourCorners(List<PdfPoint> points) {
     }
     hull.removeAt(least);
   }
-  return hull.length == 4 ? hull : null;
+  return hull.length == count ? hull : null;
 }
 
 EllipseShape? _ellipse(List<PdfPoint> points, double length) {
