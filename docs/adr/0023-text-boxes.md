@@ -1,6 +1,6 @@
 # ADR-0023 — Text boxes as FreeText with outlined letters
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer decision 2026-12-27)
 - **Date:** 2026-12-27
 
 ## Context
