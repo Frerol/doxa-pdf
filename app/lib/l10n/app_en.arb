@@ -1513,6 +1513,22 @@
   "@toolStamp": {
     "description": "The stamp tool in the annotation toolbar (FR-NOTE-006)."
   },
+  "toolShape": "Shapes",
+  "@toolShape": {
+    "description": "The shape tool in the annotation toolbar (FR-NOTE-004)."
+  },
+  "toolStyleShape": "Shape",
+  "@toolStyleShape": {
+    "description": "Heading of the shape chooser in the shape tool's style panel (FR-NOTE-004)."
+  },
+  "toolStyleFill": "Fill",
+  "@toolStyleFill": {
+    "description": "Heading of the fill chooser in the shape tool's style panel (FR-NOTE-004)."
+  },
+  "toolStyleFillNone": "No fill",
+  "@toolStyleFillNone": {
+    "description": "Choice in the shape tool's style panel that leaves a closed shape unfilled (FR-NOTE-004)."
+  },
   "toolStyleStamp": "Stamp",
   "@toolStyleStamp": {
     "description": "Heading of the stamp chooser in the stamp tool's style panel (FR-NOTE-006)."
