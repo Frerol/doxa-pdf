@@ -95,10 +95,18 @@ const shapeMaxError = 0.1;
 /// A line deviates from straight by at most this share of its length.
 const lineMaxDeviation = 0.08;
 
-/// The pen slips a little as it comes to rest: this much at the end of a
-/// line, in points (1.4 mm) or as a share of its length, is not part of it.
-const restingSlip = 4.0;
-const restingSlipShare = 0.04;
+/// How much of a stroke's length may be a slip at either end, as the pen
+/// lands, comes to rest or lifts: a small hook there is not part of the
+/// shape. At least [endSlipLength] points (1.4 mm) of a line count as one.
+const endSlip = 0.1;
+const endSlipLength = 4.0;
+
+/// How far from a right angle the corners of a hand-drawn rectangle may be,
+/// in radians (22.5°). More would take a trapezium for a rectangle.
+const cornerSlack = math.pi / 8;
+
+/// Opposite sides of a hand-drawn rectangle are at least this alike.
+const sideRatio = 0.6;
 
 /// A stroke is closed when its ends are this close, as a share of its
 /// length.
@@ -128,14 +136,38 @@ RecognizedShape? recognizeShape(List<InkSample> stroke) {
   if (length < 8) return null;
   // Even spacing, so dense samples where the pen slowed do not weigh more.
   final points = _resample(steady, length / 64);
-  final closed = _distance(steady.first, steady.last) <= closedGap * length;
-  final candidates = <RecognizedShape>[
-    if (!closed) ...[?_line(points, length), ?_arrow(points)],
-    if (closed) ...[?_rectangle(points, length), ?_ellipse(points, length)],
-  ];
-  if (candidates.isEmpty) return null;
-  candidates.sort((a, b) => a.error.compareTo(b.error));
-  return candidates.first;
+  // The head of an arrow would pass for a slip at the end of a line.
+  final arrow = _arrow(points);
+  if (arrow != null) return arrow;
+  // The least trimmed stroke that is a shape: ends slip only a little.
+  for (final (start, end) in _endSlips) {
+    final part = points.sublist(
+      (start * points.length).round(),
+      points.length - (end * points.length).round(),
+    );
+    if (part.length < 3) continue;
+    final shape = _shapeOf(part);
+    if (shape != null) return shape;
+  }
+  return null;
+}
+
+/// Shares of the stroke to leave out at its start and its end, the smallest
+/// sums first.
+final _endSlips = [
+  for (final start in _slipSteps)
+    for (final end in _slipSteps)
+      if (start + end <= 1.5 * endSlip) (start, end),
+]..sort((a, b) => (a.$1 + a.$2).compareTo(b.$1 + b.$2));
+const _slipSteps = [0.0, endSlip / 3, endSlip * 2 / 3, endSlip];
+
+RecognizedShape? _shapeOf(List<PdfPoint> points) {
+  final length = _length(points);
+  final closed = _distance(points.first, points.last) <= closedGap * length;
+  if (!closed) return _line(points, length);
+  final candidates = [?_rectangle(points, length), ?_ellipse(points, length)]
+    ..sort((a, b) => a.error.compareTo(b.error));
+  return candidates.firstOrNull;
 }
 
 LineShape? _line(List<PdfPoint> stroke, double strokeLength) {
@@ -162,8 +194,8 @@ List<PdfPoint> _withoutSlip(List<PdfPoint> points) {
     }
   }
   final slip = math.max(
-    restingSlip,
-    restingSlipShare * _distance(points.first, points[end]),
+    endSlipLength,
+    endSlip * _distance(points.first, points[end]),
   );
   final rest = points.skip(end + 1);
   return rest.every((p) => _distance(p, points[end]) <= slip)
@@ -220,6 +252,13 @@ ArrowShape? _arrow(List<PdfPoint> points) {
     reach = math.max(reach, _distance(p, tip));
   }
   if (reach > 0.4 * shaftLength || reach < 0.05 * shaftLength) return null;
+  // A head has a barb on each side of the shaft; a hook at the end of a line
+  // goes to one side only.
+  final sides = [for (final p in head) (p.x - tip.x) * dy - (p.y - tip.y) * dx];
+  final barb = 0.03 * shaftLength;
+  if (sides.reduce(math.max) < barb || sides.reduce(math.min) > -barb) {
+    return null;
+  }
   // The barbs leave the shaft on a slant, not along it.
   final last = head.last;
   final along = ((tip.x - last.x) * dx + (tip.y - last.y) * dy).abs();
@@ -233,80 +272,123 @@ ArrowShape? _arrow(List<PdfPoint> points) {
   );
 }
 
+/// The rectangle a hand meant by [points]: its four corners are found
+/// first, so the sides may lean and the whole may be turned.
 RectangleShape? _rectangle(List<PdfPoint> points, double length) {
-  final hull = _convexHull(points);
-  if (hull.length < 3) return null;
-  // The smallest box around the hull has a side along one hull edge.
-  ({
-    double area,
-    double angle,
-    double minX,
-    double maxX,
-    double minY,
-    double maxY,
-  })?
-  best;
-  for (var i = 0; i < hull.length; i++) {
-    final a = hull[i], b = hull[(i + 1) % hull.length];
-    final angle = math.atan2(b.y - a.y, b.x - a.x);
-    final c = math.cos(-angle), s = math.sin(-angle);
-    var minX = double.infinity, maxX = -double.infinity;
-    var minY = double.infinity, maxY = -double.infinity;
-    for (final p in hull) {
-      final x = p.x * c - p.y * s, y = p.x * s + p.y * c;
-      minX = math.min(minX, x);
-      maxX = math.max(maxX, x);
-      minY = math.min(minY, y);
-      maxY = math.max(maxY, y);
-    }
-    final area = (maxX - minX) * (maxY - minY);
-    if (best == null || area < best.area) {
-      best = (
-        area: area,
-        angle: angle,
-        minX: minX,
-        maxX: maxX,
-        minY: minY,
-        maxY: maxY,
-      );
-    }
+  final corners = _fourCorners(points);
+  if (corners == null) return null;
+  final sides = [
+    for (var i = 0; i < 4; i++)
+      PdfPoint(
+        corners[(i + 1) % 4].x - corners[i].x,
+        corners[(i + 1) % 4].y - corners[i].y,
+      ),
+  ];
+  double size(PdfPoint v) => math.sqrt(v.x * v.x + v.y * v.y);
+  for (var i = 0; i < 4; i++) {
+    final a = sides[i], b = sides[(i + 1) % 4], opposite = sides[(i + 2) % 4];
+    final turn = math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y);
+    if ((turn.abs() - math.pi / 2).abs() > cornerSlack) return null;
+    final (one, other) = (size(a), size(opposite));
+    if (math.min(one, other) < sideRatio * math.max(one, other)) return null;
   }
-  final box = best!;
-  final hw = (box.maxX - box.minX) / 2, hh = (box.maxY - box.minY) / 2;
-  if (hw <= 0 || hh <= 0) return null;
-  final size = (hw + hh) / 2;
   // One time round, not a scribble or a spiral.
-  final perimeter = 4 * (hw + hh);
+  final perimeter = sides.map(size).reduce((a, b) => a + b);
   if (length < 0.8 * perimeter || length > 1.3 * perimeter) return null;
-  // Keep the angle in (−45°, 45°], with the sides swapped to match.
-  var angle = box.angle;
-  var halfWidth = hw, halfHeight = hh;
-  while (angle > math.pi / 4) {
-    angle -= math.pi / 2;
-    (halfWidth, halfHeight) = (halfHeight, halfWidth);
-  }
-  while (angle <= -math.pi / 4) {
-    angle += math.pi / 2;
-    (halfWidth, halfHeight) = (halfHeight, halfWidth);
-  }
-  final cx = (box.minX + box.maxX) / 2, cy = (box.minY + box.maxY) / 2;
-  final centre = _rotate(cx, cy, box.angle, const PdfPoint(0, 0));
-  final c = math.cos(-angle), s = math.sin(-angle);
-  var total = 0.0;
-  for (final p in points) {
-    final x = (p.x - centre.x) * c - (p.y - centre.y) * s;
-    final y = (p.x - centre.x) * s + (p.y - centre.y) * c;
-    total += _distanceToBox(x, y, halfWidth, halfHeight);
-  }
-  final error = total / points.length / size;
+  final outline = [...corners, corners.first];
+  final scale = perimeter / 8;
+  final error =
+      points
+          .map(
+            (p) => [
+              for (var i = 0; i < 4; i++)
+                _distanceToSegment(p, outline[i], outline[i + 1]),
+            ].reduce(math.min),
+          )
+          .reduce((a, b) => a + b) /
+      points.length /
+      scale;
   if (error > shapeMaxError) return null;
+  // The four sides agree on one direction: each counts by its length.
+  var ux = 0.0, uy = 0.0;
+  for (final (i, side) in sides.indexed) {
+    // Turned back by the quarter turns before it.
+    final v = switch (i) {
+      0 => side,
+      1 => PdfPoint(side.y, -side.x),
+      2 => PdfPoint(-side.x, -side.y),
+      _ => PdfPoint(-side.y, side.x),
+    };
+    ux += v.x;
+    uy += v.y;
+  }
+  // Within (−45°, 45°]: a rectangle turned a quarter is the same outline.
+  final direction = math.atan2(uy, ux);
+  final angle = direction - (direction / (math.pi / 2)).round() * (math.pi / 2);
+  final cos = math.cos(angle), sin = math.sin(angle);
+  final level = [
+    for (final p in points)
+      PdfPoint(p.x * cos + p.y * sin, p.y * cos - p.x * sin),
+  ];
+  final corner = [
+    for (final p in corners)
+      PdfPoint(p.x * cos + p.y * sin, p.y * cos - p.x * sin),
+  ];
+  final xs = [for (final p in corner) p.x]..sort();
+  final ys = [for (final p in corner) p.y]..sort();
+  // Each side goes through the middle of the points drawn for it: the
+  // corners themselves are cut a little by a hand and by the resampling.
+  final edges = [
+    (xs[0] + xs[1]) / 2,
+    (xs[2] + xs[3]) / 2,
+    (ys[0] + ys[1]) / 2,
+    (ys[2] + ys[3]) / 2,
+  ];
+  final sums = [0.0, 0.0, 0.0, 0.0], counts = [0, 0, 0, 0];
+  for (final p in level) {
+    var nearest = 0;
+    for (var i = 1; i < 4; i++) {
+      double off(int i) => ((i < 2 ? p.x : p.y) - edges[i]).abs();
+      if (off(i) < off(nearest)) nearest = i;
+    }
+    sums[nearest] += nearest < 2 ? p.x : p.y;
+    counts[nearest]++;
+  }
+  if (counts.contains(0)) return null;
+  final [left, right, bottom, top] = [
+    for (var i = 0; i < 4; i++) sums[i] / counts[i],
+  ];
+  final x = (left + right) / 2, y = (bottom + top) / 2;
   return RectangleShape(
-    centre: centre,
-    halfWidth: halfWidth,
-    halfHeight: halfHeight,
+    centre: PdfPoint(x * cos - y * sin, x * sin + y * cos),
+    halfWidth: (right - left) / 2,
+    halfHeight: (top - bottom) / 2,
     angle: angle,
     error: error,
   );
+}
+
+/// The four corners of the convex hull of [points] that matter most,
+/// counterclockwise: the hull loses the corner that adds the least area
+/// until four are left.
+List<PdfPoint>? _fourCorners(List<PdfPoint> points) {
+  final hull = _convexHull(points);
+  while (hull.length > 4) {
+    var least = 0;
+    var leastArea = double.infinity;
+    for (var i = 0; i < hull.length; i++) {
+      final a = hull[(i - 1 + hull.length) % hull.length];
+      final b = hull[i], c = hull[(i + 1) % hull.length];
+      final area = ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x))
+          .abs();
+      if (area < leastArea) {
+        leastArea = area;
+        least = i;
+      }
+    }
+    hull.removeAt(least);
+  }
+  return hull.length == 4 ? hull : null;
 }
 
 EllipseShape? _ellipse(List<PdfPoint> points, double length) {
@@ -430,13 +512,6 @@ double _distanceToSegment(PdfPoint p, PdfPoint a, PdfPoint b) {
 double _meanDistanceToSegment(List<PdfPoint> points, PdfPoint a, PdfPoint b) =>
     points.map((p) => _distanceToSegment(p, a, b)).reduce((x, y) => x + y) /
     points.length;
-
-/// From (x, y) to the outline of the box with half sides [hw] and [hh].
-double _distanceToBox(double x, double y, double hw, double hh) {
-  final dx = x.abs() - hw, dy = y.abs() - hh;
-  if (dx <= 0 && dy <= 0) return math.min(-dx, -dy);
-  return math.sqrt(math.pow(math.max(dx, 0), 2) + math.pow(math.max(dy, 0), 2));
-}
 
 /// Points [step] apart along [points].
 List<PdfPoint> _resample(List<PdfPoint> points, double step) {
