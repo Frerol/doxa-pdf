@@ -50,7 +50,7 @@ abstract final class DoxaMarker {
   /// and Doxa writes one for these.
   static const colorKey = 'DoxaColor';
 
-  /// The private key with the fill (`/IC`) of Doxa's shapes as six hex
+  /// The private key with the fill of Doxa's shapes as six hex
   /// digits, absent for no fill.
   static const fillKey = 'DoxaFill';
 
@@ -375,8 +375,19 @@ final class InkStroke {
 /// The pattern drawn along an ink stroke.
 enum InkLineStyle { solid, dashed, dotted }
 
-/// A straight shape stored as a two-point ink stroke (FR-NOTE-004).
-enum InkShape { line, arrow }
+/// A shape stored as one pressureless stroke (FR-NOTE-004, FR-NOTE-013).
+enum InkShape {
+  line,
+  arrow,
+  polygon,
+  polyline;
+
+  bool acceptsPoints(List<PdfPoint> points) => switch (this) {
+    line || arrow => points.length == 2,
+    polygon => points.length >= 3 && points.first != points.last,
+    polyline => points.length >= 2,
+  };
+}
 
 /// The filled triangle of an arrow and the centre of its base, where a
 /// flat-ended shaft stops. Coincident endpoints have no head.
@@ -406,7 +417,7 @@ enum InkShape { line, arrow }
   );
 }
 
-/// Freehand ink (FR-INK-001) or a line or arrow (FR-NOTE-004).
+/// Freehand ink or a shape stored as ink.
 final class InkAnnotation extends Annotation {
   /// An ink annotation whose `/Rect` covers [strokes] and their width.
   InkAnnotation({
@@ -417,6 +428,7 @@ final class InkAnnotation extends Annotation {
     this.tool = InkTool.pen,
     this.lineStyle = InkLineStyle.solid,
     this.shape,
+    this.fill,
     super.color,
     super.opacity,
     super.author,
@@ -430,9 +442,13 @@ final class InkAnnotation extends Annotation {
        assert(
          shape == null ||
              (strokes.length == 1 &&
-                 strokes.single.points.length == 2 &&
+                 shape.acceptsPoints(strokes.single.points) &&
                  strokes.single.pressures == null),
-         'An ink shape has one two-point stroke without pressure',
+         'An ink shape has one stroke with valid points and no pressure',
+       ),
+       assert(
+         fill == null ||
+             (shape == InkShape.polygon && fill >= 0 && fill <= 0xFFFFFF),
        ),
        super(rect: rect ?? boundsOfStrokes(strokes, width, shape: shape));
 
@@ -444,8 +460,11 @@ final class InkAnnotation extends Annotation {
   final InkTool tool;
   final InkLineStyle lineStyle;
 
-  /// The shape drawn between the two points, or null for freehand ink.
+  /// The shape drawn through the points, or null for freehand ink.
   final InkShape? shape;
+
+  /// The polygon interior colour (0xRRGGBB), or null for no fill.
+  final int? fill;
 
   @override
   String get subtype => 'Ink';
@@ -485,6 +504,7 @@ final class InkAnnotation extends Annotation {
     InkTool? tool,
     InkLineStyle? lineStyle,
     InkShape? Function()? shape,
+    int? Function()? fill,
     int? color,
     double? opacity,
     String? author,
@@ -499,6 +519,7 @@ final class InkAnnotation extends Annotation {
     // New geometry means a new /Rect; otherwise the current one is kept.
     rect: strokes == null && width == null && shape == null ? rect : null,
     shape: shape == null ? this.shape : shape(),
+    fill: fill == null ? this.fill : fill(),
     tool: tool ?? this.tool,
     lineStyle: lineStyle ?? this.lineStyle,
     color: color ?? this.color,
@@ -518,6 +539,7 @@ final class InkAnnotation extends Annotation {
       tool == other.tool &&
       lineStyle == other.lineStyle &&
       shape == other.shape &&
+      fill == other.fill &&
       _listEquals(strokes, other.strokes);
 
   @override
@@ -527,6 +549,7 @@ final class InkAnnotation extends Annotation {
     tool,
     lineStyle,
     shape,
+    fill,
     Object.hashAll(strokes),
   );
 }

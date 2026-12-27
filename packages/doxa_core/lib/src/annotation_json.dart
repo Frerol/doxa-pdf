@@ -44,12 +44,14 @@ abstract final class AnnotationJson {
         :final width,
         :final tool,
         :final shape,
+        :final fill,
         :final lineStyle,
       ) =>
         {
           'width': width,
           'tool': tool.name,
           if (shape != null) 'shape': shape.name,
+          'fill': ?fill,
           if (lineStyle != InkLineStyle.solid) 'lineStyle': lineStyle.name,
           'strokes': [
             for (final s in strokes)
@@ -117,9 +119,14 @@ abstract final class AnnotationJson {
       if (shapeName != null &&
           (shape == null ||
               strokes.length != 1 ||
-              strokes.single.points.length != 2 ||
+              !shape.acceptsPoints(strokes.single.points) ||
               strokes.single.pressures != null)) {
         throw FormatException('Invalid ink shape', shapeName);
+      }
+      final fill = _optional<int>(map, 'fill');
+      if (fill != null &&
+          (shape != InkShape.polygon || fill < 0 || fill > 0xFFFFFF)) {
+        throw FormatException('Invalid ink fill', fill);
       }
       final width = _number(map['width'], 'width');
       if (!(width > 0)) throw FormatException('Bad ink width', width);
@@ -131,6 +138,7 @@ abstract final class AnnotationJson {
         width: width,
         tool: tool,
         shape: shape,
+        fill: fill,
         lineStyle: lineStyle,
         color: color,
         opacity: opacity,
