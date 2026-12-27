@@ -96,7 +96,15 @@ void main() {
   test('FR-NOTE-004 the shape presets are line, arrow, rectangle and ellipse '
       'in blue, 1.5 pt, without fill', () {
     final presets = defaultPresets(AnnotationTool.shape);
-    expect([for (final preset in presets) preset.shape], ShapeChoice.values);
+    expect(
+      [for (final preset in presets) preset.shape],
+      [
+        ShapeChoice.line,
+        ShapeChoice.arrow,
+        ShapeChoice.rectangle,
+        ShapeChoice.ellipse,
+      ],
+    );
     for (final preset in presets) {
       expect(preset.colour, 0xFF1971C2);
       expect(preset.width, 1.5);

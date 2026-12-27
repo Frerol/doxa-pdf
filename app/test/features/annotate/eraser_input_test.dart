@@ -102,6 +102,32 @@ void main() {
     });
   }
 
+  testWidgets('FR-NOTE-013 the eraser removes a polygon whole by the edge '
+      'that closes it', (tester) async {
+    final original = InkAnnotation(
+      id: 'shape',
+      pageIndex: 0,
+      strokes: [
+        InkStroke(const [
+          PdfPoint(100, 200),
+          PdfPoint(300, 200),
+          PdfPoint(300, 400),
+          PdfPoint(100, 400),
+        ]),
+      ],
+      width: 2,
+      shape: InkShape.polygon,
+      byDoxa: true,
+    );
+    final h = await _harness(tester, [original]);
+    h.tools.select(AnnotationTool.eraser);
+    _eraser(h)
+      ..start(_at(h, 100, 300), PointerDeviceKind.stylus)
+      ..end();
+    await tester.pump();
+    expect(h.reader.annotations.page(0), isEmpty);
+  });
+
   for (final mode in EraserMode.values) {
     testWidgets('FR-NOTE-004 ${mode.name} erase removes a filled rectangle '
         'whole by its outline, never from inside its fill', (tester) async {

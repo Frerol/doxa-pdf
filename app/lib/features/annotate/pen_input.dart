@@ -198,13 +198,11 @@ final class PenInput implements PageInput {
       for (final s in onPage)
         if (s.timeUs <= since) s,
     ]);
-    final upright = recognized == null ? null : uprightShape(recognized);
-    if (upright == null) return;
-    final shape = shapeBetween(
-      preset.copyWith(shape: upright.shape),
+    if (recognized == null) return;
+    final shape = recognizedAnnotation(
+      preset,
       page,
-      upright.a,
-      upright.b,
+      recognized,
       id: DoxaMarker.newId(),
       author: tools.author,
       modified: _clock(),

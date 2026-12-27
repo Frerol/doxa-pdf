@@ -838,7 +838,7 @@ class ReaderPainter extends CustomPainter {
           ..saveLayer(area, paint)
           ..transform(matrix);
         for (final ink in vectors) {
-          canvas.drawPath(inkPath(ink), inkPaint(ink, tint));
+          paintInk(canvas, ink, tint);
         }
         canvas.restore();
       } else if (standIns.length == 1) {
@@ -995,7 +995,7 @@ class LiveStrokePainter extends CustomPainter {
     final tint = controller.annotationTint;
     switch (a) {
       case InkAnnotation():
-        canvas.drawPath(inkPath(a), inkPaint(a, tint));
+        paintInk(canvas, a, tint);
       case StampAnnotation():
         paintStamp(canvas, a, tint);
       case ShapeAnnotation():

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:doxa_core/doxa_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,36 +29,92 @@ void paintShape(
   final bottom = rect.bottom + inset, top = rect.top - inset;
   if (!(right > left) || !(top > bottom)) return;
 
-  final rgb = shape.color ?? defaultAnnotationColor;
-  final opacity = shape.opacity.clamp(0.0, 1.0);
+  _paintOutlined(
+    canvas,
+    _shapePath(shape.kind, left, bottom, right, top),
+    Rect.fromLTRB(rect.left, rect.bottom, rect.right, rect.top),
+    shape,
+    tint,
+    width: width,
+    fill: shape.fill,
+    lineStyle: shape.lineStyle,
+    round: false,
+  );
+}
+
+/// Paints [ink] in PDF user space, as its PDF appearance draws it. A
+/// polygon or a polyline (ADR-0021) is one stroked line with round corners,
+/// closed and filled for a polygon; any other ink is the filled outline of
+/// its strokes. With [toDocument] and [area], as [inkPathWithin] takes them,
+/// only the strokes that cross [area] are drawn.
+void paintInk(
+  Canvas canvas,
+  InkAnnotation ink,
+  AnnotationTint tint, {
+  ({Float64List toDocument, Rect area})? within,
+}) {
+  final shape = ink.shape;
+  if (shape != InkShape.polygon && shape != InkShape.polyline) {
+    final path = within == null
+        ? inkPath(ink)
+        : inkPathWithin(ink, within.toDocument, within.area);
+    canvas.drawPath(path, inkPaint(ink, tint));
+    return;
+  }
+  final path = Path()
+    ..addPolygon([
+      for (final p in ink.strokes.single.points) Offset(p.x, p.y),
+    ], shape == InkShape.polygon);
+  _paintOutlined(
+    canvas,
+    path,
+    path.getBounds().inflate(ink.width),
+    ink,
+    tint,
+    width: ink.width,
+    fill: ink.fill,
+    lineStyle: ink.lineStyle,
+    round: true,
+  );
+}
+
+/// Fills [path] with [fill], if any, and strokes it in the colour of
+/// [annotation]. [bounds] holds all of it.
+void _paintOutlined(
+  Canvas canvas,
+  Path path,
+  Rect bounds,
+  Annotation annotation,
+  AnnotationTint tint, {
+  required double width,
+  required int? fill,
+  required InkLineStyle lineStyle,
+  required bool round,
+}) {
+  final rgb = annotation.color ?? defaultAnnotationColor;
+  final opacity = annotation.opacity.clamp(0.0, 1.0);
   // Only the outline over a fill would composite the alpha twice; then one
   // layer carries it for the whole shape.
-  final layered = shape.fill != null && opacity < 1;
+  final layered = fill != null && opacity < 1;
   final outline = tint
       .stroke(Color(0xFF000000 | (rgb & 0xFFFFFF)))
       .withValues(alpha: layered ? 1 : opacity);
-  final fill = shape.fill;
   final fillColour = fill == null
       ? null
       : tint.stroke(Color(0xFF000000 | (fill & 0xFFFFFF)));
-  final path = _shapePath(shape.kind, left, bottom, right, top);
-
   if (layered) {
-    canvas.saveLayer(
-      Rect.fromLTRB(rect.left, rect.bottom, rect.right, rect.top),
-      Paint()..color = Color.fromRGBO(0, 0, 0, opacity),
-    );
+    canvas.saveLayer(bounds, Paint()..color = Color.fromRGBO(0, 0, 0, opacity));
   }
   if (fillColour != null) {
     canvas.drawPath(path, Paint()..color = fillColour);
   }
-  switch (shape.lineStyle) {
+  switch (lineStyle) {
     case InkLineStyle.solid:
-      canvas.drawPath(path, _strokePaint(outline, width));
+      canvas.drawPath(path, _strokePaint(outline, width, round: round));
     case InkLineStyle.dashed:
       canvas.drawPath(
         _dashed(path, width * 3, width * 2),
-        _strokePaint(outline, width),
+        _strokePaint(outline, width, round: round),
       );
     case InkLineStyle.dotted:
       final dots = Paint()..color = outline;
@@ -71,11 +128,11 @@ void paintShape(
   if (layered) canvas.restore();
 }
 
-Paint _strokePaint(Color colour, double width) => Paint()
+Paint _strokePaint(Color colour, double width, {required bool round}) => Paint()
   ..style = PaintingStyle.stroke
   ..strokeWidth = width
-  ..strokeCap = StrokeCap.butt
-  ..strokeJoin = StrokeJoin.miter
+  ..strokeCap = round ? StrokeCap.round : StrokeCap.butt
+  ..strokeJoin = round ? StrokeJoin.round : StrokeJoin.miter
   ..color = colour;
 
 Path _shapePath(

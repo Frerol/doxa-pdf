@@ -145,18 +145,14 @@ void main() {
     expect((ys.first + ys.last) / 2, closeTo(300, 3));
   });
 
-  testWidgets('FR-INK-010 a stroke stays ink without a hold, when it looks '
-      'like no shape, and as a box drawn at a slant', (tester) async {
+  testWidgets('FR-INK-010 a stroke stays ink without a hold, and when it '
+      'looks like no shape', (tester) async {
     final p = await _setUp(tester);
     final wave = [
       for (var i = 0; i <= 60; i++)
         PdfPoint(100 + i * 3, 300 + 40 * math.sin(i / 5)),
     ];
-    for (final (points, held) in [
-      (_line, false),
-      (wave, true),
-      (_box(35), true),
-    ]) {
+    for (final (points, held) in [(_line, false), (wave, true)]) {
       p.h.recorded.clear();
       await _draw(tester, p, points);
       if (held) await _hold(tester);
@@ -170,6 +166,46 @@ void main() {
       expect(ink.shape, isNull);
     }
     expect(p.vibrations, isEmpty);
+  });
+
+  testWidgets('FR-INK-010 FR-NOTE-013 a box or an ellipse drawn at a slant '
+      'keeps it, as a polygon', (tester) async {
+    final p = await _setUp(tester);
+    const t = 35 * math.pi / 180;
+    PdfPoint turned(double x, double y) => PdfPoint(
+      200 + x * math.cos(t) - y * math.sin(t),
+      300 + x * math.sin(t) + y * math.cos(t),
+    );
+    final ellipse = [
+      for (var i = 0; i <= 72; i++)
+        turned(
+          90 * math.cos(i * math.pi / 36),
+          40 * math.sin(i * math.pi / 36),
+        ),
+    ];
+    // The ends of the long axis of the ellipse, a corner of the box.
+    for (final (points, reached) in [
+      (_box(35), [turned(80, 50), turned(-80, 50)]),
+      (ellipse, [turned(90, 0), turned(-90, 0), turned(0, 40)]),
+    ]) {
+      p.h.recorded.clear();
+      await _draw(tester, p, points);
+      await _hold(tester);
+      await _lift(tester, p);
+      final ink = _added(p.h.recorded.single) as InkAnnotation;
+      expect(ink.shape, InkShape.polygon);
+      final corners = ink.strokes.single.points;
+      if (points != ellipse) expect(corners, hasLength(4));
+      for (final at in reached) {
+        final nearest = corners
+            .map(
+              (c) =>
+                  math.sqrt(math.pow(c.x - at.x, 2) + math.pow(c.y - at.y, 2)),
+            )
+            .reduce(math.min);
+        expect(nearest, lessThan(5), reason: '$at');
+      }
+    }
   });
 
   testWidgets('FR-INK-010 a trembling pen still rests; one that moves on '

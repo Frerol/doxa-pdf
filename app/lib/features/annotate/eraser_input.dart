@@ -9,7 +9,8 @@ import 'package:flutter/gestures.dart';
 
 import '../reader/reader_controller.dart';
 import '../reader/reader_view.dart';
-import 'annotation_at.dart' show arrowHeadDistance, shapeOutlineDistance;
+import 'annotation_at.dart'
+    show arrowHeadDistance, closingSample, shapeOutlineDistance;
 import 'annotation_tools.dart';
 import 'markup_input.dart' show quadContains;
 
@@ -312,6 +313,7 @@ final class EraserInput implements PageInput {
       final samples = [
         for (final (i, point) in stroke.points.indexed)
           InkSample(point.x, point.y, stroke.pressures?[i] ?? 0.5, 0),
+        ?closingSample(ink, stroke),
       ];
       if (mode == EraserMode.stroke || ink.shape != null) {
         if (centres.any(

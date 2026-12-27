@@ -44,6 +44,16 @@ Annotation? shapeBetween(
     );
   }
   if (dx < minShapeSize || dy < minShapeSize) return null;
+  if (preset.shape.polygon case final kind?) {
+    return _polygon(
+      preset,
+      page,
+      polygonIn(kind, PdfRect(a.x, a.y, b.x, b.y)),
+      id: id,
+      author: author,
+      modified: modified,
+    );
+  }
   // The outline is drawn inside /Rect: half its width further out puts its
   // middle on the points.
   final out = preset.width / 2;
@@ -73,6 +83,98 @@ Annotation? shapeBetween(
   );
 }
 
+/// A polygon through [corners] in the style of [preset] (ADR-0021).
+InkAnnotation _polygon(
+  ToolPreset preset,
+  int page,
+  List<PdfPoint> corners, {
+  required String id,
+  required String? author,
+  required DateTime modified,
+}) => InkAnnotation(
+  id: id,
+  pageIndex: page,
+  strokes: [InkStroke(corners)],
+  width: preset.width,
+  lineStyle: preset.lineStyle,
+  shape: InkShape.polygon,
+  fill: switch (preset.fill) {
+    final fill? => fill & 0xFFFFFF,
+    null => null,
+  },
+  color: preset.colour & 0xFFFFFF,
+  opacity: preset.opacity,
+  author: author,
+  modified: modified,
+  byDoxa: true,
+);
+
+/// The annotation for a stroke recognized as [shape] (FR-INK-010), in the
+/// style of [preset]. A rectangle or an ellipse drawn at a slant is a
+/// polygon, which keeps its angle: `/Square` and `/Circle` have none.
+Annotation? recognizedAnnotation(
+  ToolPreset preset,
+  int page,
+  RecognizedShape shape, {
+  required String id,
+  required String? author,
+  required DateTime modified,
+}) {
+  if (uprightShape(shape) case final upright?) {
+    return shapeBetween(
+      preset.copyWith(shape: upright.shape),
+      page,
+      upright.a,
+      upright.b,
+      id: id,
+      author: author,
+      modified: modified,
+    );
+  }
+  final (
+    PdfPoint centre,
+    double angle,
+    List<PdfPoint> corners,
+  ) = switch (shape) {
+    RectangleShape(:final halfWidth, :final halfHeight) => (
+      shape.centre,
+      shape.angle,
+      [
+        PdfPoint(-halfWidth, -halfHeight),
+        PdfPoint(halfWidth, -halfHeight),
+        PdfPoint(halfWidth, halfHeight),
+        PdfPoint(-halfWidth, halfHeight),
+      ],
+    ),
+    EllipseShape(:final rx, :final ry) => (
+      shape.centre,
+      shape.angle,
+      [
+        for (var i = 0; i < 64; i++)
+          PdfPoint(
+            rx * math.cos(i * math.pi / 32),
+            ry * math.sin(i * math.pi / 32),
+          ),
+      ],
+    ),
+    // Always upright.
+    LineShape() || ArrowShape() => (const PdfPoint(0, 0), 0, const []),
+  };
+  if (corners.isEmpty) return null;
+  final c = math.cos(angle), s = math.sin(angle);
+  return _polygon(
+    preset,
+    page,
+    [
+      for (final p in corners)
+        PdfPoint(centre.x + p.x * c - p.y * s, centre.y + p.x * s + p.y * c),
+    ],
+    id: id,
+    author: author,
+    modified: modified,
+  );
+}
+
 /// How far a drawn rectangle or ellipse may lean and still be made upright,
 /// in radians (15°).
 const maxShapeLean = math.pi / 12;
@@ -83,8 +185,8 @@ const roundEllipse = 0.7;
 
 /// The shape a stroke was recognized as (FR-INK-010) as the shape tool
 /// would draw it: which one, and between which points. Null for a rectangle
-/// or an ellipse drawn at a slant: `/Square` and `/Circle` have no angle,
-/// and an upright one would not be what was drawn.
+/// or an ellipse drawn at a slant: an upright one would not be what was
+/// drawn.
 ({ShapeChoice shape, PdfPoint a, PdfPoint b})? uprightShape(
   RecognizedShape shape,
 ) {

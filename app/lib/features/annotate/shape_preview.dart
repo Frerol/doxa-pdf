@@ -66,7 +66,37 @@ class ShapePreviewPainter extends CustomPainter {
             ),
           );
         }
-      case ShapeChoice.line || ShapeChoice.arrow:
+      case ShapeChoice(polygon: final kind?):
+        // No wider than twice its height, or the shapes look alike.
+        final pad = 1 + w / 2;
+        final height = size.height - 2 * pad;
+        final across = math.min(size.width - 2 * pad, 2 * height);
+        if (across > 0 && height > 0) {
+          final left = (size.width - across) / 2;
+          paintInk(
+            canvas,
+            InkAnnotation(
+              id: 'preview',
+              pageIndex: 0,
+              strokes: [
+                InkStroke(
+                  polygonIn(
+                    kind,
+                    PdfRect(left, pad, left + across, pad + height),
+                  ),
+                ),
+              ],
+              width: w,
+              lineStyle: lineStyle,
+              shape: InkShape.polygon,
+              fill: fill == null ? null : fill! & 0xFFFFFF,
+              color: colour & 0xFFFFFF,
+              opacity: opacity,
+            ),
+            const AnnotationTint.light(),
+          );
+        }
+      default:
         final arrow = shape == ShapeChoice.arrow;
         final left = 1 + w / 2;
         final right = size.width - 1 - (arrow ? 0 : w / 2);
@@ -85,7 +115,7 @@ class ShapePreviewPainter extends CustomPainter {
             color: colour & 0xFFFFFF,
             opacity: opacity,
           );
-          canvas.drawPath(inkPath(ink), inkPaint(ink));
+          paintInk(canvas, ink, const AnnotationTint.light());
         }
     }
     canvas.restore();
