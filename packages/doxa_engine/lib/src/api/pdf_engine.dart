@@ -26,6 +26,11 @@ abstract interface class PdfEngine {
   /// The document outline; empty when it has none.
   Future<List<OutlineNode>> outline(DocumentHandle document);
 
+  /// Replaces the whole pending outline (FR-BOOK-003). An empty list
+  /// removes all entries on save; null cancels the pending edit.
+  /// A list is unsupported on encrypted documents.
+  Future<void> setOutline(DocumentHandle document, List<OutlineEntry>? entries);
+
   /// The link annotations of one page.
   Future<List<PageLink>> pageLinks(DocumentHandle document, int pageIndex);
 

@@ -34,6 +34,29 @@ void main() {
     return opened;
   }
 
+  test(
+    'FR-BOOK-003 saves the latest outline sent to the engine isolate',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('doxa-outline-engine-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File(corpus('navigation.pdf'))
+          .copySync('${dir.path}/outline.pdf');
+      final opened = await engine.open(FileSource(file.path)) as DocumentOpened;
+      addTearDown(() => engine.close(opened.handle));
+
+      await engine.setOutline(opened.handle, const []);
+      await engine.setOutline(opened.handle, const [
+        OutlineEntry(source: [0], title: 'Introduction'),
+      ]);
+      final result = await engine.save(opened.handle, file.path) as Saved;
+      expect(result.outline, OutlineSave.written);
+      expect(
+        (await engine.outline(opened.handle)).single.title,
+        'Introduction',
+      );
+    },
+  );
+
   RenderRequest tile(
     DocumentHandle doc, {
     int page = 0,

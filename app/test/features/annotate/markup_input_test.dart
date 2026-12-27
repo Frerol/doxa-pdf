@@ -513,6 +513,12 @@ final class _ThrowingTextEngine implements PdfEngine {
       _inner.outline(document);
 
   @override
+  Future<void> setOutline(
+    DocumentHandle document,
+    List<OutlineEntry>? entries,
+  ) => _inner.setOutline(document, entries);
+
+  @override
   Future<List<PageLink>> pageLinks(DocumentHandle document, int pageIndex) =>
       _inner.pageLinks(document, pageIndex);
 

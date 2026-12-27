@@ -55,6 +55,14 @@ final class EngineHost {
             reply(ValueReply(id, backend.edit(documentId, edit)));
           }, documentId: documentId),
         );
+      case SetOutlineCommand(:final id, :final documentId, :final entries):
+        _enqueue(
+          _Job(id, _Rank.control, () {
+            _checkOpen(documentId);
+            backend.setOutline(documentId, entries);
+            reply(ValueReply(id, null));
+          }, documentId: documentId),
+        );
       case SaveCommand(:final id, :final documentId, :final path):
         _enqueue(
           _Job(id, _Rank.control, () {

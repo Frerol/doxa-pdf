@@ -70,10 +70,24 @@ sealed class SaveResult {
 }
 
 final class Saved extends SaveResult {
-  const Saved(this.bytes);
+  const Saved(this.bytes, {this.outline = OutlineSave.none});
+
+  /// Whether the edited outline is in the file (FR-BOOK-003).
+  final OutlineSave outline;
 
   /// The size of the saved file.
   final int bytes;
+}
+
+/// What a save did with the edited outline (ADR-0018).
+enum OutlineSave {
+  /// No outline edit was pending.
+  none,
+  written,
+
+  /// The outline could not be written; everything else was saved. The edit
+  /// is dropped, so the next save does not try again.
+  refused,
 }
 
 final class SaveFailed extends SaveResult {
@@ -206,6 +220,33 @@ final class PdfDestination {
   int get hashCode => Object.hash(pageIndex, x, y, zoom);
   @override
   String toString() => 'PdfDestination($pageIndex, x: $x, y: $y, zoom: $zoom)';
+}
+
+/// An entry of the outline to write (FR-BOOK-003): a new one, or one the
+/// file has, with only the given fields changed.
+final class OutlineEntry {
+  const OutlineEntry({
+    this.source,
+    this.title,
+    this.destination,
+    this.open,
+    this.children = const [],
+  });
+
+  /// The existing entry this one keeps, as sibling indexes from the top
+  /// level in the editing instance (the file as opened or last saved,
+  /// regardless of the save target); null for a new entry.
+  final List<int>? source;
+
+  /// Null keeps the source's title; a new entry needs one.
+  final String? title;
+
+  /// Replaces the source's `/Dest` or `/A`; null keeps them.
+  final PdfDestination? destination;
+
+  /// Null keeps the source's state; a new entry starts closed.
+  final bool? open;
+  final List<OutlineEntry> children;
 }
 
 /// An outline (table of contents) entry (FR-VIEW-007).

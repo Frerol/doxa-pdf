@@ -35,6 +35,7 @@ final class DocumentSaver {
     required String path,
     required String? password,
     required Iterable<int> changedPages,
+    bool Function(Pointer<fpdf_document_t__>)? verifyOutline,
   }) {
     final target = File(path).absolute;
     final temp = File(
@@ -57,7 +58,13 @@ final class DocumentSaver {
 
       try {
         fault?.call(SaveStep.verify);
-        final problem = _verify(edit, temp.path, password, changedPages);
+        final problem = _verify(
+          edit,
+          temp.path,
+          password,
+          changedPages,
+          verifyOutline,
+        );
         if (problem != null) {
           return SaveFailed(SaveFailure.verifyFailed, problem);
         }
@@ -138,6 +145,7 @@ final class DocumentSaver {
     String path,
     String? password,
     Iterable<int> changedPages,
+    bool Function(Pointer<fpdf_document_t__>)? verifyOutline,
   ) {
     final nativePath = path.toNativeUtf8().cast<Char>();
     final pass = password?.toNativeUtf8().cast<Char>() ?? nullptr.cast<Char>();
@@ -165,6 +173,9 @@ final class DocumentSaver {
         if (wanted.length != saved.length || !wanted.every(saved.contains)) {
           return 'Page $page of the saved file has other annotations';
         }
+      }
+      if (verifyOutline != null && !verifyOutline(copy)) {
+        return 'The saved file has a different outline';
       }
       return null;
     } on PdfEngineException catch (error) {
