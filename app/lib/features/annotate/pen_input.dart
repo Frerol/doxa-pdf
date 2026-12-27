@@ -6,11 +6,13 @@ import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_ink/doxa_ink.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 
 import '../reader/annotation_layer.dart';
 import '../reader/reader_controller.dart';
 import '../reader/reader_view.dart';
 import 'annotation_tools.dart';
+import 'shape_building.dart';
 
 /// What the pens do on the page (FR-INK-001..004, FR-INK-011,
 /// `docs/plan/05-ux-design.md` §7).
@@ -20,6 +22,10 @@ import 'annotation_tools.dart';
 ///   ink when the pointer lifts.
 /// - Strokes drawn one after another with the same style join one Ink
 ///   annotation ([StrokeGrouper]), so a handwritten word is one annotation.
+/// - The pen held still for [holdToRecognize] at the end of a stroke turns
+///   it into the line, arrow, rectangle or ellipse it looks like
+///   (FR-INK-010). The shape stays as it is until the pen lifts, and is
+///   recorded in the stroke's place, in one undo step.
 ///
 /// The preset decides the width, whether it follows the pressure and how
 /// (the pen type), the line style, straight lines and stabilisation.
@@ -30,6 +36,7 @@ final class PenInput implements PageInput {
     required this.apply,
     DateTime Function()? clock,
     StrokeGrouper? grouper,
+    this.onRecognized = HapticFeedback.mediumImpact,
   }) : _clock = clock ?? DateTime.now,
        _grouper = grouper ?? StrokeGrouper();
 
@@ -41,6 +48,23 @@ final class PenInput implements PageInput {
   final Future<void> Function(AnnotationCommand)? Function() apply;
   final DateTime Function() _clock;
   final StrokeGrouper _grouper;
+
+  /// Tells the user a stroke became a shape: a short vibration.
+  final void Function() onRecognized;
+
+  /// How long the pen rests at the end of a stroke to turn it into a shape.
+  static const holdToRecognize = Duration(milliseconds: 500);
+
+  /// How far, in logical pixels, a resting pen may tremble.
+  static const holdSlop = 4.0;
+
+  Timer? _hold;
+
+  /// Where the pen came to rest.
+  Offset _restAt = Offset.zero;
+
+  /// The shape the stroke became.
+  Annotation? _recognized;
 
   AnnotationTool? _tool;
   ToolPreset? _preset;
@@ -94,6 +118,17 @@ final class PenInput implements PageInput {
 
   @override
   void end() {
+    if (_recognized case final shape?) {
+      _reset();
+      // The next stroke starts new ink.
+      _group = null;
+      final record = apply();
+      if (record == null) return _clearShape(shape);
+      unawaited(
+        record(AddAnnotations([shape])).whenComplete(() => _clearShape(shape)),
+      );
+      return;
+    }
     // The whole stroke shows until the ink that replaces it is drawn.
     _publish();
     final page = _page, tool = _tool, preset = _preset, samples = _live;
@@ -124,12 +159,66 @@ final class PenInput implements PageInput {
 
   @override
   void cancel() {
+    if (_recognized case final shape?) _clearShape(shape);
     _reset();
     _clearLive(null);
   }
 
+  /// Lets go of the resting pen when the document closes.
+  void dispose() => _hold?.cancel();
+
+  /// Waits for the pen, now at [position], to rest.
+  void _watchHold(Offset position) {
+    final resting = _hold != null && (position - _restAt).distance <= holdSlop;
+    if (resting) return;
+    _restAt = position;
+    _hold?.cancel();
+    final preset = _preset!;
+    _hold =
+        _tool == AnnotationTool.pen &&
+            preset.recognizeShapes &&
+            !preset.straightLine
+        ? Timer(holdToRecognize, _recognize)
+        : null;
+  }
+
+  /// Turns the stroke so far into the shape it looks like, if any.
+  void _recognize() {
+    final live = _live, page = _page, preset = _preset;
+    if (live == null || page == null || preset == null) return;
+    final onPage = _onPage(page, live);
+    if (onPage == null) return;
+    final recognized = recognizeShape(onPage);
+    final upright = recognized == null ? null : uprightShape(recognized);
+    if (upright == null) return;
+    final shape = shapeBetween(
+      preset.copyWith(shape: upright.shape),
+      page,
+      upright.a,
+      upright.b,
+      id: DoxaMarker.newId(),
+      author: tools.author,
+      modified: _clock(),
+    );
+    if (shape == null) return;
+    _recognized = shape;
+    _cancelFrame();
+    // The shape first: autosave waits while either is there.
+    reader.liveShape.value = shape;
+    _clearLive(null);
+    onRecognized();
+  }
+
+  void _clearShape(Annotation shape) {
+    if (identical(reader.liveShape.value, shape)) {
+      reader.liveShape.value = null;
+    }
+  }
+
   void _add(PageSample sample) {
+    if (_recognized != null) return;
     final p = sample.position;
+    _watchHold(p);
     final timeUs = sample.time.inMicroseconds;
     final pressure = sample.pressure ?? 0.5;
     final live = _live!;
@@ -148,12 +237,16 @@ final class PenInput implements PageInput {
 
   int? _frameCallback;
 
-  /// Shows the stroke so far as [ReaderController.liveStroke].
-  void _publish() {
+  void _cancelFrame() {
     if (_frameCallback case final id?) {
       SchedulerBinding.instance.cancelFrameCallbackWithId(id);
       _frameCallback = null;
     }
+  }
+
+  /// Shows the stroke so far as [ReaderController.liveStroke].
+  void _publish() {
+    _cancelFrame();
     final live = _live, page = _page, preset = _preset, tool = _tool;
     if (live == null || page == null || preset == null || tool == null) {
       return;
@@ -343,10 +436,10 @@ final class PenInput implements PageInput {
   }
 
   void _reset() {
-    if (_frameCallback case final id?) {
-      SchedulerBinding.instance.cancelFrameCallbackWithId(id);
-      _frameCallback = null;
-    }
+    _cancelFrame();
+    _hold?.cancel();
+    _hold = null;
+    _recognized = null;
     _tool = null;
     _preset = null;
     _page = null;

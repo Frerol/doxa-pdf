@@ -206,6 +206,7 @@ class _ReaderPageState extends State<ReaderPage> {
 
   /// What the active text markup tool does on the page (#180).
   ToolInput? _input;
+  PenInput? _pen;
   LassoInput? _lasso;
 
   /// The markup whose menu is open (FR-MARK-005).
@@ -595,7 +596,7 @@ class _ReaderPageState extends State<ReaderPage> {
           apply: () => _recorder(controller),
           onNoText: (_) => _showNoTextHint(tools),
         ),
-        PenInput(
+        _pen = PenInput(
           reader: controller,
           tools: tools,
           apply: () => _recorder(controller),
@@ -1021,6 +1022,7 @@ class _ReaderPageState extends State<ReaderPage> {
     _saveReadingState();
     _lifecycle.dispose();
     widget.tools?.removeListener(_onToolChanged);
+    _pen?.dispose();
     _lasso?.dispose();
     _search?.dispose();
     _selection?.dispose();

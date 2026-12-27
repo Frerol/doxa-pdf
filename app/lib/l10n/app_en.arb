@@ -1220,6 +1220,14 @@
   "@toolStyleStraightLine": {
     "description": "Switch: a stroke becomes a straight line from its start to its end."
   },
+  "toolStyleRecognizeShapes": "Recognise shapes",
+  "@toolStyleRecognizeShapes": {
+    "description": "Switch: holding the pen still at the end of a stroke turns it into a line, arrow, rectangle or ellipse."
+  },
+  "toolStyleRecognizeShapesHint": "Hold the pen still at the end of the stroke",
+  "@toolStyleRecognizeShapesHint": {
+    "description": "Under the 'Recognise shapes' switch: how to use it."
+  },
   "toolStyleStabilisation": "Stabilisation",
   "@toolStyleStabilisation": {
     "description": "How much a pen stroke is smoothed."

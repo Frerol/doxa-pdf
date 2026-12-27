@@ -497,6 +497,18 @@ class PresetStylePanel extends StatelessWidget {
         value: preset.straightLine,
         onChanged: (value) => update(preset.copyWith(straightLine: value)),
       ),
+      if (tool == AnnotationTool.pen)
+        SwitchListTile(
+          key: const ValueKey('recognize-shapes'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.toolStyleRecognizeShapes),
+          subtitle: Text(l10n.toolStyleRecognizeShapesHint),
+          value: preset.recognizeShapes && !preset.straightLine,
+          // A straight-line pen draws nothing else.
+          onChanged: preset.straightLine
+              ? null
+              : (value) => update(preset.copyWith(recognizeShapes: value)),
+        ),
       label(l10n.toolStyleStabilisation),
       SegmentedButton<Stabilisation>(
         key: const ValueKey('stabilisation'),
