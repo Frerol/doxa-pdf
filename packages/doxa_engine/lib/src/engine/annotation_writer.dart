@@ -518,6 +518,8 @@ final class AnnotationWriter {
                   ink.strokes,
                   ink.width,
                   shape: shape,
+                  arrowTip: ink.arrowTip,
+                  bothEnds: ink.bothEnds,
                 ),
               )
             : ink.rect,
@@ -535,6 +537,12 @@ final class AnnotationWriter {
       _setString(annot, DoxaMarker.lineStyleKey, ink.lineStyle.name);
       if (shape != null) {
         _setString(annot, DoxaMarker.shapeKey, shape.name);
+        if (ink.arrowTip != ArrowTip.filled) {
+          _setString(annot, DoxaMarker.arrowTipKey, ink.arrowTip.name);
+        }
+        if (ink.bothEnds) {
+          _setString(annot, DoxaMarker.arrowEndsKey, 'both');
+        }
       } else if (ink.strokes.any((s) => s.pressures != null)) {
         _setString(
           annot,
@@ -569,17 +577,17 @@ final class AnnotationWriter {
       }
       if (shape == InkShape.arrow) {
         final points = ink.strokes.single.points;
-        if (arrowHead(points.first, points.last, ink.width) case final head?) {
-          final shaft = [points.first, head.shaftEnd];
+        final arrow = arrowGeometry(
+          points.first,
+          points.last,
+          ink.width,
+          arrowTip: ink.arrowTip,
+          bothEnds: ink.bothEnds,
+        );
+        if (arrow != null) {
+          final shaft = [arrow.shaftStart, arrow.shaftEnd];
           final dotted = ink.lineStyle == InkLineStyle.dotted;
-          // A dot's round cap must fit behind the tip even on a short arrow.
-          final dotLimit = math.sqrt(
-            math.pow(head.tip.x - head.shaftEnd.x, 2) +
-                math.pow(head.tip.y - head.shaftEnd.y, 2),
-          );
-          final shaftWidth = dotted
-              ? math.min(ink.width, 2 * dotLimit)
-              : ink.width;
+          final shaftWidth = dotted ? arrow.dotWidth : ink.width;
           final pieces = splitStroke(
             shaft,
             [shaftWidth, shaftWidth],
@@ -587,7 +595,7 @@ final class AnnotationWriter {
             ink.width,
           );
           _appendInkPath(annot, ink, color, [
-            [head.tip, head.right, head.left],
+            ...arrow.contours,
             for (final piece in pieces)
               // Single-point outlines wind in the opposite direction.
               if (dotted)

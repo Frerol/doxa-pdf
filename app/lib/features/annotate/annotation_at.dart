@@ -132,15 +132,27 @@ InkSample? closingSample(InkAnnotation ink, InkStroke stroke) {
 
 /// Distance to the filled head of an arrow in PDF user space.
 double arrowHeadDistance(InkAnnotation ink, PdfPoint point) {
-  if (ink.shape == InkShape.arrow) {
-    final points = ink.strokes.single.points;
-    if (arrowHead(points.first, points.last, ink.width) case final head?) {
-      // A repeated corner lets the quad distance handle the triangle.
-      return quadDistance(
-        PdfQuad(head.tip, head.right, head.left, head.left),
-        point,
+  if (ink.shape != InkShape.arrow) return double.infinity;
+  final points = ink.strokes.single.points;
+  final arrow = arrowGeometry(
+    points.first,
+    points.last,
+    ink.width,
+    arrowTip: ink.arrowTip,
+    bothEnds: ink.bothEnds,
+  );
+  var nearest = double.infinity;
+  if (arrow != null) {
+    for (final contour in arrow.contours) {
+      if (polygonContains(contour, point)) return 0;
+      nearest = math.min(
+        nearest,
+        distanceToPolyline(point.x, point.y, [
+          for (final p in contour) InkSample(p.x, p.y, 0, 0),
+          InkSample(contour.first.x, contour.first.y, 0, 0),
+        ]),
       );
     }
   }
-  return double.infinity;
+  return nearest;
 }

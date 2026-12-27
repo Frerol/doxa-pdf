@@ -337,6 +337,8 @@ ui.Path inkPath(InkAnnotation ink) => _inkShapes[ink] ??= () {
       ink.tool,
       ink.lineStyle,
       shape: ink.shape,
+      arrowTip: ink.arrowTip,
+      bothEnds: ink.bothEnds,
     );
   }
   return path;
@@ -364,6 +366,8 @@ ui.Path inkPathWithin(InkAnnotation ink, Float64List toDocument, ui.Rect area) {
           ink.tool,
           ink.lineStyle,
           shape: ink.shape,
+          arrowTip: ink.arrowTip,
+          bothEnds: ink.bothEnds,
         );
         return (path, path.getBounds());
       }(),
@@ -413,42 +417,40 @@ void _addStroke(
   InkTool tool,
   InkLineStyle lineStyle, {
   InkShape? shape,
+  ArrowTip arrowTip = ArrowTip.filled,
+  bool bothEnds = false,
 }) {
-  final head = shape == InkShape.arrow
-      ? arrowHead(stroke.points.first, stroke.points.last, width)
+  final arrow = shape == InkShape.arrow
+      ? arrowGeometry(
+          stroke.points.first,
+          stroke.points.last,
+          width,
+          arrowTip: arrowTip,
+          bothEnds: bothEnds,
+        )
       : null;
   final dotted = lineStyle == InkLineStyle.dotted;
-  final points = head == null
+  final points = arrow == null
       ? stroke.points
-      : [stroke.points.first, head.shaftEnd];
+      : [arrow.shaftStart, arrow.shaftEnd];
   final List<double> widths;
-  if (head == null) {
+  if (arrow == null) {
     widths = strokeWidths(stroke, width, tool);
   } else {
-    // Match the PDF appearance: a round dot must fit behind the tip.
-    final shaftWidth = dotted
-        ? math.min(
-            width,
-            2 *
-                ui.Offset(
-                  head.tip.x - head.shaftEnd.x,
-                  head.tip.y - head.shaftEnd.y,
-                ).distance,
-          )
-        : width;
+    final shaftWidth = dotted ? arrow.dotWidth : width;
     widths = [shaftWidth, shaftWidth];
-    path.addPolygon([
-      for (final p in [head.tip, head.right, head.left]) ui.Offset(p.x, p.y),
-    ], true);
+    for (final contour in arrow.contours) {
+      path.addPolygon([for (final p in contour) ui.Offset(p.x, p.y)], true);
+    }
   }
   for (final piece in splitStroke(points, widths, lineStyle, width)) {
     final outline = strokeOutline(
       piece.points,
       piece.widths,
-      roundCaps: dotted || (head == null && tool == InkTool.pen),
+      roundCaps: dotted || (arrow == null && tool == InkTool.pen),
     );
     // The single-point dots need the same winding as the arrowhead.
-    final polygon = head != null && dotted ? outline.reversed : outline;
+    final polygon = arrow != null && dotted ? outline.reversed : outline;
     path.addPolygon([for (final p in polygon) ui.Offset(p.x, p.y)], true);
   }
 }

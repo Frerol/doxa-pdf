@@ -44,6 +44,8 @@ abstract final class AnnotationJson {
         :final width,
         :final tool,
         :final shape,
+        :final arrowTip,
+        :final bothEnds,
         :final fill,
         :final lineStyle,
       ) =>
@@ -51,6 +53,8 @@ abstract final class AnnotationJson {
           'width': width,
           'tool': tool.name,
           if (shape != null) 'shape': shape.name,
+          if (arrowTip != ArrowTip.filled) 'arrowTip': arrowTip.name,
+          if (bothEnds) 'bothEnds': true,
           'fill': ?fill,
           if (lineStyle != InkLineStyle.solid) 'lineStyle': lineStyle.name,
           'strokes': [
@@ -138,6 +142,13 @@ abstract final class AnnotationJson {
         width: width,
         tool: tool,
         shape: shape,
+        arrowTip: shape == InkShape.arrow
+            ? ArrowTip.values.asNameMap()[_optional<String>(map, 'arrowTip')] ??
+                  ArrowTip.filled
+            : ArrowTip.filled,
+        bothEnds:
+            shape == InkShape.arrow &&
+            (_optional<bool>(map, 'bothEnds') ?? false),
         fill: fill,
         lineStyle: lineStyle,
         color: color,

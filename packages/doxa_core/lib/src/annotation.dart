@@ -26,6 +26,9 @@ abstract final class DoxaMarker {
   /// The private key with the [InkShape] name, absent for freehand ink.
   static const shapeKey = 'DoxaShape';
 
+  static const arrowTipKey = 'DoxaArrowTip';
+  static const arrowEndsKey = 'DoxaArrowEnds';
+
   /// The private key with the [InkTool] name of Doxa's ink. Without it,
   /// ink is drawn by the pen.
   static const toolKey = 'DoxaTool';
@@ -389,31 +392,98 @@ enum InkShape {
   };
 }
 
-/// The filled triangle of an arrow and the centre of its base, where a
-/// flat-ended shaft stops. Coincident endpoints have no head.
-({PdfPoint tip, PdfPoint left, PdfPoint right, PdfPoint shaftEnd})? arrowHead(
+/// The shape at each decorated end of an arrow.
+enum ArrowTip { filled, open, circle, bar }
+
+/// The flat-ended shaft and clockwise head contours in PDF user space.
+({
+  PdfPoint shaftStart,
+  PdfPoint shaftEnd,
+  double dotWidth,
+  List<List<PdfPoint>> contours,
+})?
+arrowGeometry(
   PdfPoint tail,
   PdfPoint tip,
-  double width,
-) {
+  double width, {
+  ArrowTip arrowTip = ArrowTip.filled,
+  bool bothEnds = false,
+}) {
   final dx = tip.x - tail.x, dy = tip.y - tail.y;
   final length = math.sqrt(dx * dx + dy * dy);
   if (length == 0 || !length.isFinite) return null;
 
-  // Three stroke widths make the head distinct from the shaft. A 6 pt
-  // minimum keeps thin arrows legible, and the half-length limit leaves
-  // room for the shaft on short arrows.
-  final headLength = math.min(math.max(3 * width, 6.0), length / 2);
-  // The base is as wide as the head is long, and at least as wide as
-  // the shaft so the two meet across its full width on short arrows.
+  // Leave room for the shaft, even when there is a head at each end.
+  final headLength = math.min(
+    math.max(3 * width, 6.0),
+    length / (bothEnds ? 3 : 2),
+  );
   final halfBase = math.max(headLength, width) / 2;
   final ux = dx / length, uy = dy / length;
-  final base = PdfPoint(tip.x - ux * headLength, tip.y - uy * headLength);
+  final halfWidth = width / 2;
+  // Keep the opening visible on short arrows and leave room for the shaft
+  // where it meets the inner corner.
+  final barbBase = math.max(halfBase, halfWidth / 0.8);
+  final slope = barbBase / headLength;
+  final barbOffset = math.min(
+    width * math.sqrt(1 + slope * slope),
+    0.8 * barbBase,
+  );
+  final inset = switch (arrowTip) {
+    ArrowTip.filled => headLength,
+    ArrowTip.open => headLength * (barbOffset / barbBase),
+    ArrowTip.circle => headLength / 2,
+    ArrowTip.bar => math.min(halfWidth, headLength),
+  };
+
+  List<PdfPoint> head(PdfPoint end, double x, double y) {
+    PdfPoint at(double back, double across) =>
+        PdfPoint(end.x - x * back - y * across, end.y - y * back + x * across);
+
+    switch (arrowTip) {
+      case ArrowTip.filled:
+        return [end, at(headLength, -halfBase), at(headLength, halfBase)];
+      case ArrowTip.open:
+        return [
+          end,
+          at(headLength, -barbBase),
+          at(headLength, -barbBase + barbOffset),
+          at(inset, 0),
+          at(headLength, barbBase - barbOffset),
+          at(headLength, barbBase),
+        ];
+      case ArrowTip.circle:
+        const sides = 32;
+        return [
+          for (var i = 0; i < sides; i++)
+            at(
+              inset * math.cos(2 * math.pi * i / sides),
+              inset * math.sin(2 * math.pi * i / sides),
+            ),
+        ];
+      case ArrowTip.bar:
+        return [
+          at(-halfWidth, -halfBase),
+          at(halfWidth, -halfBase),
+          at(halfWidth, halfBase),
+          at(-halfWidth, halfBase),
+        ];
+    }
+  }
+
+  final contours = [head(tip, ux, uy), if (bothEnds) head(tail, -ux, -uy)];
+  final shaftEnd = PdfPoint(tip.x - ux * inset, tip.y - uy * inset);
+  // Round dots must fit behind the tip, including on short arrows.
+  final setback = math.sqrt(
+    math.pow(tip.x - shaftEnd.x, 2) + math.pow(tip.y - shaftEnd.y, 2),
+  );
   return (
-    tip: tip,
-    left: PdfPoint(base.x - uy * halfBase, base.y + ux * halfBase),
-    right: PdfPoint(base.x + uy * halfBase, base.y - ux * halfBase),
-    shaftEnd: base,
+    shaftStart: bothEnds
+        ? PdfPoint(tail.x + ux * inset, tail.y + uy * inset)
+        : tail,
+    shaftEnd: shaftEnd,
+    dotWidth: math.min(width, 2 * setback),
+    contours: contours,
   );
 }
 
@@ -428,6 +498,8 @@ final class InkAnnotation extends Annotation {
     this.tool = InkTool.pen,
     this.lineStyle = InkLineStyle.solid,
     this.shape,
+    this.arrowTip = ArrowTip.filled,
+    this.bothEnds = false,
     this.fill,
     super.color,
     super.opacity,
@@ -450,7 +522,20 @@ final class InkAnnotation extends Annotation {
          fill == null ||
              (shape == InkShape.polygon && fill >= 0 && fill <= 0xFFFFFF),
        ),
-       super(rect: rect ?? boundsOfStrokes(strokes, width, shape: shape));
+       assert(
+         shape == InkShape.arrow || (arrowTip == ArrowTip.filled && !bothEnds),
+       ),
+       super(
+         rect:
+             rect ??
+             boundsOfStrokes(
+               strokes,
+               width,
+               shape: shape,
+               arrowTip: arrowTip,
+               bothEnds: bothEnds,
+             ),
+       );
 
   final List<InkStroke> strokes;
 
@@ -462,6 +547,8 @@ final class InkAnnotation extends Annotation {
 
   /// The shape drawn through the points, or null for freehand ink.
   final InkShape? shape;
+  final ArrowTip arrowTip;
+  final bool bothEnds;
 
   /// The polygon interior colour (0xRRGGBB), or null for no fill.
   final int? fill;
@@ -470,11 +557,13 @@ final class InkAnnotation extends Annotation {
   String get subtype => 'Ink';
 
   /// The box around every point, grown by half of [width] so that the
-  /// outline fits. An arrow also includes the vertices of its head.
+  /// outline fits. An arrow also includes every head contour.
   static PdfRect boundsOfStrokes(
     List<InkStroke> strokes,
     double width, {
     InkShape? shape,
+    ArrowTip arrowTip = ArrowTip.filled,
+    bool bothEnds = false,
   }) {
     var left = double.infinity, bottom = double.infinity;
     var right = double.negativeInfinity, top = double.negativeInfinity;
@@ -490,9 +579,17 @@ final class InkAnnotation extends Annotation {
     }
     if (shape == InkShape.arrow) {
       final points = strokes.single.points;
-      if (arrowHead(points.first, points.last, width) case final head?) {
-        include(head.left);
-        include(head.right);
+      final arrow = arrowGeometry(
+        points.first,
+        points.last,
+        width,
+        arrowTip: arrowTip,
+        bothEnds: bothEnds,
+      );
+      if (arrow != null) {
+        for (final contour in arrow.contours) {
+          contour.forEach(include);
+        }
       }
     }
     return PdfRect(left, bottom, right, top).inflate(width / 2);
@@ -504,6 +601,8 @@ final class InkAnnotation extends Annotation {
     InkTool? tool,
     InkLineStyle? lineStyle,
     InkShape? Function()? shape,
+    ArrowTip? arrowTip,
+    bool? bothEnds,
     int? Function()? fill,
     int? color,
     double? opacity,
@@ -517,8 +616,17 @@ final class InkAnnotation extends Annotation {
     strokes: strokes ?? this.strokes,
     width: width ?? this.width,
     // New geometry means a new /Rect; otherwise the current one is kept.
-    rect: strokes == null && width == null && shape == null ? rect : null,
+    rect:
+        strokes == null &&
+            width == null &&
+            shape == null &&
+            arrowTip == null &&
+            bothEnds == null
+        ? rect
+        : null,
     shape: shape == null ? this.shape : shape(),
+    arrowTip: arrowTip ?? this.arrowTip,
+    bothEnds: bothEnds ?? this.bothEnds,
     fill: fill == null ? this.fill : fill(),
     tool: tool ?? this.tool,
     lineStyle: lineStyle ?? this.lineStyle,
@@ -539,6 +647,8 @@ final class InkAnnotation extends Annotation {
       tool == other.tool &&
       lineStyle == other.lineStyle &&
       shape == other.shape &&
+      arrowTip == other.arrowTip &&
+      bothEnds == other.bothEnds &&
       fill == other.fill &&
       _listEquals(strokes, other.strokes);
 
@@ -549,6 +659,8 @@ final class InkAnnotation extends Annotation {
     tool,
     lineStyle,
     shape,
+    arrowTip,
+    bothEnds,
     fill,
     Object.hashAll(strokes),
   );

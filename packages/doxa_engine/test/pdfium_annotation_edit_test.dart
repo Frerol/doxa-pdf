@@ -686,7 +686,11 @@ void main() {
       }
 
       final [tail, tip] = expectedArrow.strokes.single.points;
-      final head = arrowHead(tail, tip, expectedArrow.width)!;
+      final [_, right, left] = arrowGeometry(
+        tail,
+        tip,
+        expectedArrow.width,
+      )!.contours.single;
       final appearance = streams.singleWhere(
         (stream) => stream.contains('${tip.x.toInt()} ${tip.y.toInt()} m'),
       );
@@ -702,8 +706,8 @@ void main() {
       // The tip and both base corners form a closed, filled triangle.
       final triangle = [
         '${tip.x.toInt()} ${tip.y.toInt()} m',
-        '${head.right.x.toInt()} ${head.right.y.toInt()} l',
-        '${head.left.x.toInt()} ${head.left.y.toInt()} l',
+        '${right.x.toInt()} ${right.y.toInt()} l',
+        '${left.x.toInt()} ${left.y.toInt()} l',
       ].join(r'\s+');
       expect(
         appearance,
@@ -722,6 +726,125 @@ void main() {
         .copyWith(color: 0x00FF00, width: 6, lineStyle: InkLineStyle.dotted);
     await engine.updateAnnotation(reopened, edited);
     await verifySave(reopened, 'edited', edited);
+  });
+
+  test('FR-NOTE-004 arrow tips round trip and render at one opacity', () async {
+    final doc = await openCopy('two-column-article.pdf');
+    final arrows = [
+      for (final (i, tip) in ArrowTip.values.indexed)
+        for (final (j, style) in [
+          InkLineStyle.solid,
+          InkLineStyle.dotted,
+        ].indexed)
+          for (final bothEnds in [false, true])
+            InkAnnotation(
+              id: DoxaMarker.newId(),
+              pageIndex: 0,
+              strokes: [
+                InkStroke([
+                  PdfPoint(bothEnds ? 272 : 72, 80 + 45.0 * (i * 2 + j)),
+                  PdfPoint(bothEnds ? 392 : 192, 80 + 45.0 * (i * 2 + j)),
+                ]),
+              ],
+              width: 6,
+              shape: InkShape.arrow,
+              arrowTip: tip,
+              bothEnds: bothEnds,
+              lineStyle: style,
+              color: 0x0000FF,
+              opacity: 0.6,
+              byDoxa: true,
+            ),
+    ];
+    await engine.addAnnotations(doc, arrows);
+    final dir = Directory.systemTemp.createTempSync('doxa-arrow-tips-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+
+    Future<String> save(DocumentHandle handle) async {
+      final path = '${dir.path}/arrows.pdf';
+      expect(await engine.save(handle, path), isA<Saved>());
+      return latin1.decode(File(path).readAsBytesSync());
+    }
+
+    Future<DocumentHandle> reopen(String pdf) async {
+      final handle = (await engine.open(
+        MemorySource(latin1.encode(pdf)),
+      ) as DocumentOpened).handle;
+      addTearDown(() => engine.close(handle));
+      return handle;
+    }
+
+    final pdf = await save(doc);
+    final reopened = await reopen(pdf);
+    for (final arrow in arrows) {
+      final read = await find<InkAnnotation>(reopened, 0, arrow.id);
+      expect(read.arrowTip, arrow.arrowTip);
+      expect(read.bothEnds, arrow.bothEnds);
+      expect(read.strokes, arrow.strokes);
+      final dictionary = _inkDictionary(pdf, arrow.id)!;
+      expect(
+        dictionary.contains('/DoxaArrowTip'),
+        arrow.arrowTip != ArrowTip.filled,
+      );
+      expect(dictionary.contains('/DoxaArrowEnds'), arrow.bothEnds);
+    }
+
+    final unknown = await reopen(
+      pdf.replaceAll('(circle)', '(future)').replaceAll('(both)', '(next)'),
+    );
+    final circle = arrows.firstWhere(
+      (a) => a.arrowTip == ArrowTip.circle && a.bothEnds,
+    );
+    final fallback = await find<InkAnnotation>(unknown, 0, circle.id);
+    expect(fallback.arrowTip, ArrowTip.filled);
+    expect(fallback.bothEnds, isFalse);
+
+    // Show the saved appearances in the render instance.
+    final visible = await reopen(
+      pdf.replaceAll('/DoxaVersion', '/TestVersion'),
+    );
+    final bitmap = await engine.render(
+      RenderRequest(
+        document: visible,
+        pageIndex: 0,
+        scale: 1,
+        x: 0,
+        y: 0,
+        width: 612,
+        height: 792,
+        priority: RenderPriority.visibleTile,
+        generation: 0,
+      ),
+    ) as RenderedBitmap;
+    List<int> pixel(double x, double y) {
+      final i = ((792 - y.toInt()) * bitmap.width + x.toInt()) * 4;
+      return bitmap.pixels.sublist(i, i + 3);
+    }
+
+    for (final arrow in arrows) {
+      final [tail, tip] = arrow.strokes.single.points;
+      final inset = switch (arrow.arrowTip) {
+        ArrowTip.filled => 7,
+        ArrowTip.open => 12,
+        ArrowTip.circle => 7,
+        ArrowTip.bar => 2,
+      };
+      final reason =
+          '${arrow.arrowTip.name} ${arrow.lineStyle.name} both=${arrow.bothEnds}';
+      expect(pixel(tip.x - inset, tip.y), [102, 102, 255], reason: reason);
+      if (arrow.bothEnds) {
+        expect(pixel(tail.x + inset, tail.y), [102, 102, 255], reason: reason);
+      }
+    }
+
+    final changed = arrows.last.copyWith(
+      arrowTip: ArrowTip.filled,
+      bothEnds: false,
+    );
+    await engine.updateAnnotation(reopened, changed);
+    final edited = _inkDictionary(await save(reopened), changed.id)!;
+    expect(edited, isNot(contains('/DoxaArrowTip')));
+    expect(edited, isNot(contains('/DoxaArrowEnds')));
   });
 
   test(
