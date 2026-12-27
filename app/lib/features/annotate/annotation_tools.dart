@@ -103,6 +103,7 @@ final class ToolPreset {
     this.lineStyle = InkLineStyle.solid,
     this.lineWeight = TextMarkup.defaultLineWeight,
     this.straightLine = false,
+    this.recognizeShapes = true,
     this.stabilisation = Stabilisation.off,
     this.eraserMode = EraserMode.partial,
     this.inkOnly = true,
@@ -137,6 +138,10 @@ final class ToolPreset {
   /// Whether a stroke becomes a straight line from where it started to
   /// where it ended (pens; FR-INK-004 for the highlighter pen).
   final bool straightLine;
+
+  /// Whether holding the pen still at the end of a stroke turns it into a
+  /// shape (FR-INK-010; the pen only).
+  final bool recognizeShapes;
   final Stabilisation stabilisation;
   final EraserMode eraserMode;
 
@@ -166,6 +171,7 @@ final class ToolPreset {
     'lineStyle',
     'lineWeight',
     'straightLine',
+    'recognizeShapes',
     'stabilisation',
     'eraserMode',
     'inkOnly',
@@ -186,6 +192,7 @@ final class ToolPreset {
     InkLineStyle? lineStyle,
     double? lineWeight,
     bool? straightLine,
+    bool? recognizeShapes,
     Stabilisation? stabilisation,
     EraserMode? eraserMode,
     bool? inkOnly,
@@ -202,6 +209,7 @@ final class ToolPreset {
     lineStyle: lineStyle ?? this.lineStyle,
     lineWeight: lineWeight ?? this.lineWeight,
     straightLine: straightLine ?? this.straightLine,
+    recognizeShapes: recognizeShapes ?? this.recognizeShapes,
     stabilisation: stabilisation ?? this.stabilisation,
     eraserMode: eraserMode ?? this.eraserMode,
     inkOnly: inkOnly ?? this.inkOnly,
@@ -222,6 +230,7 @@ final class ToolPreset {
     'lineStyle': lineStyle.name,
     'lineWeight': lineWeight,
     'straightLine': straightLine,
+    'recognizeShapes': recognizeShapes,
     'stabilisation': stabilisation.name,
     'eraserMode': eraserMode.name,
     'inkOnly': inkOnly,
@@ -243,6 +252,7 @@ final class ToolPreset {
     final opacity = json['opacity'];
     final pressure = json['pressure'];
     final straightLine = json['straightLine'];
+    final recognizeShapes = json['recognizeShapes'];
     final inkOnly = json['inkOnly'];
     final area = json['area'];
     final stamp = json['stamp'];
@@ -273,6 +283,9 @@ final class ToolPreset {
           ? TextMarkup.normalizeLineWeight(lineWeight.toDouble())
           : fallback.lineWeight,
       straightLine: straightLine is bool ? straightLine : fallback.straightLine,
+      recognizeShapes: recognizeShapes is bool
+          ? recognizeShapes
+          : fallback.recognizeShapes,
       stabilisation:
           _named(Stabilisation.values, json['stabilisation']) ??
           fallback.stabilisation,
@@ -306,6 +319,7 @@ final class ToolPreset {
       lineStyle == other.lineStyle &&
       lineWeight == other.lineWeight &&
       straightLine == other.straightLine &&
+      recognizeShapes == other.recognizeShapes &&
       stabilisation == other.stabilisation &&
       eraserMode == other.eraserMode &&
       inkOnly == other.inkOnly &&
@@ -328,6 +342,7 @@ final class ToolPreset {
     lineStyle,
     lineWeight,
     straightLine,
+    recognizeShapes,
     stabilisation,
     eraserMode,
     inkOnly,

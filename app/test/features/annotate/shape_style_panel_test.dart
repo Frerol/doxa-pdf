@@ -10,6 +10,7 @@ Future<void> _showPanel(
   WidgetTester tester,
   AnnotationTools tools, {
   Locale locale = const Locale('pt'),
+  AnnotationTool tool = AnnotationTool.shape,
 }) async {
   tester.view
     ..physicalSize = const Size(1280, 1600)
@@ -27,11 +28,7 @@ Future<void> _showPanel(
         body: Center(
           child: SizedBox(
             width: 400,
-            child: PresetStylePanel(
-              tools: tools,
-              tool: AnnotationTool.shape,
-              index: 0,
-            ),
+            child: PresetStylePanel(tools: tools, tool: tool, index: 0),
           ),
         ),
       ),
@@ -159,5 +156,33 @@ void main() {
         reason: 'shape: $broken',
       );
     }
+  });
+
+  testWidgets('FR-INK-010 the pen\'s panel switches shape recognition, which '
+      'is on by default and off limits with straight lines; the highlighter '
+      'pen has no such switch', (tester) async {
+    final tools = AnnotationTools();
+    addTearDown(tools.dispose);
+    final key = find.byKey(const ValueKey('recognize-shapes'));
+    ToolPreset preset() => tools.presets(AnnotationTool.pen)[0];
+    await _showPanel(tester, tools, tool: AnnotationTool.pen);
+    expect(tester.widget<SwitchListTile>(key).value, isTrue);
+    await tester.tap(key);
+    await tester.pump();
+    expect(preset().recognizeShapes, isFalse);
+    await tester.tap(key);
+    await tester.pump();
+    expect(preset().recognizeShapes, isTrue);
+    tools.updatePreset(
+      AnnotationTool.pen,
+      0,
+      preset().copyWith(straightLine: true),
+    );
+    await tester.pump();
+    expect(tester.widget<SwitchListTile>(key).onChanged, isNull);
+
+    await _showPanel(tester, tools, tool: AnnotationTool.highlighterPen);
+    expect(find.byKey(const ValueKey('straight-line')), findsOneWidget);
+    expect(key, findsNothing);
   });
 }

@@ -31,6 +31,7 @@ void main() {
           nib: PenNib.fountain,
           lineStyle: InkLineStyle.dotted,
           straightLine: true,
+          recognizeShapes: false,
           stabilisation: Stabilisation.high,
         );
     before.updatePreset(AnnotationTool.pen, 2, edited);
@@ -102,6 +103,7 @@ void main() {
       'nib': 'quill',
       'lineStyle': 3,
       'straightLine': 'yes',
+      'recognizeShapes': 1,
       'stabilisation': 'max',
       'eraserMode': 'unknown',
       'inkOnly': 'yes',

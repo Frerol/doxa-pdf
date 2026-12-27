@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import 'dart:math' as math;
+
+import 'package:doxa_core/doxa_core.dart';
+import 'package:doxa_ink/doxa_ink.dart';
+
+import 'annotation_tools.dart';
+
+/// The smallest side of a rectangle or ellipse, and length of a line, in
+/// PDF points.
+const minShapeSize = 1.0;
+
+/// The shape of [preset] from [a] to [b] (FR-NOTE-004), in PDF user space
+/// of [page], or null while it is too small. A line or an arrow points at
+/// [b]; a rectangle or an ellipse has the middle of its outline on both.
+Annotation? shapeBetween(
+  ToolPreset preset,
+  int page,
+  PdfPoint a,
+  PdfPoint b, {
+  required String id,
+  required String? author,
+  required DateTime modified,
+}) {
+  final dx = (b.x - a.x).abs(), dy = (b.y - a.y).abs();
+  final colour = preset.colour & 0xFFFFFF;
+  if (!preset.shape.closed) {
+    if (math.sqrt(dx * dx + dy * dy) < minShapeSize) return null;
+    return InkAnnotation(
+      id: id,
+      pageIndex: page,
+      strokes: [
+        InkStroke([a, b]),
+      ],
+      width: preset.width,
+      lineStyle: preset.lineStyle,
+      shape: preset.shape == ShapeChoice.arrow ? InkShape.arrow : InkShape.line,
+      color: colour,
+      opacity: preset.opacity,
+      author: author,
+      modified: modified,
+      byDoxa: true,
+    );
+  }
+  if (dx < minShapeSize || dy < minShapeSize) return null;
+  // The outline is drawn inside /Rect: half its width further out puts its
+  // middle on the points.
+  final out = preset.width / 2;
+  return ShapeAnnotation(
+    id: id,
+    pageIndex: page,
+    kind: preset.shape == ShapeChoice.rectangle
+        ? ShapeKind.rectangle
+        : ShapeKind.ellipse,
+    rect: PdfRect(
+      math.min(a.x, b.x) - out,
+      math.min(a.y, b.y) - out,
+      math.max(a.x, b.x) + out,
+      math.max(a.y, b.y) + out,
+    ),
+    width: preset.width,
+    fill: switch (preset.fill) {
+      final fill? => fill & 0xFFFFFF,
+      null => null,
+    },
+    lineStyle: preset.lineStyle,
+    color: colour,
+    opacity: preset.opacity,
+    author: author,
+    modified: modified,
+    byDoxa: true,
+  );
+}
+
+/// How far a drawn rectangle or ellipse may lean and still be made upright,
+/// in radians (15°).
+const maxShapeLean = math.pi / 12;
+
+/// Ellipses rounder than this are made upright whatever their angle: a
+/// hand-drawn circle always leans some way.
+const roundEllipse = 0.7;
+
+/// The shape a stroke was recognized as (FR-INK-010) as the shape tool
+/// would draw it: which one, and between which points. Null for a rectangle
+/// or an ellipse drawn at a slant: `/Square` and `/Circle` have no angle,
+/// and an upright one would not be what was drawn.
+({ShapeChoice shape, PdfPoint a, PdfPoint b})? uprightShape(
+  RecognizedShape shape,
+) {
+  switch (shape) {
+    case LineShape(:final start, :final end):
+      return (shape: ShapeChoice.line, a: start, b: end);
+    case ArrowShape(:final tail, :final tip):
+      return (shape: ShapeChoice.arrow, a: tail, b: tip);
+    case RectangleShape(
+      :final centre,
+      :final halfWidth,
+      :final halfHeight,
+      :final angle,
+    ):
+      // The angle is within 45° of level: the sides are swapped to match.
+      if (angle.abs() > maxShapeLean) return null;
+      return _around(ShapeChoice.rectangle, centre, halfWidth, halfHeight);
+    case EllipseShape(:final centre, :final rx, :final ry, :final angle):
+      const quarter = math.pi / 2;
+      final lean = (angle - (angle / quarter).round() * quarter).abs();
+      final roundness = math.min(rx, ry) / math.max(rx, ry);
+      if (lean > maxShapeLean && roundness < roundEllipse) return null;
+      // The box around the leaning ellipse.
+      final c = math.cos(angle), s = math.sin(angle);
+      return _around(
+        ShapeChoice.ellipse,
+        centre,
+        math.sqrt(rx * rx * c * c + ry * ry * s * s),
+        math.sqrt(rx * rx * s * s + ry * ry * c * c),
+      );
+  }
+}
+
+({ShapeChoice shape, PdfPoint a, PdfPoint b}) _around(
+  ShapeChoice shape,
+  PdfPoint centre,
+  double dx,
+  double dy,
+) => (
+  shape: shape,
+  a: PdfPoint(centre.x - dx, centre.y - dy),
+  b: PdfPoint(centre.x + dx, centre.y + dy),
+);

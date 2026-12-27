@@ -315,6 +315,10 @@ Every answer to #228's questionnaire was its recommended option, except where th
     their sides.
 - **Shape recognition (FR-INK-010):** holding the pen still for **0.5 s** at the end of a stroke turns it into the shape, with a short
   vibration; on by default, switched in the pen's style panel.
+  - Only the pen does it, not the highlighter pen. The shape takes the stroke's colour, width, opacity and line style, with no fill, and
+    replaces it in one undo step.
+  - A rectangle or an ellipse that leans up to 15° is made upright. One drawn at a greater slant stays ink, since the PDF shapes have no
+    angle; an almost round ellipse is always made upright.
 - **Stamps (FR-NOTE-006):** a "Stamp" button after the text box; ✓, ✗, ? and ! as its presets; "Important", "Review" and the user's text
   stamps in its style panel. Maintainer decisions (2026-12-16, #345):
   - A tap places the preset's stamp centred on it, with the stylus, the mouse or a finger, as with the note tool; a finger drag still scrolls.

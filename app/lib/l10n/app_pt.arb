@@ -307,6 +307,8 @@
   "toolStyleLineDashed": "Tracejada",
   "toolStyleLineDotted": "Pontilhada",
   "toolStyleStraightLine": "Linha reta",
+  "toolStyleRecognizeShapes": "Reconhecer formas",
+  "toolStyleRecognizeShapesHint": "Segure a caneta parada no fim do traço",
   "toolStyleStabilisation": "Estabilização",
   "toolStyleEraserPartial": "Parcial",
   "toolStyleEraserStroke": "Traço inteiro",
