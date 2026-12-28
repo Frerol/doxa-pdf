@@ -286,7 +286,7 @@
   "toolPen": "Caneta",
   "toolHighlighterPen": "Caneta marca-texto",
   "toolEraser": "Borracha",
-  "toolSelect": "Selecionar",
+  "toolSelect": "Mover e selecionar",
   "toolLasso": "Laço",
   "lassoRotationSnap": "Girar em passos de 45°",
   "toolNote": "Nota",

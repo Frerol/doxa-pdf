@@ -85,12 +85,12 @@ enum _Drag { lasso, move, resize, rotate, tap }
 /// With the select tool, it takes the stylus to select (#280): a tap goes
 /// to [onTap], which selects the annotation there (ink with [select]), and
 /// a tap on nothing clears the selection; the box's handles work as with
-/// the lasso, but a drag elsewhere draws nothing.
+/// the lasso, but a drag elsewhere moves the page (#424).
 ///
 /// With any tool, or none, the box of a selection and its handles take a
 /// finger, the stylus and the mouse (#234): a finger tap selects with any
 /// tool, so what it selected can be edited at once.
-final class LassoInput implements GrabbingInput {
+final class LassoInput implements GrabbingInput, PanningInput {
   LassoInput({
     required this.reader,
     required this.tools,
@@ -134,17 +134,18 @@ final class LassoInput implements GrabbingInput {
   PdfAffine _delta = const PdfAffine.identity();
 
   @override
-  bool accepts(PointerDeviceKind kind) {
-    if (apply() == null) return false;
-    return switch (tools.active) {
-      AnnotationTool.lasso =>
-        kind == PointerDeviceKind.stylus || kind == PointerDeviceKind.mouse,
-      // The mouse keeps panning; it selects with a click, as a finger.
-      AnnotationTool.select =>
-        onTap != null && kind == PointerDeviceKind.stylus,
-      _ => false,
-    };
-  }
+  bool accepts(PointerDeviceKind kind) => switch (tools.active) {
+    AnnotationTool.lasso =>
+      apply() != null &&
+          (kind == PointerDeviceKind.stylus || kind == PointerDeviceKind.mouse),
+    // The mouse keeps panning; it selects with a click, as a finger. The
+    // page moves even where nothing can be selected.
+    AnnotationTool.select => kind == PointerDeviceKind.stylus,
+    _ => false,
+  };
+
+  @override
+  bool get panning => _drag == _Drag.tap && _moved;
 
   @override
   bool grabs(Offset position, PointerDeviceKind kind) {
@@ -176,11 +177,15 @@ final class LassoInput implements GrabbingInput {
     if (layout == null || layout.pageCount == 0) return;
     final document = reader.toDocument(sample.position);
     final page = layout.pageAt(document);
-    final point = reader.userPoint(page, document);
-    if (point == null) return;
     _page = page;
-    _anchor = point;
     _from = sample.position;
+    final point = reader.userPoint(page, document);
+    if (point == null) {
+      // The page has not loaded: it can only be moved.
+      if (tools.active == AnnotationTool.select) _drag = _Drag.tap;
+      return;
+    }
+    _anchor = point;
     final current = selection.value;
     if (current != null && current.page == page) {
       final drag = _handleAt(current, sample.position, point);
@@ -246,9 +251,10 @@ final class LassoInput implements GrabbingInput {
     if (drag == _Drag.tap) {
       final (moved, at) = (_moved, _from);
       _reset();
-      if (moved) return;
+      final select = onTap;
+      if (moved || select == null || apply() == null) return;
       unawaited(
-        onTap!(at).then((selected) {
+        select(at).then((selected) {
           if (!selected) _clearSelection();
         }),
       );

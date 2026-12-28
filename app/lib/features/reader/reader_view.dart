@@ -60,6 +60,14 @@ abstract interface class GrabbingInput implements PageInput {
   void letGo();
 }
 
+/// A [PageInput] whose press can turn out to move the page, as the select
+/// tool's drag does. The view then moves the page itself: a stylus never
+/// reaches the pan and zoom recognizers.
+abstract interface class PanningInput implements PageInput {
+  /// Whether the press under way moves the page.
+  bool get panning;
+}
+
 typedef PageSample = ({Offset position, double? pressure, Duration time});
 
 /// [event] as a [PageSample]: the pressure of a stylus mapped to 0..1
@@ -234,6 +242,12 @@ class _ReaderViewState extends State<ReaderView>
   PointerDeviceKind? _inputKind;
   final _touches = <int>{};
 
+  /// Where the input's pointer was when the page last followed it (see
+  /// [PanningInput]), and how fast it goes.
+  Offset _panFrom = Offset.zero;
+  bool _inputPanned = false;
+  VelocityTracker? _panVelocity;
+
   /// The pan/zoom recognizer is tracking the input's finger: it must not
   /// pan or fling until a second finger makes it a pinch.
   bool _inputGesture = false;
@@ -269,6 +283,10 @@ class _ReaderViewState extends State<ReaderView>
     _inputPointer = event.pointer;
     _inputKind = kind;
     _ticker.stop();
+    _panFrom = event.localPosition;
+    _inputPanned = false;
+    _panVelocity = VelocityTracker.withKind(event.kind)
+      ..addPosition(event.timeStamp, event.localPosition);
     widget.probe?.start(what: 'stroke');
     input.start(pageSample(event), kind);
   }
@@ -278,7 +296,23 @@ class _ReaderViewState extends State<ReaderView>
       final watch = widget.probe == null ? null : (Stopwatch()..start());
       widget.input?.update(pageSample(event));
       if (watch != null) widget.probe?.input(watch.elapsed);
+      _panWithInput(event);
     }
+  }
+
+  /// Moves the page with a [PanningInput]'s pointer. As with a finger, the
+  /// drag counts from where the pointer went down (#175).
+  void _panWithInput(PointerMoveEvent event) {
+    _panVelocity?.addPosition(event.timeStamp, event.localPosition);
+    final input = widget.input;
+    if (input is! PanningInput || !input.panning) return;
+    if (!_inputPanned) {
+      _inputPanned = true;
+      _turn.stop();
+      _startSpread = _controller.currentSpread;
+    }
+    _controller.panBy(event.localPosition - _panFrom);
+    _panFrom = event.localPosition;
   }
 
   void _onInputUp(PointerEvent event, {required bool cancelled}) {
@@ -296,7 +330,17 @@ class _ReaderViewState extends State<ReaderView>
     } else {
       widget.input?.end();
     }
-    widget.probe?.stop(_controller);
+    if (_inputPanned) {
+      _inputPanned = false;
+      final velocity = _panVelocity?.getVelocity() ?? Velocity.zero;
+      _endPan(
+        cancelled
+            ? Offset.zero
+            : velocity.clampMagnitude(0, kMaxFlingVelocity).pixelsPerSecond,
+      );
+    } else {
+      widget.probe?.stop(_controller);
+    }
   }
 
   /// The selection handle within reach of [point]: true for the start one.
@@ -391,18 +435,23 @@ class _ReaderViewState extends State<ReaderView>
     // only the last finger lifting ends the interaction.
     if (details.pointerCount > 0) return;
     _controller.pinching = false;
-    final velocity = details.velocity.pixelsPerSecond;
+    _endPan(_pointers <= 1 ? details.velocity.pixelsPerSecond : Offset.zero);
+  }
+
+  /// Ends a pan that let the page go at [velocity]: paged layouts settle on
+  /// a spread, the others fling.
+  void _endPan(Offset velocity) {
     if (_controller.layout?.paged ?? false) {
       final target = _controller.settle(
         startSpread: _startSpread,
-        velocity: _pointers <= 1 ? velocity : Offset.zero,
+        velocity: velocity,
       );
       if (target != null) {
         _animateTo(target); // The probe stops when the animation ends.
       } else {
         widget.probe?.stop(_controller);
       }
-    } else if (_pointers <= 1 && velocity.distance > 50) {
+    } else if (velocity.distance > 50) {
       _flingOrigin = Offset.zero;
       _flingX = ClampingScrollSimulation(position: 0, velocity: velocity.dx);
       _flingY = ClampingScrollSimulation(position: 0, velocity: velocity.dy);
