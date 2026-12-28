@@ -154,6 +154,19 @@ final class PdfiumEngine implements PdfEngine {
     int count,
   ) => _changePages(document, DeletePagesEdit(index, count));
 
+  @override
+  Future<DocumentInfo> removeOriginalPages(
+    DocumentHandle document,
+    Iterable<int> indexes,
+    String copyPath,
+  ) => _changePages(document, RemoveOriginalPagesEdit(indexes, copyPath));
+
+  @override
+  Future<DocumentInfo> restoreOriginalPages(
+    DocumentHandle document,
+    String copyPath,
+  ) => _changePages(document, RestoreOriginalPagesEdit(copyPath));
+
   Future<DocumentInfo> _changePages(
     DocumentHandle document,
     PageEdit edit,

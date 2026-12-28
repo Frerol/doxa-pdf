@@ -144,3 +144,51 @@ List<OutlineItem> rewriteOutlineIds(
   );
   return tree.map(rewrite).toList();
 }
+
+/// Removes sections and retargets destinations after deleting pages
+/// (ADR-0026 §6). Entries are visited in outline order, including children.
+List<OutlineItem> outlineAfterPageRemoval(
+  List<OutlineItem> items,
+  int pageCount,
+  int? Function(int page) shift,
+) {
+  int? nextTargetPage;
+  List<OutlineItem> visit(List<OutlineItem> items) {
+    final kept = <OutlineItem>[];
+    for (final item in items.reversed) {
+      final children = visit(item.children);
+      final old = item.target;
+      OutlineTarget? target;
+      if (old != null) {
+        final page = shift(old.page);
+        if (page != null) {
+          target = (page: page, x: old.x, y: old.y);
+        } else {
+          var next = old.page + 1;
+          while (next < pageCount && shift(next) == null) {
+            next++;
+          }
+          target =
+              next < pageCount &&
+                  (nextTargetPage == null || nextTargetPage! > next)
+              ? (page: shift(next)!, x: null, y: null)
+              : children.firstOrNull?.target;
+        }
+        nextTargetPage = old.page;
+        if (target == null && children.isEmpty) continue;
+      }
+      kept.add(
+        OutlineItem(
+          id: item.id,
+          title: item.title,
+          target: target,
+          open: item.open,
+          children: children,
+        ),
+      );
+    }
+    return kept.reversed.toList();
+  }
+
+  return visit(items);
+}

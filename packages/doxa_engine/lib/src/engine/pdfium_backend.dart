@@ -251,8 +251,12 @@ final class PdfiumBackend implements EngineBackend {
   }
 
   @override
-  List<OutlineNode> outline(int documentId) =>
-      _readOutline(_document(documentId).render);
+  List<OutlineNode> outline(int documentId) {
+    final document = _document(documentId);
+    final source = _readOutline(document.edit?.doc ?? document.render);
+    final pending = document.pendingOutline;
+    return pending == null ? source : resolveOutline(source, pending);
+  }
 
   List<OutlineNode> _readOutline(_DocPtr doc) {
     final budget = _Budget(maxOutlineNodes);
@@ -493,6 +497,9 @@ final class PdfiumBackend implements EngineBackend {
   @override
   DocumentInfo changePages(int documentId, PageEdit edit) {
     final document = _document(documentId);
+    if (edit case RestoreOriginalPagesEdit(:final copyPath)) {
+      return _restorePages(document, copyPath);
+    }
     final count = pageCount(documentId);
     final splice = PageSplice(edit, count);
     if (splice.added == 0 && splice.removed == 0) {
@@ -503,9 +510,10 @@ final class PdfiumBackend implements EngineBackend {
     }
     final snapshot = _snapshot(document);
     if (snapshot == null) _pageCopyFailed();
-    final List<PageLabel>? labels;
+    final List<PageLabel>? before;
+    List<PageLabel>? labels;
     try {
-      final before =
+      before =
           document.labels ??
           readPageLabels(snapshot, [
             for (var i = 0; i < count; i++) _pageLabel(document.render, i),
@@ -525,14 +533,17 @@ final class PdfiumBackend implements EngineBackend {
             names.map((name) => noteLabel(name, base)),
           );
         } else {
-          labels.removeRange(splice.index, splice.index + splice.removed);
+          labels = [
+            for (final (i, label) in labels.indexed)
+              if (splice.move(i) != null) label,
+          ];
         }
       }
     } on PdfStructureException catch (error) {
       throw PdfEngineException(EngineErrorKind.unsupportedEdit, error.message);
     }
 
-    final pending = document.pendingOutline?.map(splice.outlineEntry).toList();
+    var pending = document.pendingOutline?.map(splice.outlineEntry).toList();
     final changedPages = [
       for (final page in document.changedPages) ?splice.move(page),
     ];
@@ -558,6 +569,21 @@ final class PdfiumBackend implements EngineBackend {
     _Instance? stagedRender;
     var committed = false;
     try {
+      if (edit case RemoveOriginalPagesEdit(:final copyPath)) {
+        final source = stagedEdit.doc;
+        if (_pdf.FPDF_GetSecurityHandlerRevision(source) < 0) {
+          final original = _readOutline(source);
+          if (original.isNotEmpty || document.pendingOutline != null) {
+            pending = removeOutlinePages(
+              original,
+              document.pendingOutline,
+              count,
+              splice,
+            );
+          }
+        }
+        _writePageCopy(document, source, snapshot, before, copyPath);
+      }
       stagedRender = _load(MemorySource(snapshot), document.password);
       if (stagedRender == null) _pageCopyFailed();
       final expected = count + splice.added - splice.removed;
@@ -571,10 +597,8 @@ final class PdfiumBackend implements EngineBackend {
         stagedRender.doc,
         pageLabels: labels?.map((p) => p.text).toList(),
       );
-      _replaceRender(document, stagedRender);
-      if (document.edit case final previous?) _closeInstance(previous);
+      _replaceInstances(document, stagedEdit, stagedRender);
       document
-        ..edit = stagedEdit
         ..labels = labels
         ..pagesChanged = true
         ..removedSinceLoad = true
@@ -591,6 +615,120 @@ final class PdfiumBackend implements EngineBackend {
         if (stagedRender != null) _closeInstance(stagedRender);
       }
     }
+  }
+
+  void _writePageCopy(
+    _Document document,
+    _DocPtr edit,
+    Uint8List snapshot,
+    List<PageLabel>? labels,
+    String path,
+  ) {
+    final target = File(path);
+    for (final open in _docs.values) {
+      final source = open.source;
+      if (source is FileSource &&
+          target.existsSync() &&
+          FileSystemEntity.identicalSync(source.path, path)) {
+        throw const PdfEngineException(
+          EngineErrorKind.documentError,
+          'Undo copy destination is an open document',
+        );
+      }
+    }
+    final pending = document.pendingOutline;
+    final pendingLabels = document.pagesChanged ? labels : null;
+    final areas = document.areaPages;
+    _Instance? candidate;
+    try {
+      if (pending != null || pendingLabels != null || areas.isNotEmpty) {
+        candidate = _loadWithNavigation(
+          snapshot,
+          pending,
+          pendingLabels,
+          areas,
+        );
+        if (candidate == null) {
+          throw const PdfEngineException(
+            EngineErrorKind.documentError,
+            'Could not write navigation or appearances to the undo copy',
+          );
+        }
+      }
+      final saving = candidate?.doc ?? edit;
+      final expected = _outlineDestinations(_readOutline(saving)).toList();
+      final count = _pdf.FPDF_GetPageCount(edit);
+      final result = saver.save(
+        saving,
+        path: path,
+        password: document.password,
+        changedPages: document.changedPages,
+        expectedPageCount: count,
+        verifyOutline: (copy) {
+          final actual = _outlineDestinations(_readOutline(copy)).toList();
+          return actual.length == expected.length &&
+              actual.indexed.every((item) => expected[item.$1] == item.$2);
+        },
+        verifyLabels: (copy) {
+          for (var i = 0; i < count; i++) {
+            if (_pageLabel(copy, i) != labels?[i].text) return false;
+          }
+          return true;
+        },
+      );
+      if (result case SaveFailed(:final detail)) {
+        throw PdfEngineException(EngineErrorKind.documentError, detail);
+      }
+    } finally {
+      if (candidate != null) _closeInstance(candidate);
+    }
+  }
+
+  DocumentInfo _restorePages(_Document document, String path) {
+    final Uint8List bytes;
+    try {
+      // Both instances own their bytes. The undo file can be dropped or
+      // replaced by a later redo while the restored document stays open.
+      bytes = File(path).readAsBytesSync();
+    } on FileSystemException catch (error) {
+      throw PdfEngineException(EngineErrorKind.documentError, error.message);
+    }
+    final source = MemorySource(bytes);
+    final edit = _load(source, document.password);
+    if (edit == null) _pageCopyFailed();
+    _Instance? render;
+    var committed = false;
+    try {
+      render = _load(source, document.password);
+      if (render == null || _pdf.FPDF_GetPageCount(render.doc) == 0) {
+        _pageCopyFailed();
+      }
+      final info = _info(render.doc);
+      _replaceInstances(document, edit, render);
+      // Navigation and appearances are already folded into the copy.
+      // Future splices read its label ranges on demand.
+      document
+        ..labels = null
+        ..pagesChanged = true
+        ..removedSinceLoad = false
+        ..pendingOutline = null
+        ..areaWritten = false
+        ..texts.clear()
+        ..changedPages.clear();
+      committed = true;
+      return info;
+    } finally {
+      if (!committed) {
+        _closeInstance(edit);
+        if (render != null) _closeInstance(render);
+      }
+    }
+  }
+
+  void _replaceInstances(_Document document, _Instance edit, _Instance render) {
+    _replaceRender(document, render);
+    if (document.edit case final previous?) _closeInstance(previous);
+    document.edit = edit;
   }
 
   Never _pageCopyFailed() => throw const PdfEngineException(
@@ -701,7 +839,9 @@ final class PdfiumBackend implements EngineBackend {
         candidate = _load(MemorySource(snapshot), document.password);
       }
 
-      if (document.pagesChanged && candidate == null) {
+      if (document.pagesChanged &&
+          document.removedSinceLoad &&
+          candidate == null) {
         return const SaveFailed(
           SaveFailure.writeFailed,
           'Could not reload edited pages',
@@ -720,7 +860,12 @@ final class PdfiumBackend implements EngineBackend {
         verifyLabels: document.pagesChanged
             ? (copy) {
                 for (var i = 0; i < pageCount(documentId); i++) {
-                  if (_pageLabel(copy, i) != labels?[i].text) return false;
+                  if (_pageLabel(copy, i) !=
+                      (labels == null
+                          ? _pageLabel(saving, i)
+                          : labels[i].text)) {
+                    return false;
+                  }
                 }
                 return true;
               }
@@ -784,6 +929,22 @@ final class PdfiumBackend implements EngineBackend {
       return null;
     }
     return _load(MemorySource(updated), null);
+  }
+
+  Iterable<(int, String, Object?)> _outlineDestinations(
+    List<OutlineNode> nodes, [
+    int depth = 0,
+  ]) sync* {
+    for (final node in nodes) {
+      final target = switch (node.target) {
+        GoToTarget(:final destination) => destination,
+        UriTarget(:final uri) => uri,
+        UnsupportedTarget(:final actionType) => actionType,
+        null => null,
+      };
+      yield (depth, node.title, target);
+      yield* _outlineDestinations(node.children, depth + 1);
+    }
   }
 
   Iterable<(int, String)> _outlineTitles(

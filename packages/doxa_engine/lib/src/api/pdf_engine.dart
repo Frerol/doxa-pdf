@@ -43,6 +43,21 @@ abstract interface class PdfEngine {
     int count,
   );
 
+  /// Writes and verifies a full undo copy at [copyPath], then removes the
+  /// given zero-based pages in both instances. At least one page must stay.
+  Future<DocumentInfo> removeOriginalPages(
+    DocumentHandle document,
+    Iterable<int> indexes,
+    String copyPath,
+  );
+
+  /// Restores both instances from an undo copy, using the open password.
+  /// Outline sources now refer to the paths in the restored tree.
+  Future<DocumentInfo> restoreOriginalPages(
+    DocumentHandle document,
+    String copyPath,
+  );
+
   /// Replaces the whole pending outline (FR-BOOK-003). An empty list
   /// removes all entries on save; null cancels the pending edit.
   /// A list is unsupported on encrypted documents.

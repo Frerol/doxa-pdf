@@ -96,6 +96,8 @@ final class FakePdfEngine implements PdfEngine {
 
   /// Overrides [saveResult] with a save that can write to the test filesystem.
   Future<SaveResult> Function(DocumentHandle document, String path)? saveFile;
+  final _pageCopies =
+      <String, (FakeDocument, Map<int, List<Annotation>>, Map<int, String>)>{};
   final _open = <int, FakeDocument>{};
 
   /// Annotations per open document and page, once changed.
@@ -143,6 +145,7 @@ final class FakePdfEngine implements PdfEngine {
   @override
   Future<void> close(DocumentHandle document) async {
     _open.remove(document.id);
+    _pendingOutlines.remove(document.id);
     _edited.remove(document.id);
     _noteBases.remove(document.id);
     _generations.remove(document.id);
@@ -165,8 +168,11 @@ final class FakePdfEngine implements PdfEngine {
   }
 
   @override
-  Future<List<OutlineNode>> outline(DocumentHandle document) async =>
-      _document(document).outline;
+  Future<List<OutlineNode>> outline(DocumentHandle document) async {
+    final source = _document(document).outline;
+    final pending = _pendingOutlines[document.id];
+    return pending == null ? source : resolveOutline(source, pending);
+  }
 
   @override
   Future<List<PageLink>> pageLinks(DocumentHandle document, int index) async =>
@@ -238,6 +244,61 @@ final class FakePdfEngine implements PdfEngine {
     int index,
     int count,
   ) async => _changePages(document, DeletePagesEdit(index, count));
+
+  @override
+  Future<DocumentInfo> removeOriginalPages(
+    DocumentHandle document,
+    Iterable<int> indexes,
+    String copyPath,
+  ) async {
+    final before = _document(document);
+    final annotations = {
+      for (final entry
+          in (_edited[document.id] ?? const <int, List<Annotation>>{}).entries)
+        entry.key: [...entry.value],
+    };
+    final bases = {...?_noteBases[document.id]};
+    final pending = _pendingOutlines[document.id];
+    final copy = FakeDocument(
+      pages: before.pages,
+      outline: pending == null
+          ? before.outline
+          : resolveOutline(before.outline, pending),
+      password: before.password,
+      metadata: before.metadata,
+      signatureCount: before.signatureCount,
+    );
+    final info = _changePages(
+      document,
+      RemoveOriginalPagesEdit(indexes, copyPath),
+    );
+    _pageCopies[copyPath] = (copy, annotations, bases);
+    _pendingOutlines.remove(document.id);
+    return info;
+  }
+
+  @override
+  Future<DocumentInfo> restoreOriginalPages(
+    DocumentHandle document,
+    String copyPath,
+  ) async {
+    final current = _document(document);
+    final copy = _pageCopies[copyPath];
+    if (copy == null || current.password != copy.$1.password) {
+      throw const PdfEngineException(
+        EngineErrorKind.documentError,
+        'Invalid undo copy',
+      );
+    }
+    final (restored, annotations, bases) = copy;
+    _open[document.id] = restored;
+    _edited[document.id] = {
+      for (final entry in annotations.entries) entry.key: [...entry.value],
+    };
+    _noteBases[document.id] = {...bases};
+    _pendingOutlines.remove(document.id);
+    return _info(restored);
+  }
 
   DocumentInfo _changePages(DocumentHandle handle, PageEdit edit) {
     final before = _document(handle);
@@ -318,13 +379,27 @@ final class FakePdfEngine implements PdfEngine {
       pages: pages,
       password: before.password,
       metadata: before.metadata,
-      outline: before.outline.map(moveNode).toList(),
+      outline: edit is RemoveOriginalPagesEdit
+          ? resolveOutline(
+              before.outline.map(moveNode).toList(),
+              removeOutlinePages(
+                before.outline,
+                _pendingOutlines[handle.id],
+                before.pages.length,
+                splice,
+              ),
+            )
+          : before.outline.map(moveNode).toList(),
       signatureCount: before.signatureCount,
     );
     final info = _info(after);
     _open[handle.id] = after;
     _edited[handle.id] = annotations;
     _noteBases[handle.id] = shiftedBases;
+    if (_pendingOutlines[handle.id] case final pending?
+        when edit is! RemoveOriginalPagesEdit) {
+      _pendingOutlines[handle.id] = pending.map(splice.outlineEntry).toList();
+    }
     return info;
   }
 
@@ -418,6 +493,8 @@ final class FakePdfEngine implements PdfEngine {
     };
   }
 
+  final _pendingOutlines = <int, List<OutlineEntry>>{};
+
   @override
   Future<void> setOutline(
     DocumentHandle document,
@@ -425,6 +502,11 @@ final class FakePdfEngine implements PdfEngine {
   ) async {
     _document(document);
     setOutlineLog.add((document.id, entries));
+    if (entries == null) {
+      _pendingOutlines.remove(document.id);
+    } else {
+      _pendingOutlines[document.id] = entries;
+    }
   }
 
   final printCalls =
@@ -575,6 +657,8 @@ final class FakePdfEngine implements PdfEngine {
   Future<void> dispose() async {
     _disposed = true;
     _open.clear();
+    _pageCopies.clear();
+    _pendingOutlines.clear();
   }
 
   static PageText _text(int index, FakePage page) {

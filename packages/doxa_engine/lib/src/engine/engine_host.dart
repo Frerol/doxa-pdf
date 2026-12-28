@@ -69,7 +69,9 @@ final class EngineHost {
             _checkOpen(documentId);
             final before = backend.pageCount(documentId);
             final info = backend.changePages(documentId, edit);
-            if (info.pageCount != before) _dropPageJobs(documentId);
+            if (info.pageCount != before || edit is RestoreOriginalPagesEdit) {
+              _dropPageJobs(documentId);
+            }
             reply(ValueReply(id, info));
           }, documentId: documentId),
         );

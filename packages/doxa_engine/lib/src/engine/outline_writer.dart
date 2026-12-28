@@ -239,6 +239,10 @@ final class _OutlineWriter {
       dictionary
         ..remove('A')
         ..['Dest'] = _destination(destination);
+    } else if (entry.clearDestination) {
+      dictionary
+        ..remove('A')
+        ..remove('Dest');
     }
     final count = source?.dictionary['Count'];
     final open =
