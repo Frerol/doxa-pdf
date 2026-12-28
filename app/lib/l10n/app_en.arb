@@ -1398,6 +1398,26 @@
   "@reviewLocked": {
     "description": "Screen-reader label of the padlock on a locked annotation's row (FR-ANNO-008)."
   },
+  "print": "Print",
+  "@print": {
+    "description": "The reader's menu entry and the title of the print question (FR-SAVE-007)."
+  },
+  "printWithAnnotations": "With annotations",
+  "@printWithAnnotations": {
+    "description": "Print choice (FR-SAVE-007)."
+  },
+  "printWithoutAnnotations": "Without annotations",
+  "@printWithoutAnnotations": {
+    "description": "Print choice (FR-SAVE-007)."
+  },
+  "printPreparing": "Preparing to print…",
+  "@printPreparing": {
+    "description": "Shown until the system's print dialog opens (FR-SAVE-007)."
+  },
+  "printFailed": "Could not print this PDF.",
+  "@printFailed": {
+    "description": "The print copy or the system's print dialog failed (FR-SAVE-007)."
+  },
   "exportAnnotations": "Export annotations",
   "@exportAnnotations": {
     "description": "Annotation export sheet (FR-ANNO-005)."

@@ -998,6 +998,23 @@ final class AnnotationSession implements ToolHistory {
     }
   }
 
+  /// Writes a copy for printing to [path], with the unsaved changes and
+  /// without saving them (FR-SAVE-007).
+  Future<void> writePrintCopy(String path, {required bool annotations}) async {
+    await finishInput?.call();
+    await _saving;
+    await _pending;
+    await _flushEdits();
+    // The editing instance may hold only part of the changes.
+    if (_syncError case final error?) throw error;
+    final result = await engine.writePrintCopy(
+      document,
+      path,
+      annotations: annotations,
+    );
+    if (result case SaveFailed(:final reason)) throw StateError(reason.name);
+  }
+
   Future<bool> _cannotSaveOriginal() async {
     try {
       return await _findRefusal() != null;

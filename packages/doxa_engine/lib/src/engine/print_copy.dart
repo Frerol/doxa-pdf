@@ -27,7 +27,6 @@ final class PdfiumPrintCopy implements PrintCopy {
     this._saver,
     this._doc,
     this._path,
-    this._password,
     this._annotations,
     this._releaseBuffer,
   ) : _pages = _pdf.FPDF_GetPageCount(_doc);
@@ -36,7 +35,6 @@ final class PdfiumPrintCopy implements PrintCopy {
   final DocumentSaver _saver;
   final Pointer<fpdf_document_t__> _doc;
   final String _path;
-  final String? _password;
   final bool _annotations;
   final void Function() _releaseBuffer;
   final int _pages;
@@ -48,8 +46,10 @@ final class PdfiumPrintCopy implements PrintCopy {
       return _saver.save(
         _doc,
         path: _path,
-        password: _password,
+        password: null,
         changedPages: const [],
+        // Android's print dialog cannot open an encrypted file.
+        removeSecurity: true,
       );
     }
     final index = _nextPage++;

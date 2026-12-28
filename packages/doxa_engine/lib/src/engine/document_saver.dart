@@ -29,13 +29,15 @@ final class DocumentSaver {
   void Function(SaveStep step)? fault;
 
   /// Saves [edit] to [path]. [changedPages] are checked after reopening:
-  /// each must hold the same annotations as [edit].
+  /// each must hold the same annotations as [edit]. [removeSecurity] writes
+  /// an encrypted document without its encryption, for printing only.
   SaveResult save(
     Pointer<fpdf_document_t__> edit, {
     required String path,
     required String? password,
     required Iterable<int> changedPages,
     bool Function(Pointer<fpdf_document_t__>)? verifyOutline,
+    bool removeSecurity = false,
   }) {
     final target = File(path).absolute;
     final temp = File(
@@ -46,7 +48,7 @@ final class DocumentSaver {
       final int bytes;
       try {
         fault?.call(SaveStep.write);
-        bytes = _write(edit, temp);
+        bytes = _write(edit, temp, removeSecurity: removeSecurity);
       } on FileSystemException catch (error) {
         return SaveFailed(
           _isNoSpace(error) ? SaveFailure.noSpace : SaveFailure.writeFailed,
@@ -61,7 +63,7 @@ final class DocumentSaver {
         final problem = _verify(
           edit,
           temp.path,
-          password,
+          removeSecurity ? null : password,
           changedPages,
           verifyOutline,
         );
@@ -113,7 +115,11 @@ final class DocumentSaver {
     }
   }
 
-  int _write(Pointer<fpdf_document_t__> edit, File temp) {
+  int _write(
+    Pointer<fpdf_document_t__> edit,
+    File temp, {
+    required bool removeSecurity,
+  }) {
     final out = temp.openSync(mode: FileMode.writeOnly);
     final writer = calloc<FPDF_FILEWRITE_>();
     try {
@@ -122,8 +128,9 @@ final class DocumentSaver {
         ..WriteBlock = _writeBlock;
       _target = out.writeFromSync;
       _error = null;
-      // Flags 0: a full save, never an incremental one (ADR-0008).
-      final ok = _pdf.FPDF_SaveAsCopy(edit, writer, 0) != 0;
+      // Always a full save, never an incremental one (ADR-0008).
+      final flags = removeSecurity ? FPDF_REMOVE_SECURITY : 0;
+      final ok = _pdf.FPDF_SaveAsCopy(edit, writer, flags) != 0;
       final error = _error;
       if (error is FileSystemException) throw error;
       if (!ok || error != null) {

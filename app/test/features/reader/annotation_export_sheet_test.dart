@@ -251,6 +251,7 @@ void main() {
                   hasUnsavedChanges: () => false,
                   canSaveCopy: canExport,
                   canExport: canExport,
+                  canPrint: true,
                   onAction: (_) {},
                 ),
               ],
@@ -268,5 +269,6 @@ void main() {
     await tester.pumpAndSettle();
     await menu(canExport: false);
     expect(find.text('Export annotations…'), findsNothing);
+    expect(find.text('Print…'), findsOneWidget);
   });
 }

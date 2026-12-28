@@ -11,6 +11,7 @@ import 'features/dictionary/dictionary_library.dart';
 import 'features/library/library_database.dart';
 import 'features/library/library_repository.dart';
 import 'features/library/original_backups.dart';
+import 'features/reader/document_print.dart';
 import 'features/settings/app_settings.dart';
 import 'src/doxa_app.dart';
 import 'src/doxa_theme.dart';
@@ -34,6 +35,11 @@ Future<void> main() async {
   final dataDirectory = Platform.isAndroid
       ? await platform.getDataDirectory()
       : null;
+  if (Platform.isAndroid) {
+    unawaited(
+      platform.downloadConditions.cacheDirectory().then(clearPrintCopies),
+    );
+  }
   // Dictionaries the user imported (FR-TEXT-009); found in the background.
   final dictionaries = dataDirectory == null
       ? null
