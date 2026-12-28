@@ -65,6 +65,33 @@ void main() {
     expect(() => fake.pageText(doc, 0), throwsA(isA<PdfEngineException>()));
   });
 
+  test('FR-NOTE-005 moves fake text and annotations per open handle', () async {
+    final fake = engine();
+    final opened =
+        await fake.open(const FileSource('book.pdf')) as DocumentOpened;
+    final other =
+        await fake.open(const FileSource('book.pdf')) as DocumentOpened;
+    final note = TextNote(
+      id: 'page0-annot0',
+      pageIndex: 0,
+      at: const PdfPoint(10, 30),
+    );
+    await fake.addAnnotations(opened.handle, [note]);
+    final inserted = await fake.insertPages(opened.handle, 0, [
+      NotePage(width: 100, height: 100, style: NotePageStyle.blank),
+    ]);
+    expect(inserted.pageLabels, ['a', 'i', null]);
+    expect((await fake.pageText(opened.handle, 1)).text, 'Ação e reação');
+    final moved = (await fake.annotations(opened.handle, 1)).single;
+    expect(moved, isA<TextNote>());
+    expect(moved.id, 'page1-annot0');
+    expect(moved.pageIndex, 1);
+    expect(await fake.annotations(other.handle, 0), isEmpty);
+    final restored = await fake.deletePages(opened.handle, 0, 1);
+    expect(restored.pageLabels, opened.info.pageLabels);
+    expect((await fake.annotations(opened.handle, 0)).single, note);
+  });
+
   test('searches with the real matcher', () async {
     final fake = engine();
     final doc = (await fake.open(

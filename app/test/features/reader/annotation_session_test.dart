@@ -73,6 +73,20 @@ class _Saves implements PdfSaves {
 
 class _ObservedEngine implements PdfEngine {
   @override
+  Future<DocumentInfo> insertPages(
+    DocumentHandle document,
+    int index,
+    List<NotePage> pages,
+  ) => fake.insertPages(document, index, pages);
+
+  @override
+  Future<DocumentInfo> deletePages(
+    DocumentHandle document,
+    int index,
+    int count,
+  ) => fake.deletePages(document, index, count);
+
+  @override
   Future<void> addFont(String family, Uint8List bytes) =>
       fake.addFont(family, bytes);
 

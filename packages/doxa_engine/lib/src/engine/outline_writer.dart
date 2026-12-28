@@ -12,7 +12,13 @@ import 'pdf_objects.dart';
 /// when [saved] is not laid out as PDFium writes it, and [ArgumentError] for
 /// a source or page that does not exist.
 Uint8List writeOutline(Uint8List saved, List<OutlineEntry> entries) =>
-    _OutlineWriter(PdfObjects(saved)).write(saved, entries);
+    writeNavigation(saved, outline: entries);
+
+Uint8List writeNavigation(
+  Uint8List saved, {
+  List<OutlineEntry>? outline,
+  String? pageLabels,
+}) => _OutlineWriter(PdfObjects(saved)).write(saved, outline, pageLabels);
 
 typedef _Source = ({PdfReference reference, PdfDictionary dictionary});
 typedef _Update = (Map<String, String>, PdfDictionary?);
@@ -37,8 +43,19 @@ final class _OutlineWriter {
   static const _maxDepth = 64;
   static const _maxEntries = 20000;
 
-  Uint8List write(Uint8List saved, List<OutlineEntry> entries) {
+  Uint8List write(
+    Uint8List saved,
+    List<OutlineEntry>? entries,
+    String? pageLabels,
+  ) {
     final catalog = _copy(_catalog);
+    if (entries != null) _writeOutline(catalog, entries);
+    if (pageLabels != null) catalog['PageLabels'] = pageLabels;
+    _updates[_catalogRef] = (catalog, _catalog);
+    return _append(saved);
+  }
+
+  void _writeOutline(Map<String, String> catalog, List<OutlineEntry> entries) {
     final oldRoot = _catalog['Outlines'];
     if (_rootRef == _catalogRef) {
       throw const PdfStructureException('Outline root points to the catalog');
@@ -58,8 +75,6 @@ final class _OutlineWriter {
       _updates[rootRef] = (dictionary, oldDictionary);
       catalog['Outlines'] = _reference(rootRef);
     }
-    _updates[_catalogRef] = (catalog, _catalog);
-    return _append(saved);
   }
 
   PdfDictionary _dictionary(PdfValue value) =>

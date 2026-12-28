@@ -17,7 +17,7 @@ final class RecordingBackend implements EngineBackend {
 
   RecordingBackend({this.pages = 3, this.pageTexts = const {}});
 
-  final int pages;
+  int pages;
   final Map<int, String> pageTexts;
   final rendered = <RenderRequest>[];
   final textCalls = <int>[];
@@ -63,6 +63,19 @@ final class RecordingBackend implements EngineBackend {
 
   @override
   Annotation? edit(int documentId, AnnotationEdit edit) => null;
+
+  @override
+  DocumentInfo changePages(int documentId, PageEdit edit) {
+    pages += switch (edit) {
+      InsertPagesEdit(:final pages) => pages.length,
+      DeletePagesEdit(:final count) => -count,
+    };
+    return DocumentInfo(
+      pageSizes: Float64List(pages * 2),
+      pageLabels: List.filled(pages, null),
+      metadata: const DocumentMetadata(),
+    );
+  }
 
   @override
   void setOutline(int documentId, List<OutlineEntry>? entries) {}
@@ -189,6 +202,39 @@ void main() {
     replies = [];
     host = EngineHost(backend, replies.add);
   });
+
+  test(
+    'FR-NOTE-005 rejects work queued against the previous page order',
+    () async {
+      final doc = await openDocument();
+      final edit = InsertPagesEdit(0, [
+        NotePage(width: 612, height: 792, style: NotePageStyle.blank),
+      ]);
+      late int tile;
+      final copy = _PrintCopy(() {
+        tile = render(doc, priority: RenderPriority.thumbnail);
+        host.handle(SearchCommand(3, doc.id, const SearchQuery('acao')));
+        host.handle(PageEditCommand(4, doc.id, edit));
+        host.handle(QueryCommand(5, QueryKind.pageText, doc.id, 0));
+      });
+      backend.printCopy = copy;
+      host.handle(PrintCopyCommand(2, doc.id, 'print.pdf', true));
+      await settle();
+      expect(copy.pages, 1);
+      expect(copy.closed, isTrue);
+      expect(outcomes()[2], EngineErrorKind.invalidPage);
+      expect(outcomes()[3], EngineErrorKind.invalidPage);
+      expect(outcomes()[4], ValueReply);
+      expect(outcomes()[5], EngineErrorKind.invalidPage);
+      expect(outcomes()[tile], SkipReason.stale);
+      expect(backend.textCalls, isEmpty);
+      expect(backend.rendered, isEmpty);
+
+      host.handle(QueryCommand(6, QueryKind.pageText, doc.id, 1));
+      await settle();
+      expect(backend.textCalls, [1]);
+    },
+  );
 
   test('runs renders by priority', () async {
     final doc = await openDocument();

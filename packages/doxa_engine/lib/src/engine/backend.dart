@@ -22,6 +22,7 @@ abstract interface class EngineBackend {
 
   PageDetails pageDetails(int documentId, int pageIndex);
   List<OutlineNode> outline(int documentId);
+  DocumentInfo changePages(int documentId, PageEdit edit);
   void setOutline(int documentId, List<OutlineEntry>? entries);
   List<PageLink> pageLinks(int documentId, int pageIndex);
   PageText pageText(int documentId, int pageIndex);

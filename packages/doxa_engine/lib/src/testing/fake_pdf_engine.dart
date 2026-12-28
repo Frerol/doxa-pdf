@@ -7,6 +7,9 @@ import 'package:doxa_core/doxa_core.dart';
 
 import '../api/pdf_engine.dart';
 import '../api/types.dart';
+import '../engine/page_edit.dart';
+import '../engine/page_labels.dart';
+import '../engine/protocol.dart';
 import '../text/text_search.dart';
 
 /// One page of a [FakeDocument].
@@ -97,6 +100,7 @@ final class FakePdfEngine implements PdfEngine {
 
   /// Annotations per open document and page, once changed.
   final _edited = <int, Map<int, List<Annotation>>>{};
+  final _noteBases = <int, Map<int, String>>{};
   final _generations = <int, int>{};
   var _nextId = 1;
   var _disposed = false;
@@ -120,18 +124,19 @@ final class FakePdfEngine implements PdfEngine {
     }
     final handle = DocumentHandle(_nextId++);
     _open[handle.id] = document;
+    return DocumentOpened(handle, _info(document));
+  }
+
+  DocumentInfo _info(FakeDocument document) {
     final sizes = Float64List(document.pages.length * 2);
     for (final (i, page) in document.pages.indexed) {
       sizes[i * 2] = page.width;
       sizes[i * 2 + 1] = page.height;
     }
-    return DocumentOpened(
-      handle,
-      DocumentInfo(
-        pageSizes: sizes,
-        pageLabels: [for (final page in document.pages) page.label],
-        metadata: document.metadata,
-      ),
+    return DocumentInfo(
+      pageSizes: sizes,
+      pageLabels: [for (final page in document.pages) page.label],
+      metadata: document.metadata,
     );
   }
 
@@ -139,6 +144,7 @@ final class FakePdfEngine implements PdfEngine {
   Future<void> close(DocumentHandle document) async {
     _open.remove(document.id);
     _edited.remove(document.id);
+    _noteBases.remove(document.id);
     _generations.remove(document.id);
   }
 
@@ -217,6 +223,198 @@ final class FakePdfEngine implements PdfEngine {
       }
       list.add(annotation);
     }
+  }
+
+  @override
+  Future<DocumentInfo> insertPages(
+    DocumentHandle document,
+    int index,
+    List<NotePage> pages,
+  ) async => _changePages(document, InsertPagesEdit(index, pages));
+
+  @override
+  Future<DocumentInfo> deletePages(
+    DocumentHandle document,
+    int index,
+    int count,
+  ) async => _changePages(document, DeletePagesEdit(index, count));
+
+  DocumentInfo _changePages(DocumentHandle handle, PageEdit edit) {
+    final before = _document(handle);
+    final splice = PageSplice(edit, before.pages.length);
+    if (splice.added == 0 && splice.removed == 0) return _info(before);
+    final labels = before.pages.map((page) => page.label);
+    final labelled = labels.any((label) => label != null);
+    if (labelled && before.password != null) {
+      throw const PdfEngineException(
+        EngineErrorKind.unsupportedEdit,
+        'Encrypted page labels',
+      );
+    }
+    final bases = _noteBases[handle.id] ?? const <int, String>{};
+    final shiftedBases = <int, String>{};
+    for (final entry in bases.entries) {
+      final index = splice.move(entry.key);
+      if (index != null) shiftedBases[index] = entry.value;
+    }
+
+    LinkTarget? moveTarget(LinkTarget? target) {
+      if (target is! GoToTarget) return target;
+      final moved = splice.destination(target.destination);
+      return moved == null ? null : GoToTarget(moved);
+    }
+
+    OutlineNode moveNode(OutlineNode node) => OutlineNode(
+      title: node.title,
+      target: moveTarget(node.target),
+      children: node.children.map(moveNode).toList(),
+    );
+
+    final annotations = <int, List<Annotation>>{};
+    final pages = <FakePage>[];
+    for (final (i, page) in before.pages.indexed) {
+      final shifted = splice.move(i);
+      if (shifted == null) continue;
+      pages.add(
+        FakePage(
+          width: page.width,
+          height: page.height,
+          rotation: page.rotation,
+          cropOrigin: page.cropOrigin,
+          text: page.text,
+          charBoxes: page.charBoxes,
+          label: page.label,
+          links: [
+            for (final link in page.links)
+              if (moveTarget(link.target) case final target?)
+                PageLink(link.rect, target),
+          ],
+        ),
+      );
+      final current = _edited[handle.id]?[i] ?? page.annotations;
+      if (current.isNotEmpty) {
+        annotations[shifted] = [
+          for (final annotation in current)
+            i == shifted ? annotation : _moveAnnotation(annotation, shifted),
+        ];
+      }
+    }
+    if (edit case InsertPagesEdit(:final index, pages: final notes)) {
+      final base = index == 0
+          ? ''
+          : bases[index - 1] ?? before.pages[index - 1].label ?? '';
+      final names = labelled ? noteLabels(labels, base, notes.length) : null;
+      pages.insertAll(index, [
+        for (final (i, note) in notes.indexed)
+          FakePage(width: note.width, height: note.height, label: names?[i]),
+      ]);
+      if (labelled) {
+        for (var i = 0; i < notes.length; i++) {
+          shiftedBases[index + i] = base;
+        }
+      }
+    }
+    final after = FakeDocument(
+      pages: pages,
+      password: before.password,
+      metadata: before.metadata,
+      outline: before.outline.map(moveNode).toList(),
+      signatureCount: before.signatureCount,
+    );
+    final info = _info(after);
+    _open[handle.id] = after;
+    _edited[handle.id] = annotations;
+    _noteBases[handle.id] = shiftedBases;
+    return info;
+  }
+
+  Annotation _moveAnnotation(Annotation annotation, int page) {
+    final id = annotation.id.replaceFirst(
+      RegExp('^page${annotation.pageIndex}-annot'),
+      'page$page-annot',
+    );
+    // The journal decoder maps foreign subtypes to OtherAnnotation. Keep
+    // the concrete objects supplied by tests when moving them.
+    return switch (annotation) {
+      TextMarkup() || InkAnnotation() => AnnotationJson.decode(
+        AnnotationJson.encode(annotation)
+          ..['page'] = page
+          ..['id'] = id,
+      ),
+      TextNote() => TextNote.fromRect(
+        id: id,
+        pageIndex: page,
+        rect: annotation.rect,
+        color: annotation.color,
+        opacity: annotation.opacity,
+        author: annotation.author,
+        contents: annotation.contents,
+        modified: annotation.modified,
+        flags: annotation.flags,
+        byDoxa: annotation.byDoxa,
+      ),
+      ShapeAnnotation a => ShapeAnnotation(
+        id: id,
+        pageIndex: page,
+        rect: annotation.rect,
+        kind: a.kind,
+        width: a.width,
+        fill: a.fill,
+        lineStyle: a.lineStyle,
+        color: annotation.color,
+        opacity: annotation.opacity,
+        author: annotation.author,
+        contents: annotation.contents,
+        modified: annotation.modified,
+        flags: annotation.flags,
+        byDoxa: annotation.byDoxa,
+      ),
+      StampAnnotation a => StampAnnotation(
+        id: id,
+        pageIndex: page,
+        rect: annotation.rect,
+        symbol: a.symbol,
+        text: a.text,
+        color: annotation.color,
+        opacity: annotation.opacity,
+        author: annotation.author,
+        contents: annotation.contents,
+        modified: annotation.modified,
+        flags: annotation.flags,
+        byDoxa: annotation.byDoxa,
+      ),
+      TextBoxAnnotation a => TextBoxAnnotation(
+        id: id,
+        pageIndex: page,
+        rect: annotation.rect,
+        text: a.text,
+        fontFamily: a.fontFamily,
+        fontSize: a.fontSize,
+        backgroundColor: a.backgroundColor,
+        boxWidth: a.boxWidth,
+        rotation: a.rotation,
+        fallbackFonts: a.fallbackFonts,
+        color: annotation.color,
+        opacity: annotation.opacity,
+        author: annotation.author,
+        modified: annotation.modified,
+        flags: annotation.flags,
+        byDoxa: annotation.byDoxa,
+      ),
+      OtherAnnotation a => OtherAnnotation(
+        id: id,
+        pageIndex: page,
+        rect: annotation.rect,
+        subtype: a.subtype,
+        color: annotation.color,
+        opacity: annotation.opacity,
+        author: annotation.author,
+        contents: annotation.contents,
+        modified: annotation.modified,
+        flags: annotation.flags,
+        byDoxa: annotation.byDoxa,
+      ),
+    };
   }
 
   @override
@@ -321,6 +519,7 @@ final class FakePdfEngine implements PdfEngine {
     RenderRequest request, {
     CancelToken? cancel,
   }) async {
+    final before = _document(request.document);
     _page(request.document, request.pageIndex);
     await Future<void>.delayed(renderDelay);
     if (!_open.containsKey(request.document.id)) {
@@ -329,8 +528,9 @@ final class FakePdfEngine implements PdfEngine {
     if (cancel?.isCancelled ?? false) {
       return const RenderSkipped(SkipReason.cancelled);
     }
-    if (!request.priority.keptWhenStale &&
-        request.generation < (_generations[request.document.id] ?? 0)) {
+    if (!identical(before, _open[request.document.id]) ||
+        (!request.priority.keptWhenStale &&
+            request.generation < (_generations[request.document.id] ?? 0))) {
       return const RenderSkipped(SkipReason.stale);
     }
     renderLog.add(request);
@@ -354,12 +554,18 @@ final class FakePdfEngine implements PdfEngine {
 
   @override
   Stream<SearchHit> search(DocumentHandle document, SearchQuery query) async* {
-    final pages = _document(document).pages;
+    final before = _document(document);
     final matcher = TextMatcher(query);
     if (matcher.isEmpty) return;
-    for (final (i, page) in pages.indexed) {
+    for (final (i, page) in before.pages.indexed) {
       await Future<void>.delayed(Duration.zero);
       if (!_open.containsKey(document.id)) return;
+      if (!identical(before, _open[document.id])) {
+        throw const PdfEngineException(
+          EngineErrorKind.invalidPage,
+          'Document pages changed',
+        );
+      }
       yield* Stream.fromIterable(matcher.findAll(_text(i, page)));
     }
   }

@@ -83,6 +83,27 @@ final class ReorderAnnotationsEdit extends AnnotationEdit {
   final List<String> ids;
 }
 
+final class PageEditCommand extends EngineCommand {
+  const PageEditCommand(super.id, this.documentId, this.edit);
+  final int documentId;
+  final PageEdit edit;
+}
+
+sealed class PageEdit {
+  const PageEdit(this.index);
+  final int index;
+}
+
+final class InsertPagesEdit extends PageEdit {
+  const InsertPagesEdit(super.index, this.pages);
+  final List<NotePage> pages;
+}
+
+final class DeletePagesEdit extends PageEdit {
+  const DeletePagesEdit(super.index, this.count);
+  final int count;
+}
+
 final class SetOutlineCommand extends EngineCommand {
   const SetOutlineCommand(super.id, this.documentId, this.entries);
   final int documentId;

@@ -46,6 +46,7 @@ final class EngineHost {
             _Rank.control,
             () => _query(command),
             documentId: command.documentId,
+            pageQuery: command.pageIndex != null,
           ),
         );
       case AddFontCommand(:final id, :final family, :final bytes):
@@ -60,6 +61,16 @@ final class EngineHost {
           _Job(id, _Rank.control, () {
             _checkOpen(documentId);
             reply(ValueReply(id, backend.edit(documentId, edit)));
+          }, documentId: documentId),
+        );
+      case PageEditCommand(:final id, :final documentId, :final edit):
+        _enqueue(
+          _Job(id, _Rank.control, () {
+            _checkOpen(documentId);
+            final before = backend.pageCount(documentId);
+            final info = backend.changePages(documentId, edit);
+            if (info.pageCount != before) _dropPageJobs(documentId);
+            reply(ValueReply(id, info));
           }, documentId: documentId),
         );
       case SetOutlineCommand(:final id, :final documentId, :final entries):
@@ -216,6 +227,20 @@ final class EngineHost {
     });
   }
 
+  void _dropPageJobs(int documentId) {
+    _queue.removeWhere((job) {
+      if (job.documentId != documentId) return false;
+      if (job.render != null) {
+        reply(SkippedReply(job.id, SkipReason.stale));
+      } else if (job.pageQuery || job.isSearch || job.onDrop != null) {
+        job.fail(this, EngineErrorKind.invalidPage, 'Document pages changed');
+      } else {
+        return false;
+      }
+      return true;
+    });
+  }
+
   void _cancel(int id) {
     _queue.removeWhere((job) {
       if (job.id != id) return false;
@@ -352,6 +377,7 @@ final class _Job {
     this.documentId,
     this.render,
     this.isSearch = false,
+    this.pageQuery = false,
     this.onDrop,
   });
 
@@ -361,6 +387,7 @@ final class _Job {
   final int? documentId;
   final RenderRequest? render;
   final bool isSearch;
+  final bool pageQuery;
   final void Function()? onDrop;
   int sequence = 0;
 

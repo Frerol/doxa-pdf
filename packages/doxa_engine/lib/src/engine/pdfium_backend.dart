@@ -16,11 +16,14 @@ import 'annotation_writer.dart';
 import 'backend.dart';
 import 'document_saver.dart';
 import 'outline_writer.dart';
+import 'page_edit.dart';
+import 'page_labels.dart';
 import 'pdf_objects.dart';
 import 'print_copy.dart';
 import 'protocol.dart';
 
 typedef _DocPtr = Pointer<fpdf_document_t__>;
+typedef _Instance = ({_DocPtr doc, _Buffer? buffer});
 typedef _PagePtr = Pointer<fpdf_page_t__>;
 
 /// [EngineBackend] on PDFium. Must only be used from the isolate that
@@ -116,7 +119,7 @@ final class PdfiumBackend implements EngineBackend {
         final code => OpenFailed(OpenFailure.unknown, 'PDFium error $code'),
       };
 
-  DocumentInfo _info(_DocPtr doc) {
+  DocumentInfo _info(_DocPtr doc, {List<String?>? pageLabels}) {
     final count = _pdf.FPDF_GetPageCount(doc);
     final sizes = Float64List(count * 2);
     final labels = List<String?>.filled(count, null);
@@ -131,8 +134,7 @@ final class PdfiumBackend implements EngineBackend {
           sizes[i * 2] = 612;
           sizes[i * 2 + 1] = 792;
         }
-        final label = _utf16((b, l) => _pdf.FPDF_GetPageLabel(doc, i, b, l));
-        labels[i] = label == null || label.isEmpty ? null : label;
+        labels[i] = pageLabels == null ? _pageLabel(doc, i) : pageLabels[i];
       }
     } finally {
       calloc.free(size);
@@ -163,6 +165,11 @@ final class PdfiumBackend implements EngineBackend {
         modificationDate: meta('ModDate'),
       ),
     );
+  }
+
+  String? _pageLabel(_DocPtr doc, int index) {
+    final label = _utf16((b, l) => _pdf.FPDF_GetPageLabel(doc, index, b, l));
+    return label == null || label.isEmpty ? null : label;
   }
 
   @override
@@ -479,6 +486,119 @@ final class PdfiumBackend implements EngineBackend {
   }
 
   @override
+  DocumentInfo changePages(int documentId, PageEdit edit) {
+    final document = _document(documentId);
+    final count = pageCount(documentId);
+    final splice = PageSplice(edit, count);
+    if (splice.added == 0 && splice.removed == 0) {
+      return _info(
+        document.render,
+        pageLabels: document.labels?.map((p) => p.text).toList(),
+      );
+    }
+    final snapshot = _snapshot(document);
+    if (snapshot == null) _pageCopyFailed();
+    final List<PageLabel>? labels;
+    try {
+      final before =
+          document.labels ??
+          readPageLabels(snapshot, [
+            for (var i = 0; i < count; i++) _pageLabel(document.render, i),
+          ]);
+      labels = before == null ? null : [...before];
+      if (labels != null) {
+        if (splice.added > 0) {
+          final previous = splice.index == 0 ? null : labels[splice.index - 1];
+          final base = previous?.base ?? previous?.text ?? '';
+          final names = noteLabels(
+            labels.map((p) => p.text),
+            base,
+            splice.added,
+          );
+          labels.insertAll(
+            splice.index,
+            names.map((name) => noteLabel(name, base)),
+          );
+        } else {
+          labels.removeRange(splice.index, splice.index + splice.removed);
+        }
+      }
+    } on PdfStructureException catch (error) {
+      throw PdfEngineException(EngineErrorKind.unsupportedEdit, error.message);
+    }
+
+    final pending = document.pendingOutline?.map(splice.outlineEntry).toList();
+    final changedPages = [
+      for (final page in document.changedPages) ?splice.move(page),
+    ];
+    final texts = <int, PageText>{};
+    for (final entry in document.texts.entries) {
+      final page = splice.move(entry.key);
+      if (page == null) continue;
+      final text = entry.value;
+      texts[page] = page == entry.key
+          ? text
+          : PageText(
+              pageIndex: page,
+              text: text.text,
+              charIndexOfUnit: text.charIndexOfUnit,
+              charBoxes: text.charBoxes,
+              charAngles: text.charAngles,
+            );
+    }
+    // Stage both instances from the editing snapshot. The live render
+    // instance may contain hidden flags and generated foreign appearances.
+    final stagedEdit = _load(MemorySource(snapshot), document.password);
+    if (stagedEdit == null) _pageCopyFailed();
+    _Instance? stagedRender;
+    var committed = false;
+    try {
+      stagedRender = _load(MemorySource(snapshot), document.password);
+      if (stagedRender == null) _pageCopyFailed();
+      final expected = count + splice.added - splice.removed;
+      for (final candidate in [stagedEdit, stagedRender]) {
+        applyPageEdit(_pdf, candidate.doc, edit);
+        if (_pdf.FPDF_GetPageCount(candidate.doc) != expected) {
+          _pageCopyFailed();
+        }
+      }
+      final info = _info(
+        stagedRender.doc,
+        pageLabels: labels?.map((p) => p.text).toList(),
+      );
+      _replaceRender(document, stagedRender);
+      if (document.edit case final previous?) _closeInstance(previous);
+      document
+        ..edit = stagedEdit
+        ..labels = labels
+        ..pagesChanged = true
+        ..removedSinceLoad = true
+        ..pendingOutline = pending
+        ..texts.clear()
+        ..texts.addAll(texts)
+        ..changedPages.clear()
+        ..changedPages.addAll(changedPages);
+      committed = true;
+      return info;
+    } finally {
+      if (!committed) {
+        _closeInstance(stagedEdit);
+        if (stagedRender != null) _closeInstance(stagedRender);
+      }
+    }
+  }
+
+  Never _pageCopyFailed() => throw const PdfEngineException(
+    EngineErrorKind.documentError,
+    'Could not stage the page edit',
+  );
+
+  void _closeInstance(_Instance instance) {
+    _pdf.FPDF_CloseDocument(instance.doc);
+    instance.buffer?.free();
+  }
+
+  @override
   void setOutline(int documentId, List<OutlineEntry>? entries) {
     final document = _document(documentId);
     if (entries != null &&
@@ -489,6 +609,18 @@ final class PdfiumBackend implements EngineBackend {
       );
     }
     document.pendingOutline = entries;
+  }
+
+  Uint8List? _snapshot(_Document document) {
+    final existing = document.edit;
+    if (existing != null) return saver.snapshot(existing.doc);
+    final edit = _load(document.source, document.password);
+    if (edit == null) return null;
+    try {
+      return saver.snapshot(edit.doc);
+    } finally {
+      _closeInstance(edit);
+    }
   }
 
   @override
@@ -503,22 +635,11 @@ final class PdfiumBackend implements EngineBackend {
       }
     }
     final document = _document(documentId);
-    final existing = document.edit;
-    final edit = existing ?? _load(document.source, document.password);
-    if (edit == null) return FailedPrintCopy('Could not open the print source');
-
-    final Uint8List? snapshot;
-    try {
-      snapshot = saver.snapshot(edit.doc);
-    } finally {
-      if (existing == null) {
-        _pdf.FPDF_CloseDocument(edit.doc);
-        edit.buffer?.free();
-      }
-    }
+    final snapshot = _snapshot(document);
     final pending = document.pendingOutline;
-    final copy = pending != null
-        ? _loadWithOutline(snapshot, pending)
+    final labels = document.pagesChanged ? document.labels : null;
+    final copy = pending != null || labels != null
+        ? _loadWithNavigation(snapshot, pending, labels)
         : snapshot == null
         ? null
         : _load(MemorySource(snapshot), document.password);
@@ -544,23 +665,40 @@ final class PdfiumBackend implements EngineBackend {
     final snapshot = pending != null || document.removedSinceLoad
         ? saver.snapshot(edit.doc)
         : null;
+    final labels = document.pagesChanged ? document.labels : null;
     var outline = OutlineSave.none;
     ({_DocPtr doc, _Buffer? buffer})? candidate;
     try {
-      if (pending != null) {
-        candidate = _loadWithOutline(snapshot, pending);
-        if (candidate == null) {
-          outline = OutlineSave.refused;
-          document.pendingOutline = null;
-        } else {
-          outline = OutlineSave.written;
+      if (pending != null || labels != null) {
+        candidate = _loadWithNavigation(snapshot, pending, labels);
+        if (pending != null) {
+          if (candidate == null) {
+            outline = OutlineSave.refused;
+            if (labels != null) {
+              candidate = _loadWithNavigation(snapshot, null, labels);
+            }
+          } else {
+            outline = OutlineSave.written;
+          }
         }
+      }
+      if (candidate == null && labels != null) {
+        return const SaveFailed(
+          SaveFailure.writeFailed,
+          'Could not write page labels',
+        );
       }
       // A reload also drops removed annotation objects (ADR-0015).
       if (candidate == null && snapshot != null && document.removedSinceLoad) {
         candidate = _load(MemorySource(snapshot), document.password);
       }
 
+      if (document.pagesChanged && candidate == null) {
+        return const SaveFailed(
+          SaveFailure.writeFailed,
+          'Could not reload edited pages',
+        );
+      }
       final saving = candidate?.doc ?? edit.doc;
       final expected = outline == OutlineSave.written
           ? _outlineTitles(_readOutline(saving)).toList()
@@ -570,6 +708,15 @@ final class PdfiumBackend implements EngineBackend {
         path: path,
         password: document.password,
         changedPages: document.changedPages,
+        expectedPageCount: pageCount(documentId),
+        verifyLabels: document.pagesChanged
+            ? (copy) {
+                for (var i = 0; i < pageCount(documentId); i++) {
+                  if (_pageLabel(copy, i) != labels?[i].text) return false;
+                }
+                return true;
+              }
+            : null,
         verifyOutline: expected == null
             ? null
             : (copy) {
@@ -591,6 +738,7 @@ final class PdfiumBackend implements EngineBackend {
         document.removedSinceLoad = false;
       }
       document.pendingOutline = null;
+      document.pagesChanged = false;
       document.changedPages.clear();
       final source = document.source;
       if (source is FileSource &&
@@ -606,14 +754,19 @@ final class PdfiumBackend implements EngineBackend {
     }
   }
 
-  ({_DocPtr doc, _Buffer? buffer})? _loadWithOutline(
+  _Instance? _loadWithNavigation(
     Uint8List? snapshot,
-    List<OutlineEntry> entries,
+    List<OutlineEntry>? outline,
+    List<PageLabel>? labels,
   ) {
     if (snapshot == null) return null;
     final Uint8List updated;
     try {
-      updated = writeOutline(snapshot, entries);
+      updated = writeNavigation(
+        snapshot,
+        outline: outline,
+        pageLabels: labels == null ? null : writePageLabels(labels),
+      );
     } on PdfStructureException {
       return null;
     } on ArgumentError {
@@ -637,7 +790,10 @@ final class PdfiumBackend implements EngineBackend {
   /// annotations, not page content.
   void _reopenRender(_Document document) {
     final loaded = _load(document.source, document.password);
-    if (loaded == null) return; // The old instance keeps serving.
+    if (loaded != null) _replaceRender(document, loaded);
+  }
+
+  void _replaceRender(_Document document, _Instance loaded) {
     for (final page in document.pages.values) {
       _pdf.FPDF_ClosePage(page);
     }
@@ -883,6 +1039,8 @@ final class _Document {
   ({_DocPtr doc, _Buffer? buffer})? edit;
 
   List<OutlineEntry>? pendingOutline;
+  List<PageLabel>? labels;
+  bool pagesChanged = false;
 
   /// Pages whose annotations changed since the last save.
   final changedPages = <int>{};

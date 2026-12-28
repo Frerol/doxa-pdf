@@ -34,7 +34,7 @@ final class PdfValue {
 
 /// Reads the classic, single-section layout produced by a PDFium full save.
 final class PdfObjects {
-  PdfObjects(this._bytes) {
+  PdfObjects(this._bytes, {bool allowEncrypted = false}) {
     // Only the footer is searched. Stream contents cannot supply object offsets.
     var end = _bytes.length;
     String previousWord() {
@@ -86,7 +86,7 @@ final class PdfObjects {
     if (parser.pos != end) {
       throw const PdfStructureException('Unexpected data after trailer');
     }
-    for (final key in ['XRefStm', 'Prev', 'Encrypt']) {
+    for (final key in ['XRefStm', 'Prev', if (!allowEncrypted) 'Encrypt']) {
       if (trailer.containsKey(key)) {
         throw PdfStructureException('Unsupported trailer key /$key');
       }

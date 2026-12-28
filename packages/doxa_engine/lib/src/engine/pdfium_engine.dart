@@ -141,6 +141,29 @@ final class PdfiumEngine implements PdfEngine {
   ) => _edit(document, DeleteAnnotationsEdit(pageIndex, ids));
 
   @override
+  Future<DocumentInfo> insertPages(
+    DocumentHandle document,
+    int index,
+    List<NotePage> pages,
+  ) => _changePages(document, InsertPagesEdit(index, pages));
+
+  @override
+  Future<DocumentInfo> deletePages(
+    DocumentHandle document,
+    int index,
+    int count,
+  ) => _changePages(document, DeletePagesEdit(index, count));
+
+  Future<DocumentInfo> _changePages(
+    DocumentHandle document,
+    PageEdit edit,
+  ) async {
+    final id = _nextId++;
+    return await _request(id, PageEditCommand(id, document.id, edit))
+        as DocumentInfo;
+  }
+
+  @override
   Future<void> setOutline(
     DocumentHandle document,
     List<OutlineEntry>? entries,
