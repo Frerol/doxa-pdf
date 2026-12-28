@@ -145,6 +145,18 @@ Annotation transformAnnotation(Annotation annotation, PdfAffine m) {
           corners.map((p) => p.y).reduce(math.max),
         ),
       );
+    case final TextBoxAnnotation a:
+      // The box keeps its typesetting and orientation as its anchor moves.
+      final anchor = PdfPoint(a.rect.left, a.rect.top);
+      final moved = m.apply(anchor);
+      return a.copyWith(
+        rect: PdfRect(
+          moved.x,
+          a.rect.bottom + moved.y - anchor.y,
+          a.rect.right + moved.x - anchor.x,
+          moved.y,
+        ),
+      );
     case OtherAnnotation():
       return annotation;
   }

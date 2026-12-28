@@ -519,6 +519,7 @@ Annotation translateAnnotation(Annotation annotation, double dx, double dy) {
     ),
     ShapeAnnotation a => a.copyWith(rect: rect),
     StampAnnotation a => a.copyWith(rect: rect),
+    TextBoxAnnotation a => a.copyWith(rect: rect),
     OtherAnnotation a => OtherAnnotation(
       id: a.id,
       pageIndex: a.pageIndex,

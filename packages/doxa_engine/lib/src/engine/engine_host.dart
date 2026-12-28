@@ -48,6 +48,13 @@ final class EngineHost {
             documentId: command.documentId,
           ),
         );
+      case AddFontCommand(:final id, :final family, :final bytes):
+        _enqueue(
+          _Job(id, _Rank.control, () {
+            backend.addFont(family, bytes);
+            reply(ValueReply(id, null));
+          }),
+        );
       case EditCommand(:final id, :final documentId, :final edit):
         _enqueue(
           _Job(id, _Rank.control, () {

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:typed_data';
+
 import 'package:doxa_core/doxa_core.dart';
 
 import 'types.dart';
@@ -50,6 +52,9 @@ abstract interface class PdfEngine {
   /// and form widgets are left out: popups belong to their markup, and
   /// links ([pageLinks]) and form fields are not study annotations.
   Future<List<Annotation>> annotations(DocumentHandle document, int pageIndex);
+
+  /// Registers or replaces a font for text box writes across all documents.
+  Future<void> addFont(String family, Uint8List bytes);
 
   /// Adds Doxa's text markup and ink to their pages, in the editing
   /// instance (ADR-0008). Each needs an id from `DoxaMarker.newId`. The

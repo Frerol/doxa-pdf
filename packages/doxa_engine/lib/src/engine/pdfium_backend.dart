@@ -802,12 +802,17 @@ final class PdfiumBackend implements EngineBackend {
   }
 
   @override
+  void addFont(String family, Uint8List bytes) =>
+      _writer.addFont(family, bytes);
+
+  @override
   void dispose() {
     if (_disposed) return;
     _disposed = true;
     for (final id in _docs.keys.toList()) {
       close(id);
     }
+    _writer.closeFonts();
     _pdf.FPDF_DestroyLibrary();
   }
 

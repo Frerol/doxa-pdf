@@ -55,6 +55,7 @@ Annotation touched(Annotation annotation, DateTime now) => switch (annotation) {
   final TextMarkup a => a.copyWith(modified: now),
   final ShapeAnnotation a => a.copyWith(modified: now),
   final StampAnnotation a => a.copyWith(modified: now),
+  final TextBoxAnnotation a => a.copyWith(modified: now),
   final OtherAnnotation a => a,
 };
 

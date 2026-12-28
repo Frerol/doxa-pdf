@@ -179,12 +179,35 @@ final class FakePdfEngine implements PdfEngine {
     return (_edited[document.id] ??= {})[index] ??= [...page.annotations];
   }
 
+  final _fonts = <String, FontMetrics>{};
+
+  @override
+  Future<void> addFont(String family, Uint8List bytes) async {
+    try {
+      _fonts[family] = FontMetrics.parse(Uint8List.fromList(bytes));
+    } on FormatException catch (error) {
+      throw PdfEngineException(EngineErrorKind.unsupportedEdit, error.message);
+    }
+  }
+
+  void _checkTextBox(Annotation annotation, [Annotation? before]) {
+    if (annotation is TextBoxAnnotation &&
+        !(before is TextBoxAnnotation && annotation.sameAppearance(before)) &&
+        !annotation.fontOrder.any(_fonts.containsKey)) {
+      throw const PdfEngineException(
+        EngineErrorKind.unsupportedEdit,
+        'No registered font for text box',
+      );
+    }
+  }
+
   @override
   Future<void> addAnnotations(
     DocumentHandle document,
     List<Annotation> annotations,
   ) async {
     for (final annotation in annotations) {
+      _checkTextBox(annotation);
       final list = _annotationsOf(document, annotation.pageIndex);
       if (list.any((a) => a.id == annotation.id)) {
         throw PdfEngineException(
@@ -243,6 +266,7 @@ final class FakePdfEngine implements PdfEngine {
         'Not on page ${annotation.pageIndex}: ${annotation.id}',
       );
     }
+    _checkTextBox(annotation, list[index]);
     return list[index] = annotation;
   }
 

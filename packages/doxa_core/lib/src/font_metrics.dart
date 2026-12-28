@@ -164,17 +164,21 @@ final class FontMetrics {
   ///
   /// Missing runes use the advance of glyph 0.
   double advance(int rune) {
-    final glyph = has(rune) ? _cmap.glyph(rune) : 0;
+    final glyph = glyphIndex(rune);
     final index = glyph < _numberOfHMetrics ? glyph : _numberOfHMetrics - 1;
     return _data.u16(_hmtxOffset + 4 * index) / _unitsPerEm;
   }
 
-  /// Whether the font has a glyph for [rune].
-  bool has(int rune) {
-    if (rune < 0 || rune > 0x10FFFF) return false;
+  /// The outline's glyph index, or zero for the missing glyph.
+  int glyphIndex(int rune) {
+    if (rune < 0 || rune > 0x10FFFF) return 0;
     final glyph = _cmap.glyph(rune);
-    return glyph > 0 && glyph < _numGlyphs;
+    return glyph > 0 && glyph < _numGlyphs ? glyph : 0;
   }
+
+  bool has(int rune) => glyphIndex(rune) != 0;
+
+  int get unitsPerEm => _unitsPerEm;
 }
 
 final class _SafeData {

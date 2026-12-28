@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:typed_data';
+
 import 'package:doxa_core/doxa_core.dart';
 
 import '../api/types.dart';
@@ -26,6 +28,8 @@ abstract interface class EngineBackend {
 
   /// The annotations of one page, read from the editing instance.
   List<Annotation> annotations(int documentId, int pageIndex);
+
+  void addFont(String family, Uint8List bytes);
 
   /// Applies [edit] to the editing instance. Returns the changed
   /// annotation for an update, null otherwise.
