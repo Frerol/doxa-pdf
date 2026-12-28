@@ -208,6 +208,59 @@ class BuildDictionaryTest(unittest.TestCase):
         self.assertIn("<i>animal:</i> cão, cachorro</li>", data[offset : offset + size].decode())
         self.assertEqual(parse_syn(built.files["en-pt.syn"]), [("dogs", 0)])
 
+    def test_translations_found_only_inside_a_sense(self):
+        path = self.write_jsonl("nested.jsonl.gz", [
+            {"word": "check", "lang_code": "en", "translations": None,
+             "senses": [{"glosses": None, "translations": [
+                 {"code": "pt", "word": "verificar", "sense": "inspect"},
+                 {"code": "fr", "word": "vérifier"},
+                 {"code": "pt", "word": None},
+             ]}]},
+        ])
+        entries = bd.read_translations(path, "pt").entries()
+        self.assertEqual([entry.headword for entry in entries], ["check"])
+        self.assertIn("<ol><li><i>inspect:</i> verificar</li></ol>", entries[0].sections[0])
+
+    def test_translation_labels_use_the_last_nonempty_gloss_as_fallback(self):
+        path = self.write_jsonl("labels.jsonl.gz", [
+            {"word": "check", "lang_code": "en", "senses": [
+                {"glosses": ["inspect", " inspect <closely> ", None, " "],
+                 "examples": [{"text": "Check your work."}],
+                 "translations": [
+                     {"code": "pt", "word": "conferir & revisar", "sense": None},
+                     {"code": "pt", "word": "checar", "sense": "verify"},
+                 ]},
+                {"glosses": [], "translations": [{"code": "pt", "word": "cheque"}]},
+                {"translations": None},
+            ]},
+        ])
+        [entry] = bd.read_translations(path, "pt").entries()
+        self.assertIn(
+            "<ol><li><i>inspect &lt;closely&gt;:</i> conferir &amp; revisar</li>"
+            "<li><i>verify:</i> checar</li><li>cheque</li></ol>",
+            entry.sections[0],
+        )
+
+    def test_translations_merge_both_sources_in_first_seen_order(self):
+        path = self.write_jsonl("merged.jsonl.gz", [
+            {"word": "check", "lang_code": "en",
+             "translations": [
+                 {"code": "pt", "word": "cheque"},
+                 {"code": "pt", "word": "conferir", "sense": "inspect"},
+             ],
+             "senses": [{"glosses": ["inspect"], "translations": [
+                 {"code": "pt", "word": " verificar "},
+                 {"code": "pt", "word": "conferir", "sense": ""},
+                 {"code": "pt", "word": "conferir", "sense": "verify"},
+             ]}]},
+        ])
+        [entry] = bd.read_translations(path, "pt").entries()
+        self.assertIn(
+            "<ol><li>cheque</li><li><i>inspect:</i> conferir, verificar</li>"
+            "<li><i>verify:</i> conferir</li></ol>",
+            entry.sections[0],
+        )
+
     def test_open_english_wordnet(self):
         path = self.tmp / "oewn.xml"
         path.write_text(OEWN, encoding="utf-8")

@@ -176,8 +176,12 @@ def _link_lemmas(glossary: Glossary, record: dict) -> None:
                 glossary.link(word, target.get("word") or "")
 
 
+def _glosses(sense: dict) -> list[str]:
+    return [g.strip() for g in sense.get("glosses") or [] if g and g.strip()]
+
+
 def _gloss(sense: dict) -> str | None:
-    glosses = [g.strip() for g in sense.get("glosses") or [] if g and g.strip()]
+    glosses = _glosses(sense)
     if not glosses:
         return None
     # Wiktextract lists the parent senses first; the last is this sense.
@@ -220,14 +224,22 @@ def read_translations(path: Path, lang: str) -> Glossary:
         # "checking" has no translations of its own, but leads to "check".
         _link_lemmas(glossary, record)
         by_sense: OrderedDict[str, list[str]] = OrderedDict()
-        for t in record.get("translations") or []:
-            code = t.get("lang_code") or t.get("code")
-            word = (t.get("word") or "").strip()
-            if code != lang or not word:
-                continue
-            words = by_sense.setdefault((t.get("sense") or "").strip(), [])
-            if word not in words:
-                words.append(word)
+        sources = [("", record.get("translations") or [])]
+        for sense in record.get("senses") or []:
+            if translations := sense.get("translations"):
+                # The last nonempty gloss describes this sense.
+                glosses = _glosses(sense)
+                sources.append((glosses[-1] if glosses else "", translations))
+        for fallback, translations in sources:
+            for t in translations:
+                code = t.get("lang_code") or t.get("code")
+                word = (t.get("word") or "").strip()
+                if code != lang or not word:
+                    continue
+                label = (t.get("sense") or "").strip() or fallback
+                words = by_sense.setdefault(label, [])
+                if word not in words:
+                    words.append(word)
         if not by_sense:
             continue
         items = "".join(
