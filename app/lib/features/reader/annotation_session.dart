@@ -357,6 +357,9 @@ final class AnnotationSession implements ToolHistory {
   );
 
   static OcrJob? _activeOcr;
+
+  /// Whether a job runs in any document: a second one cannot start.
+  static bool get recognising => !(_activeOcr?._completion.isCompleted ?? true);
   static Future<Uint8List>? _ocrFont;
   OcrJob? get ocrJob => _ocrJob;
   OcrJob? _ocrJob;
@@ -399,7 +402,7 @@ final class AnnotationSession implements ToolHistory {
     bool replaceInvisible = false,
   }) {
     _checkOcrAvailable();
-    if (_pageChange != null || !(_activeOcr?._completion.isCompleted ?? true)) {
+    if (_pageChange != null || recognising) {
       throw StateError('OCR is busy');
     }
     final job = OcrJob._(
@@ -462,6 +465,7 @@ final class AnnotationSession implements ToolHistory {
           replaceInvisible: job._replaceInvisible,
         );
         processed = true;
+        job._written += count;
         return {
           if (count != 0)
             for (final page in pages)

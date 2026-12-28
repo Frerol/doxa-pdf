@@ -1627,7 +1627,7 @@ void main() {
 
     await dragOnView(tester, from, to);
     expect(find.byType(SnackBar), findsOneWidget);
-    expect(find.text(l10n.markupNoText), findsOneWidget);
+    expect(find.text(l10n.markupNoTextRecognise), findsOneWidget);
     expect(find.text(l10n.markupUseRectangle), findsOneWidget);
 
     // Dismissing and dragging again on the same page stays silent.
