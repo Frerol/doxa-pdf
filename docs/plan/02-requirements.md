@@ -70,7 +70,7 @@ Android-only and becomes 1.0.0; desktop specifics land in M5 (Linux, 1.1.0) and 
 ### 1.4 Text markup (MARK), Tier 1
 | ID | Requirement | Pri | MS |
 |---|---|---|---|
-| FR-MARK-001 | Create Highlight, Underline and Squiggly annotations from a text selection (StrikeOut creation: FR-MARK-012; existing StrikeOuts are always displayed and editable). | M | M2 |
+| FR-MARK-001 | Create Highlight, Underline and Squiggly annotations from a text selection (StrikeOut: FR-MARK-012). | M | M2 |
 | FR-MARK-002 | Quick palette with at least 6 user-configurable colors; recently used color is the default. | M | M2 |
 | FR-MARK-003 | "Sticky tool" mode: once the highlighter is chosen, each drag over text creates a highlight right away, with no confirmation step. | M | M2 |
 | FR-MARK-004 | Highlight by dragging freely over text with finger, mouse or stylus (the tool snaps to glyphs). | M | M2 |
@@ -81,7 +81,7 @@ Android-only and becomes 1.0.0; desktop specifics land in M5 (Linux, 1.1.0) and 
 | FR-MARK-009 | Rectangular "area highlight" for figures or scanned pages without text: a "Rectangle" mode of the text highlighter, in its style panel (maintainer decision 2026-11-29). | M | M2 |
 | FR-MARK-010 | Store the selected text in the annotation (`/Contents` or a private key) for review and export. | M | M2 |
 | FR-MARK-011 | Color labels: name palette colors (e.g. "Definition", "Exam"); labels are used for filtering and in exports. | M | M3 |
-| FR-MARK-012 | Create StrikeOut annotations from a text selection. | S | M7 |
+| FR-MARK-012 | Create StrikeOut annotations from a text selection (planned for M7, built in alpha 2). | S | M2 |
 | FR-MARK-013 | Text-snapping pen and highlighter: a freehand stroke drawn over text (stylus or finger) is converted into a real text markup (highlight, underline or strikeout) on the glyphs it covers; strokes elsewhere stay ink. Can be toggled per tool. | M | M2 |
 | FR-MARK-014 | Line style (solid, dashed, dotted) and thickness for underline, and thickness for squiggly (always solid), in the tool's style and on an existing markup; shown by Doxa, other readers draw their usual line until #283. | M | M3 |
 
@@ -110,7 +110,7 @@ Android-only and becomes 1.0.0; desktop specifics land in M5 (Linux, 1.1.0) and 
 | FR-NOTE-002 | Notes attached to markups (Popup/`/Contents`), shown in the review panel. Moved to M3 with the other notes and the review panel, as `11-mvp.md` plans (maintainer decision 2026-11-29). | M | M3 |
 | FR-NOTE-003 | Free text boxes with font size, color and background options. | M | M3 |
 | FR-NOTE-004 | Shapes: line, arrow, rectangle, ellipse, with stroke and fill options. | M | M3 |
-| FR-NOTE-005 | Insert blank, ruled, grid or dotted **note pages** after the current page, sized like it. | M | M3 |
+| FR-NOTE-005 | Insert blank, ruled, grid or dotted **note pages** after the current page or between any two pages, sized like the page before them ([ADR-0019](../adr/0019-note-pages.md)). | M | M3 |
 | FR-NOTE-006 | Stamps (✓, ✗, ?, !, "Important", "Review"), plus custom text stamps. | M | M3 |
 | FR-NOTE-007 | Font choice for text boxes (bundled free fonts plus system fonts), with a fallback when a font is missing. | M | M3 |
 | FR-NOTE-008 | Image annotations: insert a picture or camera photo on a page. | C | later |
@@ -151,14 +151,14 @@ Android-only and becomes 1.0.0; desktop specifics land in M5 (Linux, 1.1.0) and 
 |---|---|---|---|
 | FR-BOOK-001 | User bookmarks on pages, with a name, listed in a panel. Stored in the app database and optionally written as outline entries. | M | M3 |
 | FR-BOOK-002 | Reading progress per document (percentage, last read date), shown in recents. | M | M1 |
-| FR-BOOK-003 | Edit the document outline: add, rename, move and delete entries (written to the PDF). PDFium has no outline write API, so this needs an ADR (R19). | M | M3 |
+| FR-BOOK-003 | Edit the document outline: add, rename, move and delete entries (written to the PDF). PDFium has no outline write API, so Doxa writes it after the full save ([ADR-0018](../adr/0018-writing-the-outline.md)). | M | M3 |
 
 ### 1.10 Settings & personalization (SET)
 | ID | Requirement | Pri | MS |
 |---|---|---|---|
 | FR-SET-001 | Theme: system/light/dark; accent color (Material You dynamic color on Android 12+). | M | M1 |
 | FR-SET-002 | Language selection, defaulting to the system language. | M | M1 |
-| FR-SET-003 | Default tool behaviors (sticky tool, autosave, stylus-only auto-detect, pressure curve). Met by fixed behaviours, with no setting for now (maintainer decision 2026-11-29): the tool stays on after each markup; saving is always automatic; a finger never annotates; the pressure curve is the pen type of each preset. A setting can come later if readers ask (for example, finger annotation on devices without a stylus). | M | M2 |
+| FR-SET-003 | Default tool behaviors (sticky tool, autosave, stylus-only auto-detect, pressure curve). Met by fixed behaviours, with no setting for now (maintainer decision 2026-11-29): the tool stays on after each markup; a finger never annotates; the pressure curve is the pen type of each preset. Autosave became a setting, for the app and per document (#279). A setting can come later if readers ask (for example, finger annotation on devices without a stylus). | M | M2 |
 | FR-SET-004 | Customizable keyboard shortcuts (desktop). | C | M7 |
 | FR-SET-005 | Reset settings, plus import/export of settings and pen presets. | C | M7 |
 | FR-SET-006 | Customizable annotation toolbar: choose and order favourite tools, one or two rows. | C | later |
@@ -211,7 +211,7 @@ Reference devices are defined in [QA §4](06-quality-assurance.md#4-performance-
 | NFR-REL-001 | No user-visible data loss: a crash or app kill loses at most the in-progress stroke. |
 | NFR-REL-002 | Malformed or hostile PDFs are reported as "cannot open" instead of crashing. Engine errors are caught at the FFI boundary; native crashes are reduced through fuzzing and an up-to-date PDFium, and a crash never loses journaled annotations. Running the engine out of process is evaluated between M1 and M4 (R3 in [risks](09-risks.md)). |
 | NFR-REL-003 | Never write a partially saved file over the original (see FR-SAVE-002). |
-| NFR-REL-004 | Output stays valid PDF that other readers open: validated in CI with qpdf `--check` and render comparisons. |
+| NFR-REL-004 | Output stays valid PDF that other readers open: validated with qpdf `--check` and render comparisons (by hand today; CI jobs are planned, [QA §1](06-quality-assurance.md#1-test-pyramid)). |
 
 ### 2.3 Compatibility (COMP)
 | ID | Requirement |
@@ -235,7 +235,7 @@ Reference devices are defined in [QA §4](06-quality-assurance.md#4-performance-
 ### 2.5 Security & privacy (SEC)
 | ID | Requirement |
 |---|---|
-| NFR-SEC-001 | No telemetry, analytics or network access by default. The only network use is user-initiated: opening links, plus future sync, catalogs (OPDS) and cloud accounts. |
+| NFR-SEC-001 | No telemetry, analytics or network access by default. The only network use is user-initiated: opening links and downloading dictionary packs ([ADR-0010](../adr/0010-dictionary-downloads-in-app.md)), plus future sync, catalogs (OPDS) and cloud accounts. |
 | NFR-SEC-002 | JavaScript in PDFs is disabled. Launch actions and embedded files never execute automatically. |
 | NFR-SEC-003 | Keep PDFium current (tracked by Dependabot or a custom workflow); security patches released within 14 days of an upstream fix. |
 | NFR-SEC-004 | Request only the minimum permissions: Android uses SAF with no broad storage permission (except an optional "All files" flavor outside Play). |

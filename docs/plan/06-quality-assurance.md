@@ -2,16 +2,20 @@
 
 ## 1. Test pyramid
 
+**Today** CI runs the unit, engine integration and widget levels on every PR and push to `main`. The golden, end-to-end, interop and fuzzing
+levels are planned and not built; until then, saved files are checked with qpdf and Poppler by hand when the engine changes, and the manual
+checklist covers the rest. Fuzzing is [#341](https://github.com/Frerol/doxa-pdf/issues/341).
+
 | Level | Scope | Tooling | Runs |
 |---|---|---|---|
-| Unit | `doxa_core`, `doxa_ink` (geometry, smoothing, commands, undo, serialization) | `dart test` | Every push |
+| Unit | `doxa_core`, `doxa_ink`, `doxa_dict` (geometry, smoothing, commands, undo, serialization, dictionaries) | `dart test` | Every push |
 | Engine integration | `doxa_engine` against real PDFium: open, render, text, write annotations, save, reopen | `dart test` with native lib, Linux CI | Every push |
 | Widget | Toolbars, panels, reader gestures with `FakePdfEngine` | `flutter test` | Every push |
-| Golden | Reader rendering, annotation layer, themes | `flutter test` goldens (Linux reference) | Every push |
-| Integration / E2E | Open → highlight → ink → save → reopen on device | `integration_test` (Android emulator, Linux, Windows) | PRs to `main`, nightly |
-| Interop | Saved files rendered by pdf.js, MuPDF, Poppler; validated with `qpdf --check` | Scripted in CI (Linux) | Every PR touching the engine |
-| Fuzzing | Hostile PDFs against our FFI layer | libFuzzer/AFL corpus harness for PDFium calls | Nightly |
-| Manual | Stylus feel, latency, palm rejection on real hardware | Release checklist | Each release candidate |
+| Golden | Reader rendering, annotation layer, themes | `flutter test` goldens (Linux reference) | Planned: every push |
+| Integration / E2E | Open → highlight → ink → save → reopen on device | `integration_test` (Android emulator, Linux, Windows) | Planned: PRs to `main`, nightly |
+| Interop | Saved files rendered by pdf.js, MuPDF, Poppler; validated with `qpdf --check` | Scripted in CI (Linux) | Planned: every PR touching the engine |
+| Fuzzing | Hostile PDFs against our FFI layer | libFuzzer/AFL corpus harness for PDFium calls | Planned: nightly |
+| Manual | Stylus feel, latency, palm rejection on real hardware | Release checklist | Each pre-release |
 
 ## 2. Definition of Done
 
@@ -26,7 +30,7 @@ What makes a test worth keeping, and how to write it, is in the [testing standar
 
 ## 3. PDF test corpus & interoperability
 
-- MVP interop targets: **Acrobat Reader, a widely used commercial Android reader, Firefox (pdf.js), Chrome, Okular**. pdf.js, Poppler and MuPDF are automated. Acrobat and the commercial Android reader are checked manually before each pre-release (alpha, beta, release candidate).
+- MVP interop targets: **Acrobat Reader, a widely used commercial Android reader, Firefox (pdf.js), Chrome, Okular**. Checks with pdf.js, Poppler and MuPDF are to be automated (§1). Acrobat and the commercial Android reader are checked manually before each pre-release (alpha, beta, release candidate).
 - Large-document fixtures: openly licensed textbooks (500–1000+ pages, 100 MB+), two-column scientific articles, and scanned chapters (for OCR).
 - `test_corpus/` (in repo): small, license-cleared PDFs covering rotated pages, odd CropBoxes, multi-column text, RTL/CJK text,
   scanned pages without text, encrypted files, large page counts, and annotations created by Acrobat, Okular, Xournal++ and pdf.js.
@@ -42,7 +46,7 @@ Reference hardware:
 - **Windows** laptop, 4-core, integrated GPU, 8 GB RAM, ideally a pen-capable 2-in-1.
 - **Linux** laptop of the same class, tested on both Wayland and X11.
 
-Budgets are defined in [requirements §2.1](02-requirements.md#21-performance-perf). They are checked by:
+Budgets are defined in [requirements §2.1](02-requirements.md#21-performance-perf). They are measured by hand on the reference tablet (a frame probe in profile builds, Spikes A–D). Planned, not built yet:
 - Flutter `integration_test` performance timelines (frame build/raster times) on scripted scroll/zoom/draw scenarios, tracked over time.
 - An **ink latency harness**: a debug overlay plotting the time between input event and frame presentation. Plus a manual high-speed-camera test before each release.
 - A regression of more than 10% against `main` on a budgeted metric fails the nightly perf job.

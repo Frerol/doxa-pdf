@@ -17,7 +17,7 @@ size, downloads it from this project's GitHub Releases (asking first on mobile d
 You can also use **Settings → Dictionaries → Import file**, or **Import folder** for a dictionary that is not in a `.zip`. Turn dictionaries
 on or off there, drag them to change the order in which results appear, or remove them.
 
-> **Status:** the definition packs are published with `1.0.0-alpha.1` ([#43](https://github.com/Frerol/doxa-pdf/issues/43)). The
+> **Status:** the definition packs are published with every release since `1.0.0-alpha.1` ([#43](https://github.com/Frerol/doxa-pdf/issues/43)), unchanged so far. The
 > translation packs come with the Translate action ([#100](https://github.com/Frerol/doxa-pdf/issues/100)).
 
 ## Packs built by Doxa

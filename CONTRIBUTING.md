@@ -1,7 +1,8 @@
 # Contributing to Doxa PDF
 
 Thanks for your interest! Doxa PDF is in **early development** (Android MVP). The most valuable contributions right now are
-feedback on the [engineering plan](docs/README.md) and help with the [M1 issues](https://github.com/Frerol/doxa-pdf/milestone/2) (alpha 1, Reader).
+feedback on the [engineering plan](docs/README.md) and help with the [open issues](https://github.com/Frerol/doxa-pdf/issues), first those of the current milestone
+([roadmap](docs/plan/08-roadmap.md)).
 
 ## Ground rules
 - Read the [Code of Conduct](CODE_OF_CONDUCT.md).
@@ -42,7 +43,7 @@ cd app && fvm flutter run   # run on a connected Android device or emulator
 
 ### Repository layout
 The repo is a [pub workspace](docs/adr/0004-monorepo-with-pub-workspaces.md): the Flutter app is in `app/`, and libraries
-are in `packages/` (`doxa_core`, `doxa_ink`, `doxa_engine`, `pdfium_ffi`, `doxa_platform`). Pure Dart packages are tested
+are in `packages/` (`doxa_core`, `doxa_dict`, `doxa_ink`, `doxa_engine`, `pdfium_ffi`, `doxa_platform`). Pure Dart packages are tested
 with `dart test`; Flutter ones with `flutter test`.
 
 ### Conventions
