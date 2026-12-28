@@ -103,15 +103,27 @@ final class DocumentAnnotations {
     onChanged?.call(command.pageIndexes);
   }
 
+  final _removedLoaded = <String, Set<int>>{};
+
+  void forgetRemovedPages(String id) {
+    _store.forgetRemovedPages(id);
+    _removedLoaded.remove(id);
+  }
+
   void _movePages(AnnotationCommand command) {
     _epoch++;
     var loaded = {..._loaded};
     for (final step in commandSteps(command)) {
+      if (step case RemoveOriginalPages(:final copyId, :final indexes)) {
+        _removedLoaded[copyId] = loaded.intersection(indexes.toSet());
+      }
       loaded = {
         for (final page in loaded) ?shiftPage(step, page),
         // A new page has no annotations to load.
         if (step case InsertPages(:final index, :final pages))
           for (var i = 0; i < pages.length; i++) index + i,
+        if (step case RestoreOriginalPages(:final copyId))
+          ...?_removedLoaded.remove(copyId),
       };
     }
     _loaded

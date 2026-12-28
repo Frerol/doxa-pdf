@@ -101,7 +101,11 @@ final class AnnotationSession implements ToolHistory {
 
   /// Called when pages were inserted or removed, with the document as it is
   /// now and where each old page went (FR-NOTE-005).
-  final void Function(DocumentInfo info, int? Function(int page) shift)?
+  final void Function(
+    DocumentInfo info,
+    int? Function(int page) shift,
+    bool removedOriginalPages,
+  )?
   onPagesChanged;
 
   /// Whether pages are being inserted or removed: until that ends, page
@@ -115,6 +119,7 @@ final class AnnotationSession implements ToolHistory {
   Future<void>? _loadingOutline;
   Future<bool>? _outlineSupported;
   bool _outlineDisabled = false;
+  bool _encryptedOutline = false;
 
   /// Where the entries of the file lead, by id: an [OutlineItem] keeps
   /// only destinations inside the document.
@@ -129,6 +134,8 @@ final class AnnotationSession implements ToolHistory {
   List<OutlineItem>? _pendingOutline;
   Map<String, String> _engineOutlineIds = {};
   Map<String, String> _diskOutlineIds = {};
+  Map<String, String>? _restoredJournalOutlineIds;
+  final _journalRemovals = <String>{};
   final _journalOutlineIds = <String, String>{};
 
   Future<void> loadOutline() async {
@@ -178,7 +185,7 @@ final class AnnotationSession implements ToolHistory {
       await engine.setOutline(document, const []);
     } on PdfEngineException catch (error) {
       if (error.kind != EngineErrorKind.unsupportedEdit) rethrow;
-      _outlineDisabled = true;
+      _outlineDisabled = _encryptedOutline = true;
       return false;
     }
     await engine.setOutline(document, null);
@@ -290,6 +297,7 @@ final class AnnotationSession implements ToolHistory {
   List<AnnotationCommand>? _group;
   int _groupDepth = 0;
   bool _dirty = false;
+  bool _pageSaveRequired = false;
   bool _disposed = false;
 
   bool _restoring = false;
@@ -307,9 +315,11 @@ final class AnnotationSession implements ToolHistory {
   Listenable get saveChanges => _saveChanges;
   final _saveChanges = _Changes();
   bool readOnly = false;
+  bool? _originalSigned;
 
   Future<bool> waitForSave() async {
     await finishInput?.call();
+    await _pageChange;
     await _saving;
     return !_inputInProgress && !_restoring;
   }
@@ -341,8 +351,12 @@ final class AnnotationSession implements ToolHistory {
 
   /// Applies immediately when the affected pages are already loaded.
   Future<void> apply(AnnotationCommand command) async {
+    if (commandSteps(command).any((step) => step is OriginalPageCommand)) {
+      throw ArgumentError('Use removeOriginalPages for original page edits');
+    }
     if (movesPages(command)) return _applyPages(command);
     if (_changingPages.value) throw StateError('Pages are changing');
+    final revision = _pageRevision;
     final pages = command.pageIndexes;
     if (pages.any((page) => page < 0 || page >= pageCount)) {
       throw RangeError('An annotation targets a missing page');
@@ -377,6 +391,9 @@ final class AnnotationSession implements ToolHistory {
         return;
       }
     }
+    if (_changingPages.value || revision != _pageRevision) {
+      throw StateError('Pages changed while preparing the edit');
+    }
     _applyCommand(command);
     _history.record(command);
     _historyChanges.notify();
@@ -392,20 +409,41 @@ final class AnnotationSession implements ToolHistory {
   Future<void> insertNotePages(int index, List<NotePage> pages) =>
       apply(InsertPages(index: index, pages: pages));
 
-  Future<void> _applyPages(AnnotationCommand command) async {
-    await _changePages(command);
-    _history.record(command);
-    _historyChanges.notify();
-    await _finish(command, synced: true);
+  /// Removes zero-based [indexes] as one undo step (FR-UTIL-002).
+  /// Invalid selections throw [ArgumentError]. Copy and PDF errors propagate.
+  Future<void> removeOriginalPages(Set<int> indexes) {
+    final selection = indexes.toList()..sort();
+    return _queuePageChange(() async {
+      await _changePagesNow(() async {
+        if (selection.isEmpty ||
+            selection.first < 0 ||
+            selection.last >= pageCount ||
+            selection.length == pageCount) {
+          throw ArgumentError.value(
+            selection,
+            'indexes',
+            'Invalid page selection',
+          );
+        }
+        return RemoveOriginalPages(
+          indexes: selection,
+          copyId: AnnotationId.generate(),
+          bookmarks: await _bookmarksOn(selection),
+        );
+      }, record: true);
+    });
   }
 
-  /// Unlike other commands, one that moves pages goes to the engine first:
-  /// the reader cannot show a page the engine does not have.
-  Future<void> _changePages(AnnotationCommand command) {
+  Future<void> _applyPages(AnnotationCommand command) => _queuePageChange(
+    () => _changePagesNow(() async => command, record: true),
+  );
+
+  Future<void> _queuePageChange(Future<void> Function() action) {
     final before = _pageChange;
     final change = () async {
       if (before != null) await before;
-      await _changePagesNow(command);
+      if (_disposed) throw StateError('Session is unavailable');
+      await action();
     }();
     final done = change.catchError((Object _) {});
     _pageChange = done;
@@ -417,8 +455,11 @@ final class AnnotationSession implements ToolHistory {
     return change;
   }
 
-  Future<void> _changePagesNow(AnnotationCommand command) async {
-    if (_group != null) throw StateError('A stroke is being drawn');
+  Future<void> _changePagesNow(
+    Future<AnnotationCommand> Function() makeCommand, {
+    bool record = false,
+  }) async {
+    if (_inputInProgress) throw StateError('A stroke is being drawn');
     _changingPages.value = true;
     try {
       // The outline shifts too, and is compared with the saved one.
@@ -431,15 +472,11 @@ final class AnnotationSession implements ToolHistory {
       if (_disposed || _restoring || _recoveryBlocked) {
         throw StateError('Session is unavailable');
       }
-      if (command case RemovePages(:final index, :final pages)) {
-        for (var page = index; page < index + pages.length; page++) {
-          await preparePage(page);
-          if (annotations.page(page).isNotEmpty) {
-            throw StateError('Page $page has annotations');
-          }
-        }
-      }
-      await _movePages(command);
+      final command = await makeCommand();
+      final journalCommand = await _movePages(command);
+      if (record) _history.record(command);
+      _historyChanges.notify();
+      await _finish(command, synced: true, journalCommand: journalCommand);
     } finally {
       _changingPages.value = false;
       _schedule();
@@ -447,38 +484,150 @@ final class AnnotationSession implements ToolHistory {
   }
 
   DocumentInfo? _newInfo;
+  int _pageRevision = 0;
 
   /// Changes the engine's pages with [command], then everything here that
   /// is kept by page, with nothing in between.
-  Future<void> _movePages(AnnotationCommand command) async {
-    annotations.hold();
+  Future<AnnotationCommand> _movePages(
+    AnnotationCommand command, {
+    List<AnnotationCommand>? recovering,
+    bool notify = true,
+  }) async {
+    // A removed page may carry the signature that protects the original.
+    _originalSigned ??= await engine.signatureCount(document) != 0;
+    final steps = <AnnotationCommand>[];
+    DocumentInfo? info;
+    final applied = recovering ?? <AnnotationCommand>[];
     try {
-      await _sync(command);
-      if (_disposed) return;
-      Map<(int, String), T> moved<T>(
-        Map<(int, String), T> old,
-        T Function(T value, int page) onPage,
-      ) => {
-        for (final MapEntry(key: (page, id), :value) in old.entries)
-          if (shiftPage(command, page) case final to?)
-            (to, annotationIdOnPage(id, page, to)): onPage(value, to),
-      };
-      final ids = moved(_savedIds, (id, _) => id);
-      final before = moved(_savedBefore, onPage);
-      _savedIds
-        ..clear()
-        ..addAll(ids);
-      _savedBefore
-        ..clear()
-        ..addAll(before);
-      _applyCommand(command);
-      final info = _newInfo!;
-      _pageCount = info.pageCount;
-      onPagesChanged?.call(info, (page) => shiftPage(command, page));
-    } finally {
-      _newInfo = null;
-      annotations.release();
+      for (var step in commandSteps(command)) {
+        if (recovering != null && step is SetOutline) {
+          if (_outlineDisabled) continue;
+          step = SetOutline(before: _outline.value!, after: step.after);
+        }
+        if (step is! RestoreOriginalPages &&
+            step.pageIndexes.any((page) => page < 0 || page >= pageCount)) {
+          throw StateError('The edit targets a missing page');
+        }
+        if (step case RemovePages(:final index, :final pages)) {
+          for (var page = index; page < index + pages.length; page++) {
+            await preparePage(page);
+            if (annotations.page(page).isNotEmpty) {
+              throw StateError('Page $page has annotations');
+            }
+          }
+        }
+        if (movesPages(step)) {
+          annotations.hold();
+          try {
+            await _sync(step);
+            info = _newInfo!;
+            _pageCount = info.pageCount;
+            _pageRevision++;
+            annotations.apply(step);
+            if (step case RestoreOriginalPages(:final copyId)
+                when !_journalRemovals.contains(copyId)) {
+              final snapshot = _pageSnapshots[copyId];
+              await _rememberPersisted(
+                snapshot == null
+                    ? annotations.all.map((a) => a.pageIndex).toSet()
+                    : {
+                        ...snapshot.editedPages,
+                        ...snapshot.savedBefore.keys.map((key) => key.$1),
+                      },
+                restored: true,
+              );
+            }
+            _outline.value = _pageOutline;
+          } finally {
+            _newInfo = null;
+            annotations.release();
+          }
+          steps.add(step);
+        } else {
+          await Future.wait(step.pageIndexes.map(preparePage));
+          final journalStep = recovering == null ? _journalCommand(step) : step;
+          _applyCommand(step);
+          await _sync(step);
+          steps.add(journalStep);
+        }
+        if (step is! RestoreOriginalPages) _noteEditedPages(step);
+        applied.add(step);
+      }
+    } on Object {
+      if (notify && applied.isNotEmpty) {
+        try {
+          await _movePages(CommandGroup(applied).inverse(), notify: false);
+          applied.clear();
+        } on Object catch (error) {
+          _syncError = error;
+          onError(error);
+        }
+      }
+      rethrow;
     }
+    if (info != null && notify) {
+      onPagesChanged?.call(
+        info,
+        (page) => shiftPage(command, page),
+        commandSteps(command).any((step) => step is RemoveOriginalPages),
+      );
+    }
+    return command is CommandGroup ? CommandGroup(steps) : steps.single;
+  }
+
+  List<OutlineItem>? _pageOutline;
+
+  final _heldCopies = <String>{};
+  final _pageSnapshots =
+      <
+        String,
+        ({
+          List<OutlineItem> outline,
+          Map<String, LinkTarget> links,
+          Map<(int, String), String> engineIds,
+          Map<(int, String), String> savedIds,
+          Map<(int, String), Annotation> savedBefore,
+          Set<int> editedPages,
+          Map<String, String> journalOutlineIds,
+        })
+      >{};
+  final _pageBookmarks = <String, List<RemovedPageBookmark>>{};
+
+  void _retainCopy(String id) {
+    if (_heldCopies.add(id)) library.retainPageCopy(id);
+  }
+
+  Future<void> _releaseCopies({bool closing = false}) async {
+    if (_heldCopies.isEmpty) return;
+    final keep = closing
+        ? const <String>{}
+        : {
+            for (final step in [
+              ..._history.retainedCommands,
+              ...?_copied,
+            ].expand(commandSteps).whereType<OriginalPageCommand>())
+              step.copyId,
+          };
+    final released = _heldCopies.difference(keep);
+    if (released.isEmpty) return;
+    if ((closing ? null : await library.journalFor(documentId))
+        case final journal?) {
+      final commands = await library.journalCommands(journal);
+      released.removeAll(
+        commands
+            .expand(commandSteps)
+            .whereType<OriginalPageCommand>()
+            .map((step) => step.copyId),
+      );
+    }
+    for (final id in released) {
+      _heldCopies.remove(id);
+      _pageSnapshots.remove(id);
+      _pageBookmarks.remove(id);
+      annotations.forgetRemovedPages(id);
+      library.releasePageCopy(id);
+    }
+    if (released.isNotEmpty) await library.cleanPageCopies(released: released);
   }
 
   void _noteEditedPages(AnnotationCommand command) {
@@ -526,18 +675,12 @@ final class AnnotationSession implements ToolHistory {
   }
 
   @override
-  Future<void> undo() async {
-    if (_pageChange case final change?) await change;
-    if (_saving case final saving?) await saving;
-    await _stepHistory(_history.undo, back: _history.redo);
-  }
+  Future<void> undo() =>
+      _queuePageChange(() => _stepHistory(_history.undo, back: _history.redo));
 
   @override
-  Future<void> redo() async {
-    if (_pageChange case final change?) await change;
-    if (_saving case final saving?) await saving;
-    await _stepHistory(_history.redo, back: _history.undo);
-  }
+  Future<void> redo() =>
+      _queuePageChange(() => _stepHistory(_history.redo, back: _history.undo));
 
   static AnnotationCommand? _withoutOutline(AnnotationCommand command) {
     return switch (command) {
@@ -556,23 +699,44 @@ final class AnnotationSession implements ToolHistory {
     AnnotationCommand? Function() step, {
     required AnnotationCommand? Function() back,
   }) async {
-    if (_outline.value != null) {
-      await _writingCopy;
-      if (_disposed || _restoring || _recoveryBlocked) return;
-    }
+    if (_saving case final saving?) await saving;
+    if (_writingCopy case final copying?) await copying;
+    if (_disposed || _restoring || _recoveryBlocked) return;
     final command = step();
     if (command == null) return;
     if (movesPages(command)) {
       try {
-        await _changePages(command);
+        await _changePagesNow(() async {
+          Future<AnnotationCommand> bookmarks(AnnotationCommand step) async {
+            switch (step) {
+              case RemoveOriginalPages(:final indexes, :final copyId):
+                return RemoveOriginalPages(
+                  indexes: indexes,
+                  copyId: copyId,
+                  bookmarks: await _bookmarksOn(indexes),
+                );
+              case RestoreOriginalPages(:final indexes, :final copyId):
+                return RestoreOriginalPages(
+                  indexes: indexes,
+                  copyId: copyId,
+                  bookmarks: _pageBookmarks[copyId] ?? step.bookmarks,
+                );
+              default:
+                return step;
+            }
+          }
+
+          // A recovered group already carries bookmarks for each step in
+          // its own numbering, including pages absent at the start.
+          return command is CommandGroup ? command : bookmarks(command);
+        });
       } on Object catch (error) {
         // Nothing changed, so the step is still there to take.
         back();
         onError(error);
         return;
       }
-      _historyChanges.notify();
-      return _finish(command, synced: true);
+      return;
     }
     final applicable = _outlineDisabled ? _withoutOutline(command) : command;
     _historyChanges.notify();
@@ -586,20 +750,40 @@ final class AnnotationSession implements ToolHistory {
     AnnotationCommand command, {
     List<AnnotationCommand>? replacement,
     bool synced = false,
+    AnnotationCommand? journalCommand,
+    bool alreadyJournaled = false,
   }) {
     _dirty = true;
     _edits++;
     _saveChanges.notify();
-    _noteEditedPages(command);
+    if (!synced) _noteEditedPages(command);
+    if (commandSteps(command).any((step) => step is OriginalPageCommand)) {
+      _pageSaveRequired = true;
+    }
+    if (alreadyJournaled) {
+      if (!synced) {
+        _pending = _pending.then((_) => _sync(command)).catchError((
+          Object error,
+        ) {
+          _syncError = error;
+          onError(error);
+        });
+      }
+      _schedule();
+      return _pending;
+    }
     _unjournaled.add((
       command: command,
-      journalCommand: replacement == null ? _journalCommand(command) : command,
+      journalCommand:
+          journalCommand ??
+          (replacement == null ? _journalCommand(command) : command),
       replacement: replacement,
       synced: synced,
     ));
     _pending = _pending
         .then((_) => _flushEdits())
         .then((_) => _settleIfSaved())
+        .then((_) => _releaseCopies())
         .catchError(onError);
     _schedule();
     return _pending;
@@ -608,7 +792,8 @@ final class AnnotationSession implements ToolHistory {
   /// Undo or redo back to the last save leaves nothing to save or recover
   /// (#279): the file already holds these annotations.
   Future<void> _settleIfSaved() async {
-    if (_hasChanges ||
+    if (_pageSaveRequired ||
+        _hasChanges ||
         _overwrite ||
         _syncError != null ||
         _unjournaled.isNotEmpty ||
@@ -633,14 +818,20 @@ final class AnnotationSession implements ToolHistory {
       if (edit.replacement case final replacement?) {
         await library.replaceJournal(_row, replacement);
       } else if (_copied case final copied? when !_copiedInJournal) {
-        await library.replaceJournal(_row, [
-          ...copied,
-          edit.journalCommand,
-        ], movePages: true);
+        await library.replaceJournal(
+          _row,
+          [...copied, edit.journalCommand],
+          movePages: true,
+          pageCount: pageCount,
+        );
         _filePage = null;
         _copiedInJournal = true;
       } else {
-        await library.appendJournal(_row, edit.journalCommand);
+        await library.appendJournal(
+          _row,
+          edit.journalCommand,
+          pageCount: pageCount,
+        );
       }
       _unjournaled.removeAt(0);
       if (_syncError == null && !edit.synced) {
@@ -670,6 +861,24 @@ final class AnnotationSession implements ToolHistory {
   int libraryPage(int page) {
     final shift = _filePage;
     return shift == null ? page : nearestPage(page, shift);
+  }
+
+  /// The bookmarks on [pages], which the library may still know by the
+  /// pages of the file ([libraryPage]).
+  Future<List<RemovedPageBookmark>> _bookmarksOn(List<int> pages) async {
+    final shift = _filePage;
+    if (shift == null) return library.bookmarksOnPages(documentId, pages);
+    final here = {for (final page in pages) ?shift(page): page};
+    return [
+      for (final bookmark in await library.bookmarksOnPages(documentId, [
+        ...here.keys,
+      ]))
+        (
+          pageIndex: here[bookmark.pageIndex]!,
+          name: bookmark.name,
+          created: bookmark.created,
+        ),
+    ];
   }
 
   void _schedule() {
@@ -714,6 +923,12 @@ final class AnnotationSession implements ToolHistory {
   Future<int> _restore(JournalSessionRow session) async {
     final changed = session.baseIdentity != _identity;
     final commands = await library.journalCommands(session);
+    if (!changed &&
+        commands
+            .expand(commandSteps)
+            .any((step) => step is OriginalPageCommand)) {
+      return _restoreOriginalPageJournal(session, commands);
+    }
     final applied = <AnnotationCommand>[];
     final journal = <AnnotationCommand>[];
     final hasOutline = commands.any((c) => _outlineSteps(c).isNotEmpty);
@@ -783,9 +998,14 @@ final class AnnotationSession implements ToolHistory {
     ]);
     moves.clear();
     var count = pageCount;
-    for (final command in commands) {
+    int? skippedPagesAt;
+    for (final (index, command) in commands.indexed) {
       final previous = tree;
       try {
+        if (commandSteps(command).any((step) => step is OriginalPageCommand)) {
+          skippedPagesAt = index;
+          break;
+        }
         // A redone recovery is a group whose steps count pages in turn.
         var pagesNow = count;
         final moved = [...moves];
@@ -828,7 +1048,10 @@ final class AnnotationSession implements ToolHistory {
           rethrow;
         }
         // Later commands count pages with this change.
-        if (movesPages(command)) break;
+        if (movesPages(command)) {
+          skippedPagesAt = index;
+          break;
+        }
       }
     }
     if (applied.isEmpty) {
@@ -853,7 +1076,16 @@ final class AnnotationSession implements ToolHistory {
       if (journal.length != commands.length ||
           changed ||
           session.location != journalLocationOf(location)) {
-        await _finish(group, replacement: applied, synced: synced);
+        if (changed && skippedPagesAt != null) {
+          await library.replaceRecoveredJournal(
+            _row,
+            applied,
+            commands.skip(skippedPagesAt),
+          );
+          await _finish(group, synced: synced, alreadyJournaled: true);
+        } else {
+          await _finish(group, replacement: applied, synced: synced);
+        }
       } else {
         _dirty = true;
         _saveChanges.notify();
@@ -869,6 +1101,49 @@ final class AnnotationSession implements ToolHistory {
       }
     }
     return commands.length - applied.length;
+  }
+
+  Future<int> _restoreOriginalPageJournal(
+    JournalSessionRow session,
+    List<AnnotationCommand> commands,
+  ) async {
+    final applied = <AnnotationCommand>[];
+    try {
+      final written = <String>{};
+      // Check required copies before replacing either instance. Removals
+      // replayed below regenerate their own copies from the replay state.
+      for (final step in commands.expand(commandSteps)) {
+        if (step case OriginalPageCommand(:final copyId)) {
+          final file = library.pageCopy(copyId);
+          _retainCopy(copyId);
+          if (step is RemoveOriginalPages) {
+            written.add(copyId);
+          } else if (!written.contains(copyId) && !await file.exists()) {
+            throw StateError('Missing page undo copy');
+          }
+        }
+      }
+      await loadOutline();
+      if (commands.expand(commandSteps).any((step) => step is SetOutline)) {
+        await _canEditOutline();
+      }
+      // The live outline may have different expansion flags from the
+      // journal's before snapshot. Keep its actual value for recovery undo.
+      final group = CommandGroup(commands);
+      if (session.location != journalLocationOf(location)) {
+        await library.replaceJournal(_row, commands);
+      }
+      await _movePages(group, recovering: applied);
+      _history.record(CommandGroup(applied));
+      _historyChanges.notify();
+      _dirty = _pageSaveRequired = true;
+      _saveChanges.notify();
+      _schedule();
+      return 0;
+    } on Object {
+      _recoveryBlocked = true;
+      rethrow;
+    }
   }
 
   Annotation _withId(Annotation annotation, Map<(int, String), String> ids) {
@@ -888,7 +1163,7 @@ final class AnnotationSession implements ToolHistory {
     }
     List<OutlineItem> outlineIds(List<OutlineItem> tree) => rewriteOutlineIds(
       tree,
-      _diskOutlineIds,
+      _restoredJournalOutlineIds ?? _diskOutlineIds,
       freshId: (id) => AnnotationId.isValid(id)
           ? id
           : _journalOutlineIds.putIfAbsent(id, OutlineItem.newId),
@@ -909,7 +1184,7 @@ final class AnnotationSession implements ToolHistory {
       ),
       // Reordering only uses Doxa ids, which already have a persistent /NM.
       ReorderAnnotations() || InsertPages() || RemovePages() => command,
-      OriginalPageCommand() => throw UnsupportedError('Original page editing'),
+      OriginalPageCommand() => command,
       MoveAnnotations(before: final from, after: final to) => CommandGroup([
         for (final (i, a) in from.indexed)
           UpdateAnnotation(before: before(a), after: after(to[i])),
@@ -935,8 +1210,78 @@ final class AnnotationSession implements ToolHistory {
 
   Future<void> _sync(AnnotationCommand command) async {
     switch (command) {
-      case OriginalPageCommand():
-        throw UnsupportedError('Original page editing');
+      case RemoveOriginalPages(:final indexes, :final copyId, :final bookmarks):
+        final copy = library.pageCopy(copyId);
+        _retainCopy(copyId);
+        try {
+          await copy.parent.create(recursive: true);
+          if (!_outlineDisabled) await _canEditOutline();
+          final before = _outline.value!;
+          _newInfo = await engine.removeOriginalPages(
+            document,
+            indexes,
+            copy.path,
+          );
+          _pageSnapshots[copyId] = (
+            outline: before,
+            links: _outlineLinks,
+            engineIds: Map.of(_engineIds),
+            savedIds: Map.of(_savedIds),
+            savedBefore: Map.of(_savedBefore),
+            editedPages: Set.of(_editedPages),
+            journalOutlineIds: {
+              ...(_restoredJournalOutlineIds ?? _diskOutlineIds),
+              ..._journalOutlineIds,
+            },
+          );
+          _journalRemovals.add(copyId);
+          _pageBookmarks[copyId] = bookmarks;
+          _pageOutline = _encryptedOutline
+              ? _shiftedOutline(before, command)
+              : outlineAfterPageRemoval(before, pageCount, command.shiftPage);
+          _shiftEngineState(command);
+          if (!_encryptedOutline &&
+              (_pendingOutline != null || before.isNotEmpty)) {
+            // The engine staged the same rewrite against the raw source.
+            _pendingOutline = _pageOutline;
+          }
+          _updateOutlineLinks(_pageOutline!);
+        } on Object {
+          await _releaseCopies();
+          rethrow;
+        }
+      case RestoreOriginalPages(:final copyId):
+        final copy = library.pageCopy(copyId);
+        _retainCopy(copyId);
+        if (!await copy.exists()) throw StateError('Missing page undo copy');
+        _newInfo = await engine.restoreOriginalPages(document, copy.path);
+        final snapshot = _pageSnapshots[copyId];
+        final restored = snapshot == null
+            ? outlineItems(await engine.outline(document))
+            : (items: snapshot.outline, links: snapshot.links);
+        _pageOutline = _engineOutline = restored.items;
+        _outlineLinks = restored.links;
+        _engineOutlineIds = savedOutlineIds(restored.items);
+        _pendingOutline = null;
+        final paired = _journalRemovals.contains(copyId);
+        _restoredJournalOutlineIds = paired
+            ? snapshot?.journalOutlineIds
+            : _engineOutlineIds;
+        _engineIds
+          ..clear()
+          ..addAll(snapshot?.engineIds ?? {});
+        // Paired replay retains the overlay values from before removal.
+        // Standalone replay starts from the values persisted in the copy.
+        _savedIds
+          ..clear()
+          ..addAll(paired ? snapshot!.savedIds : _engineIds);
+        _savedBefore
+          ..clear()
+          ..addAll(paired ? snapshot!.savedBefore : {});
+        _editedPages
+          ..clear()
+          ..addAll(snapshot?.editedPages ?? {});
+
       case InsertPages(:final index, :final pages):
         _newInfo = await engine.insertPages(document, index, pages);
         _shiftEngineState(command);
@@ -1007,6 +1352,8 @@ final class AnnotationSession implements ToolHistory {
                   PdfDestination(target.page, x: target.x, y: target.y),
                 _ => null,
               },
+              clearDestination:
+                  item.target == null && sources[item.id]?.target != null,
               open: item.open,
               children: entries(item.children),
             ),
@@ -1030,6 +1377,25 @@ final class AnnotationSession implements ToolHistory {
     _engineIds
       ..clear()
       ..addAll(ids);
+    if (command is! OriginalPageCommand) {
+      _pageOutline = _shiftedOutline(_outline.value, command);
+    }
+    Map<(int, String), T> moved<T>(
+      Map<(int, String), T> old,
+      T Function(T value, int page) onPage,
+    ) => {
+      for (final MapEntry(key: (page, id), :value) in old.entries)
+        if (shiftPage(command, page) case final to?)
+          (to, annotationIdOnPage(id, page, to)): onPage(value, to),
+    };
+    final savedIds = moved(_savedIds, (id, _) => id);
+    final before = moved(_savedBefore, onPage);
+    _savedIds
+      ..clear()
+      ..addAll(savedIds);
+    _savedBefore
+      ..clear()
+      ..addAll(before);
     _engineOutline = _shiftedOutline(_engineOutline, command);
     _pendingOutline = _shiftedOutline(_pendingOutline, command);
     _outlineLinks = {
@@ -1049,6 +1415,31 @@ final class AnnotationSession implements ToolHistory {
         else
           key: value,
     };
+  }
+
+  void _updateOutlineLinks(List<OutlineItem> tree) {
+    final links = <String, LinkTarget>{};
+    void visit(List<OutlineItem> items) {
+      for (final item in items) {
+        final previous = _outlineLinks[item.id];
+        if (item.target case final target?) {
+          links[item.id] = GoToTarget(
+            PdfDestination(
+              target.page,
+              x: target.x,
+              y: target.y,
+              zoom: previous is GoToTarget ? previous.destination.zoom : null,
+            ),
+          );
+        } else if (previous != null && previous is! GoToTarget) {
+          links[item.id] = previous;
+        }
+        visit(item.children);
+      }
+    }
+
+    visit(tree);
+    _outlineLinks = links;
   }
 
   Future<bool> save() {
@@ -1140,26 +1531,18 @@ final class AnnotationSession implements ToolHistory {
       await _saveEngine(destination);
       final identity = await documentIdentity(destination);
       await platform?.writeBack(location, destination);
-      final persisted = <(int, String), Annotation>{};
-      for (final page in _editedPages) {
-        final written = {
-          for (final a in await engine.annotations(document, page)) a.id: a,
-        };
-        for (final a in annotations.page(page).values) {
-          final key = (page, a.id);
-          final saved = written[_engineIds[key] ?? a.id];
-          if (saved != null && saved != a) persisted[key] = saved;
-        }
-      }
+      await _rememberPersisted(_editedPages);
       await library.completeAnnotationSave(documentId, identity);
+      _filePage = null;
       _copied = null;
       _copiedInJournal = false;
       _editedPages.clear();
-      _savedBefore.addAll(persisted);
-      _savedIds.addAll(_engineIds);
       _diskOutline = _settledOutline = _engineOutline;
       _diskOutlineIds = _engineOutlineIds;
       _journalOutlineIds.clear();
+      _journalRemovals.clear();
+      _restoredJournalOutlineIds = null;
+      _pageSaveRequired = false;
       _identity = identity;
       _history.markSaved();
       _dirty = false;
@@ -1167,6 +1550,8 @@ final class AnnotationSession implements ToolHistory {
       _saveChanges.notify();
       // Doxa's own write changed the file: that is the state to compare.
       if (fileState != null) _knownState = await _probe();
+      await _releaseCopies();
+      await library.cleanPageCopies();
       return true;
     } on Object catch (error) {
       onError(error);
@@ -1180,6 +1565,28 @@ final class AnnotationSession implements ToolHistory {
         }
       }
     }
+  }
+
+  Future<void> _rememberPersisted(
+    Iterable<int> pages, {
+    bool restored = false,
+  }) async {
+    for (final page in pages) {
+      final List<Annotation> read;
+      try {
+        read = await engine.annotations(document, page);
+      } on PdfEngineException {
+        if (!restored) rethrow;
+        continue;
+      }
+      final written = {for (final a in read) a.id: a};
+      for (final a in annotations.page(page).values) {
+        final key = (page, a.id);
+        final saved = written[_engineIds[key] ?? a.id];
+        if (saved != null && saved != a) _savedBefore[key] = saved;
+      }
+    }
+    _savedIds.addAll(_engineIds);
   }
 
   Future<void> _saveEngine(String destination) async {
@@ -1234,7 +1641,9 @@ final class AnnotationSession implements ToolHistory {
       return SaveRefusal.readOnly;
     }
     // A full save breaks digital signatures (ADR-0008, R15).
-    if (await engine.signatureCount(document) != 0) return SaveRefusal.signed;
+    if (_originalSigned ?? await engine.signatureCount(document) != 0) {
+      return SaveRefusal.signed;
+    }
     return null;
   }
 
@@ -1292,6 +1701,7 @@ final class AnnotationSession implements ToolHistory {
         _copiedInJournal = false;
         _history.markSaved();
         _settledOutline = _engineOutline;
+        _pageSaveRequired = false;
         _dirty = false;
         _saveChanges.notify();
         // The library describes the original again, which has no change.
@@ -1313,6 +1723,7 @@ final class AnnotationSession implements ToolHistory {
   /// without saving them (FR-SAVE-007).
   Future<void> writePrintCopy(String path, {required bool annotations}) async {
     await finishInput?.call();
+    await _pageChange;
     await _saving;
     await _pending;
     await _flushEdits();
@@ -1339,18 +1750,24 @@ final class AnnotationSession implements ToolHistory {
   /// Clears the recovery log when the tab is about to close.
   Future<void> discard() async {
     _timer?.cancel();
+    await _pageChange;
     await _saving;
     await _pending;
     await _discardChanges();
+    _pageSaveRequired = false;
+    await _releaseCopies();
     _dirty = false;
     _saveChanges.notify();
   }
 
   Future<void> dispose() async {
+    if (_disposed) return;
+    await _pageChange;
     _disposed = true;
     _timer?.cancel();
     await _saving;
     await _pending;
+    await _releaseCopies(closing: true);
     _historyChanges.dispose();
     _saveChanges.dispose();
     _outline.dispose();

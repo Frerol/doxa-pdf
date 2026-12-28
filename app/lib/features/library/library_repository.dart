@@ -67,11 +67,125 @@ final class LibraryDocument {
 /// (issue #50). Every method is safe to call from the UI isolate; drift
 /// runs the queries on its own isolate.
 final class LibraryRepository implements PresetStore {
-  LibraryRepository(this._db, {DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now;
+  LibraryRepository(
+    this._db, {
+    DateTime Function()? clock,
+    this.pageCopiesDirectory,
+  }) : _clock = clock ?? DateTime.now;
 
   final LibraryDatabase _db;
   final DateTime Function() _clock;
+
+  final Directory? pageCopiesDirectory;
+  final _activePageCopies = <String, int>{};
+
+  int _copyEpoch = 0;
+
+  void retainPageCopy(String id) {
+    _copyEpoch++;
+    _activePageCopies.update(id, (count) => count + 1, ifAbsent: () => 1);
+  }
+
+  void releasePageCopy(String id) {
+    _copyEpoch++;
+    final count = _activePageCopies[id]!;
+    if (count == 1) {
+      _activePageCopies.remove(id);
+    } else {
+      _activePageCopies[id] = count - 1;
+    }
+  }
+
+  File pageCopy(String id) {
+    final directory = pageCopiesDirectory;
+    if (directory == null || !AnnotationId.isValid(id)) {
+      throw StateError('Invalid page copy location');
+    }
+    return File('${directory.path}/$id.pdf');
+  }
+
+  /// Only managed file names are eligible. Unknown journal formats or
+  /// unreadable logs leave the copies in place.
+  Future<void> cleanPageCopies({
+    Set<String>? released,
+    bool atLaunch = false,
+  }) async {
+    final directory = pageCopiesDirectory;
+    if (directory == null) return;
+    try {
+      if (!await directory.exists()) return;
+      final candidates = <String, File>{};
+      // DocumentSaver stages its atomic replacement beside the copy. A
+      // process kill can leave the temporary file before the rename.
+      final temporary = RegExp(r'^\.(.+)\.pdf\.doxa-save-[0-9]+\.tmp$');
+      await for (final entry in directory.list(followLinks: false)) {
+        if (entry is! File) continue;
+        final name = entry.uri.pathSegments.last;
+        if (atLaunch && _activePageCopies.isEmpty) {
+          final id = temporary.firstMatch(name)?.group(1);
+          if (id != null && AnnotationId.isValid(id)) {
+            entry.deleteSync();
+            continue;
+          }
+        }
+        if (!name.endsWith('.pdf')) continue;
+        final id = name.substring(0, name.length - 4);
+        if (AnnotationId.isValid(id) &&
+            (released == null || released.contains(id))) {
+          candidates[id] = entry;
+        }
+      }
+      if (candidates.isEmpty) return;
+      while (true) {
+        final epoch = _copyEpoch;
+        final journalIds = await _db.transaction(() async {
+          final ids = <String>{};
+          final sessions = await (_db.select(
+            _db.journalSessions,
+          )..where((s) => s.format.isBiggerThanValue(1))).get();
+          for (final session in sessions) {
+            final commands = await journalCommands(session);
+            ids.addAll(
+              commands
+                  .expand(commandSteps)
+                  .whereType<OriginalPageCommand>()
+                  .map((step) => step.copyId),
+            );
+          }
+          return ids;
+        });
+        // A session may have claimed, journaled and released a copy
+        // while the query ran. Take another snapshot before deleting it.
+        if (epoch != _copyEpoch) continue;
+        for (final MapEntry(:key, :value) in candidates.entries) {
+          if (!_activePageCopies.containsKey(key) &&
+              !journalIds.contains(key) &&
+              value.existsSync()) {
+            value.deleteSync();
+          }
+        }
+        return;
+      }
+    } on Object {
+      // A bad journal must not matter here: the next launch tries again.
+    }
+  }
+
+  Future<List<RemovedPageBookmark>> bookmarksOnPages(
+    int documentId,
+    List<int> indexes,
+  ) async {
+    final rows =
+        await (_db.select(_db.bookmarks)..where(
+              (b) =>
+                  b.documentId.equals(documentId) & b.pageIndex.isIn(indexes),
+            ))
+            .get();
+    return [
+      for (final row in rows)
+        (pageIndex: row.pageIndex, name: row.name, created: row.createdAt),
+    ];
+  }
 
   /// Records that the document with [identity] was opened from [uri], and
   /// returns it with its saved reading state. The document is listed in
@@ -239,52 +353,52 @@ final class LibraryRepository implements PresetStore {
 
   /// Moves the bookmarks and saved reading position of [documentId] after
   /// pages were inserted or removed in it (FR-NOTE-005, ADR-0019 decision 4).
-  /// Each page goes to `shift(page)`; a bookmark whose page was removed is
-  /// deleted, and a reading position whose page was removed moves to the
-  /// nearest page before it that exists, or 0, keeping its point in the page.
-  /// Call it after pages change in the open document, and with the inverse
-  /// shift when unsaved page changes are discarded.
-  Future<void> shiftPages(int documentId, int? Function(int page) shift) =>
-      _db.transaction(() async {
-        final document = await (_db.select(
-          _db.documents,
-        )..where((d) => d.id.equals(documentId))).getSingleOrNull();
-        if (document == null) return;
+  /// Each page goes to `shift(page)`; its bookmark is deleted if it was
+  /// removed. [position] can choose a replacement for a removed page.
+  Future<void> shiftPages(
+    int documentId,
+    int? Function(int page) shift, {
+    int Function(int page)? position,
+  }) => _db.transaction(() async {
+    final document = await (_db.select(
+      _db.documents,
+    )..where((d) => d.id.equals(documentId))).getSingleOrNull();
+    if (document == null) return;
 
-        final bookmarks =
-            await (_db.select(_db.bookmarks)
-                  ..where((b) => b.documentId.equals(documentId))
-                  ..orderBy([(b) => OrderingTerm.asc(b.pageIndex)]))
-                .get();
-        final moved = <BookmarksCompanion>[];
-        var bookmarksChanged = false;
-        for (final bookmark in bookmarks) {
-          final page = shift(bookmark.pageIndex);
-          if (page != bookmark.pageIndex) bookmarksChanged = true;
-          if (page == null) continue;
-          moved.add(
-            BookmarksCompanion.insert(
-              documentId: documentId,
-              pageIndex: page,
-              name: Value(bookmark.name),
-              createdAt: bookmark.createdAt,
-            ),
-          );
-        }
-        if (bookmarksChanged) {
-          await (_db.delete(
-            _db.bookmarks,
-          )..where((b) => b.documentId.equals(documentId))).go();
-          await _db.batch((batch) => batch.insertAll(_db.bookmarks, moved));
-        }
+    final bookmarks =
+        await (_db.select(_db.bookmarks)
+              ..where((b) => b.documentId.equals(documentId))
+              ..orderBy([(b) => OrderingTerm.asc(b.pageIndex)]))
+            .get();
+    final moved = <BookmarksCompanion>[];
+    var bookmarksChanged = false;
+    for (final bookmark in bookmarks) {
+      final page = shift(bookmark.pageIndex);
+      if (page != bookmark.pageIndex) bookmarksChanged = true;
+      if (page == null) continue;
+      moved.add(
+        BookmarksCompanion.insert(
+          documentId: documentId,
+          pageIndex: page,
+          name: Value(bookmark.name),
+          createdAt: bookmark.createdAt,
+        ),
+      );
+    }
+    if (bookmarksChanged) {
+      await (_db.delete(
+        _db.bookmarks,
+      )..where((b) => b.documentId.equals(documentId))).go();
+      await _db.batch((batch) => batch.insertAll(_db.bookmarks, moved));
+    }
 
-        final page = nearestPage(document.page, shift);
-        if (page != document.page) {
-          await (_db.update(_db.documents)
-                ..where((d) => d.id.equals(documentId)))
-              .write(DocumentsCompanion(page: Value(page)));
-        }
-      });
+    final page =
+        position?.call(document.page) ?? nearestPage(document.page, shift);
+    if (page != document.page) {
+      await (_db.update(_db.documents)..where((d) => d.id.equals(documentId)))
+          .write(DocumentsCompanion(page: Value(page)));
+    }
+  });
 
   /// The bookmarks on note pages that were taken away, for when a redo or a
   /// discarded removal brings the pages back while the app runs.
@@ -292,39 +406,83 @@ final class LibraryRepository implements PresetStore {
 
   /// Applies the page changes among [commands] to the bookmarks and the
   /// reading position of [documentId].
-  Future<void> _movePages(int documentId, List<AnnotationCommand> commands) =>
-      _db.transaction(() async {
-        final removed = _removedBookmarks[documentId] ??= [];
-        for (final step in commands.expand(commandSteps)) {
-          if (!movesPages(step)) continue;
-          if (step case RemovePages(:final index, :final pages)) {
-            removed.add((
-              index,
-              await (_db.select(_db.bookmarks)..where(
-                    (b) =>
-                        b.documentId.equals(documentId) &
-                        b.pageIndex.isBetweenValues(
-                          index,
-                          index + pages.length - 1,
-                        ),
-                  ))
-                  .get(),
-            ));
-          }
-          await shiftPages(documentId, (page) => shiftPage(step, page));
-          if (step case InsertPages(:final index)
-              when removed.isNotEmpty && removed.last.$1 == index) {
-            final (_, bookmarks) = removed.removeLast();
-            await _db.batch(
-              (batch) => batch.insertAll(
-                _db.bookmarks,
-                bookmarks,
-                mode: InsertMode.insertOrIgnore,
+  Future<void> _movePages(
+    int documentId,
+    List<AnnotationCommand> commands, {
+    int? pageCount,
+  }) => _db.transaction(() async {
+    final removed = _removedBookmarks[documentId] ??= [];
+    final steps = commands.expand(commandSteps);
+    int delta(AnnotationCommand step) => switch (step) {
+      InsertPages(:final pages) => pages.length,
+      RemovePages(:final pages) => -pages.length,
+      RemoveOriginalPages(:final indexes) => -indexes.length,
+      RestoreOriginalPages(:final indexes) => indexes.length,
+      _ => 0,
+    };
+    int? count = pageCount == null
+        ? null
+        : pageCount - steps.fold(0, (total, step) => total + delta(step));
+    for (final step in steps) {
+      if (count != null) count += delta(step);
+      if (!movesPages(step)) continue;
+      if (step case RemovePages(:final index, :final pages)) {
+        removed.add((
+          index,
+          await (_db.select(_db.bookmarks)..where(
+                (b) =>
+                    b.documentId.equals(documentId) &
+                    b.pageIndex.isBetweenValues(
+                      index,
+                      index + pages.length - 1,
+                    ),
+              ))
+              .get(),
+        ));
+      }
+      final after = count;
+      await shiftPages(
+        documentId,
+        (page) => shiftPage(step, page),
+        position: step is RemoveOriginalPages && after != null
+            ? (page) {
+                for (
+                  var next = page;
+                  next < after + step.indexes.length;
+                  next++
+                ) {
+                  if (step.shiftPage(next) case final kept?) return kept;
+                }
+                return after - 1;
+              }
+            : null,
+      );
+      if (step case RestoreOriginalPages(:final bookmarks)) {
+        await _db.batch(
+          (batch) => batch.insertAll(_db.bookmarks, [
+            for (final bookmark in bookmarks)
+              BookmarksCompanion.insert(
+                documentId: documentId,
+                pageIndex: bookmark.pageIndex,
+                name: Value(bookmark.name),
+                createdAt: bookmark.created,
               ),
-            );
-          }
-        }
-      });
+          ], mode: InsertMode.insertOrIgnore),
+        );
+      }
+      if (step case InsertPages(:final index)
+          when removed.isNotEmpty && removed.last.$1 == index) {
+        final (_, bookmarks) = removed.removeLast();
+        await _db.batch(
+          (batch) => batch.insertAll(
+            _db.bookmarks,
+            bookmarks,
+            mode: InsertMode.insertOrIgnore,
+          ),
+        );
+      }
+    }
+  });
 
   /// Whether document [id] saves its annotations on its own; null follows
   /// the app's setting (#279).
@@ -627,7 +785,7 @@ extension AnnotationJournalRepository on LibraryRepository {
   Future<List<AnnotationCommand>> journalCommands(
     JournalSessionRow session,
   ) async {
-    if (session.format != 1) {
+    if (session.format != 1 && session.format != 2) {
       throw const FormatException('Unknown journal format');
     }
     final rows =
@@ -645,11 +803,14 @@ extension AnnotationJournalRepository on LibraryRepository {
   /// bookmarks and the reading position move in the same transaction.
   Future<void> appendJournal(
     JournalSessionsCompanion session,
-    AnnotationCommand command,
-  ) => _db.transaction(() async {
+    AnnotationCommand command, {
+    int? pageCount,
+  }) => _db.transaction(() async {
     await _writeJournal(session, [command]);
     if (movesPages(command)) {
-      await _movePages(session.documentId.value, [command]);
+      await _movePages(session.documentId.value, [
+        command,
+      ], pageCount: pageCount);
     }
   });
 
@@ -659,13 +820,40 @@ extension AnnotationJournalRepository on LibraryRepository {
     JournalSessionsCompanion session,
     List<AnnotationCommand> commands, {
     bool movePages = false,
+    int? pageCount,
   }) => _db.transaction(() async {
     await discardJournal(session.documentId.value);
     await _writeJournal(session, commands);
     if (movePages && commands.any(movesPages)) {
-      await _movePages(session.documentId.value, commands);
+      await _movePages(
+        session.documentId.value,
+        commands,
+        pageCount: pageCount,
+      );
     }
   });
+
+  /// The library already counted the skipped page changes at crash time.
+  /// Undo those shifts before replacing the log with the recovered prefix.
+  Future<void> replaceRecoveredJournal(
+    JournalSessionsCompanion session,
+    List<AnnotationCommand> recovered,
+    Iterable<AnnotationCommand> skipped,
+  ) async {
+    await _db.transaction(() async {
+      await _movePages(session.documentId.value, [
+        for (final command in skipped.toList().reversed)
+          if (movesPages(command)) command.inverse(),
+      ]);
+      await replaceJournal(session, recovered);
+    });
+    final copies = skipped
+        .expand(commandSteps)
+        .whereType<OriginalPageCommand>()
+        .map((step) => step.copyId)
+        .toSet();
+    if (copies.isNotEmpty) await cleanPageCopies(released: copies);
+  }
 
   Future<void> _writeJournal(
     JournalSessionsCompanion session,
@@ -675,6 +863,13 @@ extension AnnotationJournalRepository on LibraryRepository {
     await _db
         .into(_db.journalSessions)
         .insert(session, mode: InsertMode.insertOrIgnore);
+    if (commands
+        .expand(commandSteps)
+        .any((step) => step is OriginalPageCommand)) {
+      await (_db.update(_db.journalSessions)
+            ..where((s) => s.documentId.equals(id)))
+          .write(const JournalSessionsCompanion(format: Value(2)));
+    }
     final entries = _db.journalEntries;
     final latest =
         await (_db.select(entries)
@@ -708,21 +903,31 @@ extension AnnotationJournalRepository on LibraryRepository {
   /// Forgets the unsaved changes of [id]. Where they had moved pages, the
   /// bookmarks and the reading position go back to the file's own pages, and
   /// the result says where each page went (FR-NOTE-005).
-  Future<int? Function(int page)?> discardChanges(int id) =>
-      _db.transaction(() async {
-        final session = await journalFor(id);
-        if (session == null) return null;
-        final undo = [
-          for (final command in (await journalCommands(session)).reversed)
-            if (movesPages(command)) command.inverse(),
-        ];
-        await discardJournal(id);
-        if (undo.isEmpty) return null;
-        final group = CommandGroup(undo);
-        int? shift(int page) => shiftPage(group, page);
-        await _movePages(id, undo);
-        return shift;
-      });
+  Future<int? Function(int page)?> discardChanges(int id) async {
+    final copies = <String>{};
+    final shift = await _db.transaction<int? Function(int page)?>(() async {
+      final session = await journalFor(id);
+      if (session == null) return null;
+      final commands = await journalCommands(session);
+      copies.addAll(
+        commands
+            .expand(commandSteps)
+            .whereType<OriginalPageCommand>()
+            .map((step) => step.copyId),
+      );
+      final undo = [
+        for (final command in commands.reversed)
+          if (movesPages(command)) command.inverse(),
+      ];
+      await discardJournal(id);
+      if (undo.isEmpty) return null;
+      final group = CommandGroup(undo);
+      await _movePages(id, undo);
+      return (int page) => shiftPage(group, page);
+    });
+    if (copies.isNotEmpty) await cleanPageCopies(released: copies);
+    return shift;
+  }
 
   /// The library document [id], or null when it is gone.
   Future<LibraryDocument?> documentById(int id) async {

@@ -588,11 +588,24 @@ final class ReaderController {
   /// them, and [shift] gives where each old page is now, or null if it is
   /// gone. The reading position and the jump history follow their pages;
   /// whatever else was kept by page is asked for again.
-  void changePages(DocumentInfo info, int? Function(int page) shift) {
+  void changePages(
+    DocumentInfo info,
+    int? Function(int page) shift, {
+    bool removedOriginalPages = false,
+  }) {
     if (_disposed) return;
     final here = _anchor();
+    final oldCount = _info.pageCount;
+    int destination(int page) {
+      if (!removedOriginalPages) return nearestPage(page, shift);
+      for (var next = page; next < oldCount; next++) {
+        if (shift(next) case final kept?) return kept;
+      }
+      return info.pageCount - 1;
+    }
+
     _Anchor moved(_Anchor anchor) =>
-        (page: nearestPage(anchor.page, shift), x: anchor.x, y: anchor.y);
+        (page: destination(anchor.page), x: anchor.x, y: anchor.y);
 
     _info = info;
     _pagesEpoch++;

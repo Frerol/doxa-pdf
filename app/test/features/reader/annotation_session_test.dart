@@ -112,6 +112,7 @@ class _ObservedEngine implements PdfEngine {
   Future<SaveResult> Function(String)? saveFile;
   bool encrypted = false;
   bool refusePages = false;
+  bool signaturesRemoved = false;
 
   @override
   Future<List<OutlineNode>> outline(DocumentHandle document) =>
@@ -130,6 +131,19 @@ class _ObservedEngine implements PdfEngine {
     }
     return fake.setOutline(document, entries);
   }
+
+  @override
+  Future<DocumentInfo> removeOriginalPages(
+    DocumentHandle document,
+    Iterable<int> indexes,
+    String copyPath,
+  ) => fake.removeOriginalPages(document, indexes, copyPath);
+
+  @override
+  Future<DocumentInfo> restoreOriginalPages(
+    DocumentHandle document,
+    String copyPath,
+  ) => fake.restoreOriginalPages(document, copyPath);
 
   @override
   Future<void> addAnnotations(
@@ -157,8 +171,8 @@ class _ObservedEngine implements PdfEngine {
   ) => fake.deleteAnnotations(document, pageIndex, ids);
 
   @override
-  Future<int> signatureCount(DocumentHandle document) =>
-      fake.signatureCount(document);
+  Future<int> signatureCount(DocumentHandle document) async =>
+      signaturesRemoved ? 0 : fake.signatureCount(document);
 
   @override
   Future<SaveResult> save(DocumentHandle document, String path) async {
@@ -186,7 +200,7 @@ Future<AnnotationSession> _session(
   String? cache,
   bool Function(SaveRefusal)? onSaveRefused,
   void Function()? onOutlineRefused,
-  void Function(DocumentInfo, int? Function(int))? onPagesChanged,
+  void Function(DocumentInfo, int? Function(int), bool)? onPagesChanged,
   void Function(Object)? onError,
 }) async {
   final opened = await engine.fake.open(_source) as DocumentOpened;
@@ -283,7 +297,10 @@ void main() {
       ),
     );
     await db.select(db.documents).get();
-    library = LibraryRepository(db);
+    library = LibraryRepository(
+      db,
+      pageCopiesDirectory: Directory('${directory.path}/undo'),
+    );
   });
 
   tearDown(() async {
@@ -295,6 +312,374 @@ void main() {
     OutlineNode(title: 'First', target: GoToTarget(PdfDestination(0, y: 30))),
     OutlineNode(title: 'Second'),
   ];
+
+  group('FR-UTIL-002 original pages', () {
+    TextMarkup mark(int page, String id, {bool byDoxa = true}) => TextMarkup(
+      id: id,
+      pageIndex: page,
+      kind: MarkupKind.highlight,
+      quads: [PdfQuad.fromRect(const PdfRect(10, 10, 20, 20))],
+      byDoxa: byDoxa,
+    );
+
+    _ObservedEngine book({int signatures = 0}) {
+      final fake =
+          FakePdfEngine({
+              _source.path: FakeDocument(
+                pages: [
+                  const FakePage(),
+                  FakePage(annotations: [mark(1, 'foreign', byDoxa: false)]),
+                  const FakePage(),
+                  FakePage(annotations: [mark(3, 'unloaded')]),
+                ],
+                outline: const [
+                  OutlineNode(
+                    title: 'First',
+                    target: GoToTarget(PdfDestination(0)),
+                  ),
+                  OutlineNode(
+                    title: 'Middle',
+                    target: GoToTarget(PdfDestination(1)),
+                  ),
+                  OutlineNode(
+                    title: 'End',
+                    target: GoToTarget(PdfDestination(3)),
+                  ),
+                ],
+                signatureCount: signatures,
+              ),
+            })
+            ..writePageCopy = (path) async {
+              await File(path).writeAsString('undo');
+            };
+      return _ObservedEngine(fake)
+        ..saveFile = (path) async {
+          await File(path).writeAsString('saved');
+          return const Saved(5, outline: OutlineSave.written);
+        };
+    }
+
+    Future<List<String?>> bookmarks(LibraryDocument row) async => [
+      for (final b in await library.watchBookmarks(row.id).first) b.name,
+    ];
+
+    Future<OriginalPageCommand> pageStep(LibraryDocument row) async {
+      final journal = (await library.journalFor(row.id))!;
+      expect(journal.format, 2);
+      return (await library.journalCommands(journal))
+          .expand(commandSteps)
+          .whereType<OriginalPageCommand>()
+          .last;
+    }
+
+    test('undo restores annotated pages, including an unloaded page, and '
+        'older history still applies', () async {
+      final row = await _record(library, _source.path);
+      final engine = book();
+      final session = await _session(library, row, engine, path: _source.path);
+      final earlier = mark(1, 'earlier');
+      await session.apply(AddAnnotations([earlier]));
+      await library.addBookmark(row.id, 1, name: 'removed');
+      await library.addBookmark(row.id, 2, name: 'kept');
+      expect(session.annotations.isLoaded(3), isFalse);
+
+      await session.removeOriginalPages({3, 1});
+      expect(session.pageCount, 2);
+      expect(await bookmarks(row), ['kept']);
+      expect(session.outline.value!.map((item) => item.target?.page), [0, 1]);
+
+      await session.undo();
+      expect(session.pageCount, 4);
+      expect(await bookmarks(row), ['removed', 'kept']);
+      expect(session.annotations.page(1).keys, ['foreign', 'earlier']);
+      await session.preparePage(3);
+      expect(session.annotations.page(3).values, [mark(3, 'unloaded')]);
+      await session.undo();
+      expect(await engine.fake.annotations(session.document, 1), [
+        mark(1, 'foreign', byDoxa: false),
+      ]);
+      await session.redo();
+      await session.redo();
+      expect(session.pageCount, 2);
+      expect(await bookmarks(row), ['kept']);
+    });
+
+    test('after saving the removal, undo restores the exact outline and '
+        'later outline edits use the copy source paths', () async {
+      final path = '${directory.path}/book.pdf';
+      final row = await _record(library, path);
+      final engine = book();
+      final session = await _session(library, row, engine, path: path);
+      await session.loadOutline();
+      final before = session.outline.value!.reversed.toList();
+      await session.setOutline(before);
+      await session.removeOriginalPages({3});
+      final copy = library.pageCopy((await pageStep(row)).copyId);
+      expect(await session.save(), isTrue);
+      expect(copy.existsSync(), isTrue);
+      expect(session.hasUnsavedChanges, isFalse);
+
+      await session.undo();
+      expect(session.hasUnsavedChanges, isTrue);
+      expect(session.outline.value, before);
+      final end = before.first;
+      await session.setOutline([
+        OutlineItem(id: end.id, title: 'Renamed', target: end.target),
+        ...before.skip(1),
+      ]);
+      expect(engine.fake.setOutlineLog.last.$2!.first.source, [0]);
+      expect(
+        (await engine.fake.outline(session.document)).first.title,
+        'Renamed',
+      );
+      expect(await session.save(), isTrue);
+      await session.dispose();
+      expect(copy.existsSync(), isFalse);
+    });
+
+    test('recovery regenerates an unsaved removal copy and undo restores '
+        'its bookmark', () async {
+      final row = await _record(library, _source.path);
+      await library.addBookmark(row.id, 1, name: 'middle');
+      final engine = book();
+      final first = await _session(library, row, engine, path: _source.path);
+      await first.removeOriginalPages({1});
+      final copy = library.pageCopy((await pageStep(row)).copyId);
+      await first.dispose();
+      expect(copy.existsSync(), isTrue);
+      await copy.delete();
+
+      final reopened = await _session(library, row, engine, path: _source.path);
+      expect(await reopened.restore((await library.journalFor(row.id))!), 0);
+      expect(copy.existsSync(), isTrue);
+      expect(await bookmarks(row), isEmpty);
+      await reopened.undo();
+      expect(reopened.pageCount, 4);
+      expect(await bookmarks(row), ['middle']);
+      expect(reopened.canUndo, isFalse);
+    });
+
+    test(
+      'replay compares unsaved overlay values after a paired restoration',
+      () async {
+        final row = await _record(library, _source.path);
+        final engine = book();
+        final annotation = mark(2, 'edited');
+        engine.normalize = (items) => [
+          for (final item in items)
+            AnnotationJson.decode({
+              ...AnnotationJson.encode(item),
+              'color': 0xABCDEF,
+            }),
+        ];
+        final first = await _session(library, row, engine, path: _source.path);
+        await first.apply(AddAnnotations([annotation]));
+        await first.removeOriginalPages({2});
+        await first.undo();
+        await first.undo();
+        final log = (await library.journalFor(row.id))!;
+        final second = await _session(library, row, engine, path: _source.path);
+        expect(await second.restore(log), 0);
+        await second.preparePage(2);
+        expect(second.annotations.page(2), isEmpty);
+        expect(await engine.fake.annotations(second.document, 2), isEmpty);
+      },
+    );
+
+    for (final missing in [false, true]) {
+      test(
+        'recovery of a saved removal then undone, copy missing = $missing',
+        () async {
+          final path = '${directory.path}/book.pdf';
+          final row = await _record(library, path);
+          final engine = book();
+          final first = await _session(library, row, engine, path: path);
+          await library.addBookmark(row.id, 3, name: 'end');
+          await first.removeOriginalPages({3});
+          expect(await first.save(), isTrue);
+          await first.undo();
+          final step = await pageStep(row);
+          expect(step, isA<RestoreOriginalPages>());
+          final copy = library.pageCopy(step.copyId);
+          final log = (await library.journalFor(row.id))!;
+          await first.dispose();
+          if (missing) await copy.delete();
+          engine.fake.documents[_source.path] = const FakeDocument(
+            pages: [FakePage(), FakePage(), FakePage()],
+          );
+          final reopened = await _session(
+            library,
+            row,
+            engine,
+            path: path,
+            identity: log.baseIdentity,
+          );
+          if (missing) {
+            await expectLater(reopened.restore(log), throwsStateError);
+            expect(
+              (await library.journalCommands(log)).single,
+              isA<RestoreOriginalPages>(),
+            );
+            expect(reopened.pageCount, 3);
+          } else {
+            expect(await reopened.restore(log), 0);
+            expect(reopened.pageCount, 4);
+            expect(await bookmarks(row), ['end']);
+            await reopened.undo();
+            expect(reopened.pageCount, 3);
+            expect(await bookmarks(row), isEmpty);
+          }
+        },
+      );
+    }
+
+    test(
+      'a changed file skips page changes and edits depending on them',
+      () async {
+        final row = await _record(library, _source.path);
+        final first = await _session(library, row, book(), path: _source.path);
+        await first.apply(AddAnnotations([mark(0, 'prefix')]));
+        await first.removeOriginalPages({1});
+        await first.undo();
+        await first.apply(AddAnnotations([mark(2, 'suffix')]));
+        final log = (await library.journalFor(row.id))!;
+        final reopened = await _session(
+          library,
+          row,
+          book(),
+          path: _source.path,
+          identity: 'changed',
+        );
+        expect(await reopened.restore(log), 3);
+        expect(reopened.pageCount, 4);
+        expect(reopened.annotations.page(0).keys, ['prefix']);
+        await reopened.preparePage(2);
+        expect(reopened.annotations.page(2), isEmpty);
+      },
+    );
+
+    test('a redo copy drops with history and launch cleans only orphans', () async {
+      final path = '${directory.path}/book.pdf';
+      final row = await _record(library, path);
+      final session = await _session(library, row, book(), path: path);
+      await session.removeOriginalPages({1});
+      final copy = library.pageCopy((await pageStep(row)).copyId);
+      await session.undo();
+      expect(await session.save(), isTrue);
+      final unrelated = File('${copy.parent.path}/unrelated.pdf')..createSync();
+      final orphan = library.pageCopy(AnnotationId.generate())..createSync();
+      await library.cleanPageCopies(atLaunch: true);
+      expect(orphan.existsSync(), isFalse);
+      expect(copy.existsSync(), isTrue);
+      expect(unrelated.existsSync(), isTrue);
+      await session.apply(AddAnnotations([mark(0, 'new edit')]));
+      expect(session.canRedo, isFalse);
+      expect(copy.existsSync(), isFalse);
+      await session.dispose();
+      final interrupted = File(
+        '${copy.parent.path}/.${copy.uri.pathSegments.last}.doxa-save-123.tmp',
+      )..createSync();
+      await library.cleanPageCopies(atLaunch: true);
+      expect(interrupted.existsSync(), isFalse);
+    });
+
+    test(
+      'bad selections and a failed copy leave pages and bookmarks alone',
+      () async {
+        final row = await _record(library, _source.path);
+        final engine = book();
+        final session = await _session(
+          library,
+          row,
+          engine,
+          path: _source.path,
+        );
+        await library.addBookmark(row.id, 1, name: 'middle');
+        for (final selection in <Set<int>>[
+          {},
+          {-1},
+          {4},
+          {0, 1, 2, 3},
+        ]) {
+          await expectLater(
+            session.removeOriginalPages(selection),
+            throwsArgumentError,
+          );
+        }
+        engine.fake.writePageCopy = (_) async {
+          throw const FileSystemException('Could not write undo copy');
+        };
+        await expectLater(
+          session.removeOriginalPages({1}),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(session.pageCount, 4);
+        expect(session.canUndo, isFalse);
+        expect(session.hasUnsavedChanges, isFalse);
+        expect(await bookmarks(row), ['middle']);
+        expect(await library.journalFor(row.id), isNull);
+      },
+    );
+
+    test('a removal after a saved copy keeps the bookmarks of its own '
+        'pages', () async {
+      final row = await _record(library, _source.path);
+      final session = await _session(
+        library,
+        row,
+        book(),
+        path: _source.path,
+        cache: directory.path,
+        saf: _Saves(writable: false),
+      );
+      await library.addBookmark(row.id, 1, name: 'middle');
+      await library.addBookmark(row.id, 2, name: 'next');
+      await session.removeOriginalPages({1});
+      expect(await session.save(), isFalse);
+      expect(await session.saveCopy(), isNotNull);
+      // The library counts the pages of the original again.
+      expect(await bookmarks(row), ['middle', 'next']);
+      await session.removeOriginalPages({1});
+      expect(await bookmarks(row), isEmpty);
+      await session.undo();
+      expect(await bookmarks(row), ['next']);
+    });
+
+    for (final signed in [false, true]) {
+      test('save a copy settles page changes, signed = $signed', () async {
+        final row = await _record(library, _source.path);
+        final engine = book(signatures: signed ? 1 : 0);
+        final session = await _session(
+          library,
+          row,
+          engine,
+          path: _source.path,
+          cache: directory.path,
+          saf: _Saves(writable: signed),
+        );
+        await library.addBookmark(row.id, 1, name: 'middle');
+        await session.removeOriginalPages({1});
+        final copy = library.pageCopy((await pageStep(row)).copyId);
+        engine.signaturesRemoved = true;
+        expect(await session.save(), isFalse);
+        expect(
+          session.refusal,
+          signed ? SaveRefusal.signed : SaveRefusal.readOnly,
+        );
+        expect(await session.saveCopy(), isNotNull);
+        expect(await bookmarks(row), ['middle']);
+        expect(await library.journalFor(row.id), isNull);
+        expect(copy.existsSync(), isTrue);
+        await session.undo();
+        expect(await bookmarks(row), ['middle']);
+        expect(await pageStep(row), isA<RestoreOriginalPages>());
+        await session.discard();
+        expect(await bookmarks(row), ['middle']);
+        await session.dispose();
+        expect(copy.existsSync(), isFalse);
+      });
+    }
+  });
 
   group('FR-NOTE-005 note pages', () {
     final note = NotePage(width: 300, height: 400, style: NotePageStyle.ruled);
@@ -330,7 +715,7 @@ void main() {
         row,
         engine,
         path: _source.path,
-        onPagesChanged: (info, _) => counts.add(info.pageCount),
+        onPagesChanged: (info, _, _) => counts.add(info.pageCount),
       );
       await session.loadOutline();
       final mark = on(1, DoxaMarker.newId());
