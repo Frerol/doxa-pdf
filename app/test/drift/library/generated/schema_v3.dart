@@ -926,7 +926,7 @@ class OpenTabs extends Table with TableInfo<OpenTabs, OpenTabsData> {
   }
 
   @override
-  List<String> get customConstraints => const ['PRIMARY KEY(document_id)'];
+  List<String> get customConstraints => const ['PRIMARY KEY (document_id)'];
   @override
   bool get dontWriteConstraints => true;
 }
