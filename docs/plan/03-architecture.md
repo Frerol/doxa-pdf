@@ -130,7 +130,7 @@ flowchart LR
 - **The outline** is written by Doxa after PDFium's full save ([ADR-0018](../adr/0018-writing-the-outline.md)).
 - **Identity**: every annotation gets a stable `/NM` (UUID) so commands target it across reloads. Missing `/NM` values on foreign annotations are assigned in memory and only written when that annotation is edited.
 - **Unknown keys are preserved.** Edits patch specific keys and never rebuild foreign annotations from scratch (FR-ANNO-002).
-- **Appearance streams** ([ADR-0008](../adr/0008-annotation-save-strategy.md)): ink, shapes drawn as ink, stamps, text boxes and area highlights carry an AP of our own. Text markup is written without AP in the MVP, and every tested reader generates it. The editing document is never rendered with `FPDF_ANNOT`, because that makes PDFium rewrite foreign annotations. See [04 §4](04-pdf-engine.md#4-writing-annotations).
+- **Appearance streams** ([ADR-0008](../adr/0008-annotation-save-strategy.md)): ink, shapes drawn as ink, stamps, text boxes and area highlights carry an AP of our own. Text markup is written without AP, and readers generate it, except lines on turned text ([ADR-0025](../adr/0025-turned-markup-lines.md)). The editing document is never rendered with `FPDF_ANNOT`, because that makes PDFium rewrite foreign annotations. See [04 §4](04-pdf-engine.md#4-writing-annotations).
 
 ## 6. Ink architecture
 

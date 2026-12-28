@@ -129,7 +129,8 @@ cd packages/doxa_platform && dart run pigeon --input pigeon/messages.dart && dar
   `FPDF_ANNOT`) and an *editing instance* (never rendered with `FPDF_ANNOT`; the only one saved).
 - **Saving:** `FPDF_SaveAsCopy` **full save** (flags 0) → temp file → verify → atomic replace. **Never `FPDF_INCREMENTAL`** (checked by `tools/check_repo_rules.py`): it bloats files and corrupts xref-stream PDFs.
   On Android, write back through SAF with `"wt"` and verify by reading back (SHA-256).
-- Text markup is written **without `/AP`**. Ink AP comes from page objects via `FPDFAnnot_AppendObject`, called **after every other setter**
+- Text markup is written **without `/AP`**, except underlines, strikeouts and squigglies on turned text (ADR-0025). Area highlights have one, which
+  the step after the full save makes Multiply (ADR-0024). A stream names `/GS` only when the file has it (`appearanceState`). Ink AP comes from page objects via `FPDFAnnot_AppendObject`, called **after every other setter**
   (`FPDFAnnot_SetBorder` deletes an existing AP, and `FPDFAnnot_SetColor` fails once an AP exists).
 - `FPDF_BOOL` is an `int` (0 = false). Strings to PDFium are UTF-16LE (`toNativeUtf16`). Free every native allocation.
 - ffigen 23 uses a Dart config (`tool/ffigen.dart`): declarations are excluded by default, `-resource-dir` (not `-isystem`) for clang builtins, and leading underscores stripped from struct names.
