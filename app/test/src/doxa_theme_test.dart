@@ -50,7 +50,7 @@ void main() {
     });
   }
 
-  testWidgets('the interface font and its licence ship with the app', (
+  testWidgets('the licences of the bundled fonts ship with the app', (
     tester,
   ) async {
     final theme = doxaTheme(
@@ -62,11 +62,16 @@ void main() {
     final entries = await tester.runAsync(
       () => LicenseRegistry.licenses.toList(),
     );
-    final manrope = entries!.where((e) => e.packages.contains('Manrope'));
-    expect(manrope, isNotEmpty);
-    expect(
-      manrope.first.paragraphs.map((p) => p.text).join(' '),
-      contains('SIL OPEN FONT LICENSE'),
-    );
+    for (final (font, project) in [
+      ('Manrope', 'Manrope'),
+      ('Noto Serif', 'Noto'),
+      ('JetBrains Mono', 'JetBrains Mono'),
+    ]) {
+      final entry = entries!.firstWhere((e) => e.packages.contains(font));
+      expect(
+        entry.paragraphs.map((p) => p.text).join(' '),
+        allOf(contains('$project Project'), contains('SIL OPEN FONT LICENSE')),
+      );
+    }
   });
 }
