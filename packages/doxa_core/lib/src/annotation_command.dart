@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'annotation.dart';
 import 'annotation_json.dart';
 import 'geometry.dart';
+import 'outline_item.dart';
 
 /// The annotations of one document in memory, one `Map<id, Annotation>`
 /// per page. The app draws from it and the tests check it; commands change
@@ -39,6 +40,8 @@ final class AnnotationStore {
   /// the store holds, a [StateError] is thrown and the store is unchanged.
   void apply(AnnotationCommand command) {
     switch (command) {
+      case SetOutline():
+        break;
       case CommandGroup(:final commands):
         final before = {
           for (final page in command.pageIndexes)
@@ -164,6 +167,10 @@ sealed class AnnotationCommand {
           for (final e in jsonField<List<Object?>>(map, 'erasures'))
             _erasureFromJson(jsonMap(e, 'erasure')),
         ]),
+        SetOutline._type => SetOutline(
+          before: _decodeOutline(map, 'before'),
+          after: _decodeOutline(map, 'after'),
+        ),
         CommandGroup._type => CommandGroup([
           for (final c in jsonField<List<Object?>>(map, 'commands'))
             fromJson(c),
@@ -189,7 +196,7 @@ List<Annotation> lockedEdits(AnnotationCommand command) => switch (command) {
         before,
   ],
   CommandGroup g => [for (final c in g.commands) ...lockedEdits(c)],
-  ReorderAnnotations() => const [],
+  ReorderAnnotations() || SetOutline() => const [],
 };
 
 /// Whether [after] is [before] with other flags (and a new date).
@@ -624,3 +631,34 @@ final class CommandGroup extends AnnotationCommand {
     'commands': [for (final c in commands) c.toJson()],
   };
 }
+
+/// Replaces the whole document outline (FR-BOOK-003).
+final class SetOutline extends AnnotationCommand {
+  SetOutline({
+    required List<OutlineItem> before,
+    required List<OutlineItem> after,
+  }) : before = List.unmodifiable(before),
+       after = List.unmodifiable(after);
+
+  static const _type = 'setOutline';
+  final List<OutlineItem> before;
+  final List<OutlineItem> after;
+
+  @override
+  Set<int> get pageIndexes => const {};
+
+  @override
+  SetOutline inverse() => SetOutline(before: after, after: before);
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': _type,
+    'before': [for (final item in before) item.toJson()],
+    'after': [for (final item in after) item.toJson()],
+  };
+}
+
+List<OutlineItem> _decodeOutline(Map<String, Object?> map, String key) => [
+  for (final item in jsonField<List<Object?>>(map, key))
+    OutlineItem.fromJson(item),
+];

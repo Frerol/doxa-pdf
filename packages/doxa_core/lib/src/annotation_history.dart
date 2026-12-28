@@ -9,7 +9,7 @@ import 'annotation_command.dart';
 /// caller must apply next.
 final class AnnotationHistory {
   /// Keeps at most [capacity] undo steps; the oldest goes first.
-  AnnotationHistory({this.capacity = defaultCapacity})
+  AnnotationHistory({this.capacity = defaultCapacity, this.trackOutline = true})
     : assert(capacity > 0, 'The history keeps at least one step');
 
   /// FR-ANNO-001 asks for at least 100 steps.
@@ -17,13 +17,15 @@ final class AnnotationHistory {
 
   final int capacity;
 
-  final List<AnnotationCommand> _undo = [];
-  final List<AnnotationCommand> _redo = [];
+  /// A caller that compares outline snapshots separately can track only
+  /// annotation changes here while still undoing both in the same step.
+  final bool trackOutline;
 
-  /// The length of [_undo] when the document was last saved, or null when
-  /// that state can no longer be reached by undo or redo. A new history
-  /// starts at the state of the file as opened.
-  int? _savedDepth = 0;
+  final _undo = <_HistoryStep>[];
+  final _redo = <_HistoryStep>[];
+  int _revision = 0;
+  int _savedRevision = 0;
+  int _nextRevision = 0;
 
   /// The commands of the open group, or null when none is open.
   List<AnnotationCommand>? _group;
@@ -32,10 +34,12 @@ final class AnnotationHistory {
   bool get canUndo => _group == null && _undo.isNotEmpty;
   bool get canRedo => _group == null && _redo.isNotEmpty;
 
-  /// Whether the annotations differ from the last save (or from the file
-  /// as opened, before any save).
+  /// Whether the tracked changes differ from the last saved revision.
   bool get hasUnsavedChanges =>
-      _savedDepth != _undo.length || (_group?.isNotEmpty ?? false);
+      _savedRevision != _revision || (_group?.any(_tracks) ?? false);
+
+  bool _tracks(AnnotationCommand command) =>
+      trackOutline || command.pageIndexes.isNotEmpty;
 
   /// Records [command], already applied, as a new step, or as part of the
   /// open group. It clears redo.
@@ -72,9 +76,10 @@ final class AnnotationHistory {
   AnnotationCommand? undo() {
     _requireNoGroup();
     if (_undo.isEmpty) return null;
-    final command = _undo.removeLast();
-    _redo.add(command);
-    return command.inverse();
+    final step = _undo.removeLast();
+    _redo.add(step);
+    _revision = step.before;
+    return step.command.inverse();
   }
 
   /// Steps forward again: returns the command to apply, or null when there
@@ -82,32 +87,29 @@ final class AnnotationHistory {
   AnnotationCommand? redo() {
     _requireNoGroup();
     if (_redo.isEmpty) return null;
-    final command = _redo.removeLast();
-    _undo.add(command);
-    return command;
+    final step = _redo.removeLast();
+    _undo.add(step);
+    _revision = step.after;
+    return step.command;
   }
 
   /// Marks the current state as saved.
   void markSaved() {
     _requireNoGroup();
-    _savedDepth = _undo.length;
+    _savedRevision = _revision;
   }
 
   void _push(AnnotationCommand command) {
-    // A saved state among the redo steps is gone once redo is cleared.
-    if (_savedDepth != null && _savedDepth! > _undo.length) _savedDepth = null;
+    final after = _tracks(command) ? ++_nextRevision : _revision;
+    _undo.add((command: command, before: _revision, after: after));
+    _revision = after;
     _redo.clear();
-    _undo.add(command);
-    if (_undo.length > capacity) {
-      _undo.removeAt(0);
-      // The saved state was before the dropped step: it is gone too.
-      _savedDepth = _savedDepth == null || _savedDepth == 0
-          ? null
-          : _savedDepth! - 1;
-    }
+    if (_undo.length > capacity) _undo.removeAt(0);
   }
 
   void _requireNoGroup() {
     if (_group != null) throw StateError('A group is open');
   }
 }
+
+typedef _HistoryStep = ({AnnotationCommand command, int before, int after});

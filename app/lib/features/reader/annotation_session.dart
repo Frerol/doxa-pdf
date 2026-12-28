@@ -42,6 +42,7 @@ final class AnnotationSession implements ToolHistory {
     this.fileState,
     this.onExternalChange,
     this.onSaveRefused,
+    this.onOutlineRefused,
   }) : _identity = baseIdentity;
 
   static const quietPeriod = Duration(seconds: 5);
@@ -84,6 +85,123 @@ final class AnnotationSession implements ToolHistory {
   /// told; if not, the next autosave tries again.
   final bool Function(SaveRefusal refusal)? onSaveRefused;
 
+  final void Function()? onOutlineRefused;
+
+  ValueListenable<List<OutlineItem>?> get outline => _outline;
+  final _outline = ValueNotifier<List<OutlineItem>?>(null);
+  Future<void>? _loadingOutline;
+  Future<bool>? _outlineSupported;
+  bool _outlineDisabled = false;
+
+  // A copy changes the editing instance's paths while the journal still
+  // refers to the original file.
+  List<OutlineItem>? _diskOutline;
+  List<OutlineItem>? _settledOutline;
+  List<OutlineItem>? _engineOutline;
+  List<OutlineItem>? _pendingOutline;
+  Map<String, String> _engineOutlineIds = {};
+  Map<String, String> _diskOutlineIds = {};
+  final _journalOutlineIds = <String, String>{};
+
+  Future<void> loadOutline() async {
+    if (_outline.value != null) return;
+    final loading = _loadingOutline ??= _loadOutline();
+    try {
+      await loading;
+    } finally {
+      if (_loadingOutline == loading) _loadingOutline = null;
+    }
+  }
+
+  Future<void> _loadOutline() async {
+    List<OutlineItem> items(List<OutlineNode> nodes, String prefix) => [
+      for (final (index, node) in nodes.indexed)
+        OutlineItem(
+          id: '$prefix$index',
+          title: node.title,
+          target: switch (node.target) {
+            GoToTarget(:final destination) => (
+              page: destination.pageIndex,
+              x: destination.x,
+              y: destination.y,
+            ),
+            _ => null,
+          },
+          children: items(node.children, '$prefix$index.'),
+        ),
+    ];
+    final nodes = await engine.outline(document);
+    if (_disposed) return;
+    final tree = List<OutlineItem>.unmodifiable(items(nodes, ''));
+    _engineOutlineIds = _diskOutlineIds = savedOutlineIds(tree);
+    _engineOutline = _diskOutline = _settledOutline = tree;
+    _outline.value = tree;
+  }
+
+  Future<void> setOutline(List<OutlineItem> after) async {
+    await loadOutline();
+    if (_saving case final saving?) await saving;
+    final before = _outline.value;
+    if (before == null || _outlineDisabled) {
+      throw StateError('Outline editing is unavailable');
+    }
+    await apply(SetOutline(before: before, after: after));
+  }
+
+  Future<bool> _probeOutlineEdits() async {
+    // The engine checks encryption only for a non-null outline. Probe
+    // before journalling, with saves held until the probe is cleared.
+    try {
+      await engine.setOutline(document, const []);
+    } on PdfEngineException catch (error) {
+      if (error.kind != EngineErrorKind.unsupportedEdit) rethrow;
+      _outlineDisabled = true;
+      return false;
+    }
+    await engine.setOutline(document, null);
+    return true;
+  }
+
+  Future<bool> _canEditOutline() {
+    if (_outlineDisabled) return Future.value(false);
+    if (_outlineSupported case final supported?) return supported;
+    final probe = _pending.then((_) => _probeOutlineEdits());
+    _pending = probe.then<void>((_) {}).catchError(onError);
+    return _outlineSupported = probe;
+  }
+
+  static Iterable<SetOutline> _outlineSteps(AnnotationCommand command) sync* {
+    switch (command) {
+      case SetOutline():
+        yield command;
+      case CommandGroup(:final commands):
+        for (final step in commands) {
+          yield* _outlineSteps(step);
+        }
+      default:
+        break;
+    }
+  }
+
+  List<OutlineItem>? _outlineAfter(AnnotationCommand command) {
+    var tree = _outline.value;
+    if (!_outlineDisabled) {
+      for (final step in _outlineSteps(command)) {
+        if (!listEquals(tree, step.before)) {
+          throw StateError('The outline differs from the command');
+        }
+        tree = step.after;
+      }
+    }
+    return tree;
+  }
+
+  void _applyCommand(AnnotationCommand command) {
+    final tree = _outlineAfter(command);
+    annotations.apply(command);
+    _outline.value = tree;
+  }
+
   /// Why the last save was refused, or null when it was not.
   SaveRefusal? get refusal => _refusal;
   SaveRefusal? _refusal;
@@ -97,6 +215,7 @@ final class AnnotationSession implements ToolHistory {
   List<AnnotationCommand>? _copied;
   bool _copiedInJournal = false;
   bool _copying = false;
+  Future<void>? _writingCopy;
 
   /// Counts finished edits, to notice one made while a copy is written.
   int _edits = 0;
@@ -104,7 +223,7 @@ final class AnnotationSession implements ToolHistory {
   DocumentFileState? _knownState;
   bool _overwrite = false;
 
-  final _history = AnnotationHistory();
+  final _history = AnnotationHistory(trackOutline: false);
   String _identity;
   String get baseIdentity => _identity;
   bool autosave;
@@ -138,7 +257,11 @@ final class AnnotationSession implements ToolHistory {
   bool _disposed = false;
 
   bool _restoring = false;
-  bool get hasUnsavedChanges => _dirty || _history.hasUnsavedChanges;
+  bool get _hasChanges =>
+      _history.hasUnsavedChanges ||
+      !listEquals(_outline.value, _settledOutline);
+
+  bool get hasUnsavedChanges => _dirty || _hasChanges;
 
   /// Whether there are changes that only a save by hand writes to the
   /// file: autosave is off (#279).
@@ -195,7 +318,26 @@ final class AnnotationSession implements ToolHistory {
     if (lockedEdits(command).isNotEmpty) {
       throw StateError('The annotation is locked');
     }
-    annotations.apply(command);
+    if (_outlineSteps(command).isNotEmpty) {
+      await loadOutline();
+      await _writingCopy;
+      if (_saving case final saving?) await saving;
+      if (_disposed ||
+          _restoring ||
+          _recoveryBlocked ||
+          !await _canEditOutline()) {
+        throw StateError('Outline editing is unavailable');
+      }
+      if (_saving case final saving?) await saving;
+      if (_disposed || _restoring || _recoveryBlocked || _outlineDisabled) {
+        throw StateError('Outline editing is unavailable');
+      }
+      if (command case SetOutline(:final before, :final after)
+          when listEquals(before, after)) {
+        return;
+      }
+    }
+    _applyCommand(command);
     _history.record(command);
     _historyChanges.notify();
     if (_group case final group?) {
@@ -207,7 +349,11 @@ final class AnnotationSession implements ToolHistory {
 
   /// Also brackets a stroke so autosave waits for the pointer to lift.
   void beginGroup() {
-    if (_saving != null || _disposed || _restoring || _recoveryBlocked) {
+    if (_saving != null ||
+        (_outline.value != null && _writingCopy != null) ||
+        _disposed ||
+        _restoring ||
+        _recoveryBlocked) {
       throw StateError('Session is unavailable');
     }
     _timer?.cancel();
@@ -234,20 +380,40 @@ final class AnnotationSession implements ToolHistory {
   @override
   Future<void> undo() async {
     if (_saving case final saving?) await saving;
-    if (_history.undo() case final command?) {
-      _historyChanges.notify();
-      annotations.apply(command);
-      await _finish(command);
-    }
+    await _stepHistory(_history.undo);
   }
 
   @override
   Future<void> redo() async {
     if (_saving case final saving?) await saving;
-    if (_history.redo() case final command?) {
-      _historyChanges.notify();
-      annotations.apply(command);
-      await _finish(command);
+    await _stepHistory(_history.redo);
+  }
+
+  static AnnotationCommand? _withoutOutline(AnnotationCommand command) {
+    return switch (command) {
+      SetOutline() => null,
+      CommandGroup(:final commands) => switch ([
+        for (final step in commands) ?_withoutOutline(step),
+      ]) {
+        [] => null,
+        final kept => CommandGroup(kept),
+      },
+      _ => command,
+    };
+  }
+
+  Future<void> _stepHistory(AnnotationCommand? Function() step) async {
+    if (_outline.value != null) {
+      await _writingCopy;
+      if (_disposed || _restoring || _recoveryBlocked) return;
+    }
+    final command = step();
+    if (command == null) return;
+    final applicable = _outlineDisabled ? _withoutOutline(command) : command;
+    _historyChanges.notify();
+    if (applicable != null) {
+      _applyCommand(applicable);
+      await _finish(applicable);
     }
   }
 
@@ -275,7 +441,7 @@ final class AnnotationSession implements ToolHistory {
   /// Undo or redo back to the last save leaves nothing to save or recover
   /// (#279): the file already holds these annotations.
   Future<void> _settleIfSaved() async {
-    if (_history.hasUnsavedChanges ||
+    if (_hasChanges ||
         _overwrite ||
         _syncError != null ||
         _unjournaled.isNotEmpty ||
@@ -357,6 +523,44 @@ final class AnnotationSession implements ToolHistory {
     final changed = session.baseIdentity != _identity;
     final commands = await library.journalCommands(session);
     final applied = <AnnotationCommand>[];
+    final journal = <AnnotationCommand>[];
+    final hasOutline = commands.any((c) => _outlineSteps(c).isNotEmpty);
+    if (hasOutline) {
+      await loadOutline();
+      await _canEditOutline();
+    }
+    var tree = _outline.value;
+    // PDFium does not report whether a source entry is expanded.
+    bool matches(List<OutlineItem> current, List<OutlineItem> expected) =>
+        current.length == expected.length &&
+        current.indexed.every((entry) {
+          final (index, item) = entry;
+          final other = expected[index];
+          return item.id == other.id &&
+              item.title == other.title &&
+              item.target == other.target &&
+              (item.open == null || item.open == other.open) &&
+              matches(item.children, other.children);
+        });
+
+    AnnotationCommand rebase(AnnotationCommand command) {
+      switch (command) {
+        case SetOutline(:final before, :final after):
+          if (tree == null ||
+              _outlineDisabled ||
+              (changed && !matches(tree!, before))) {
+            throw StateError('Journal outline differs from the file');
+          }
+          final step = SetOutline(before: tree!, after: after);
+          tree = after;
+          return step;
+        case CommandGroup(:final commands):
+          return CommandGroup(commands.map(rebase).toList());
+        default:
+          return command;
+      }
+    }
+
     final pages = {for (final command in commands) ...command.pageIndexes};
     await Future.wait([
       for (final page in pages)
@@ -367,14 +571,21 @@ final class AnnotationSession implements ToolHistory {
       for (final page in pages) ...annotations.page(page).values,
     ]);
     for (final command in commands) {
+      final previous = tree;
       try {
         if (command.pageIndexes.any((p) => p < 0 || p >= pageCount)) {
           throw StateError('Journal page is missing');
         }
-        candidate.apply(command);
-        applied.add(command);
+        final rebased = rebase(command);
+        candidate.apply(rebased);
+        applied.add(rebased);
+        journal.add(command);
       } on StateError {
-        if (!changed) rethrow;
+        tree = previous;
+        if (!changed &&
+            !(_outlineDisabled && _outlineSteps(command).isNotEmpty)) {
+          rethrow;
+        }
       }
     }
     if (applied.isEmpty) {
@@ -382,10 +593,12 @@ final class AnnotationSession implements ToolHistory {
       _recoveryBlocked = true;
     } else {
       final group = CommandGroup(applied);
-      annotations.apply(group);
+      _applyCommand(group);
       _history.record(group);
       _historyChanges.notify();
-      if (changed || session.location != journalLocationOf(location)) {
+      if (journal.length != commands.length ||
+          changed ||
+          session.location != journalLocationOf(location)) {
         await _finish(group, replacement: applied);
       } else {
         _dirty = true;
@@ -412,7 +625,18 @@ final class AnnotationSession implements ToolHistory {
   }
 
   AnnotationCommand _journalCommand(AnnotationCommand command) {
-    if (_savedBefore.isEmpty && _savedIds.isEmpty) return command;
+    if (_savedBefore.isEmpty &&
+        _savedIds.isEmpty &&
+        _outlineSteps(command).isEmpty) {
+      return command;
+    }
+    List<OutlineItem> outlineIds(List<OutlineItem> tree) => rewriteOutlineIds(
+      tree,
+      _diskOutlineIds,
+      freshId: (id) => AnnotationId.isValid(id)
+          ? id
+          : _journalOutlineIds.putIfAbsent(id, OutlineItem.newId),
+    );
     Annotation before(Annotation a) =>
         _savedBefore.remove((a.pageIndex, a.id)) ?? _withId(a, _savedIds);
     Annotation after(Annotation a) => _withId(a, _savedIds);
@@ -442,6 +666,10 @@ final class AnnotationSession implements ToolHistory {
             after: e.after == null ? null : after(e.after!) as InkAnnotation,
           ),
       ]),
+      SetOutline(:final before, :final after) => SetOutline(
+        before: outlineIds(before),
+        after: outlineIds(after),
+      ),
       CommandGroup(:final commands) => CommandGroup(
         commands.map(_journalCommand).toList(),
       ),
@@ -488,6 +716,36 @@ final class AnnotationSession implements ToolHistory {
             ),
           });
         }
+      case SetOutline(:final after):
+        if (_outlineDisabled) return;
+        final tree = listEquals(after, _engineOutline) ? null : after;
+        final sources = <String, OutlineItem>{};
+        void index(List<OutlineItem> items) {
+          for (final item in items) {
+            sources[item.id] = item;
+            index(item.children);
+          }
+        }
+        index(_engineOutline!);
+        List<OutlineEntry> entries(List<OutlineItem> items) => [
+          for (final item in items)
+            OutlineEntry(
+              source: _engineOutlineIds[item.id]
+                  ?.split('.')
+                  .map(int.parse)
+                  .toList(),
+              title: item.title == sources[item.id]?.title ? null : item.title,
+              destination: switch (item.target) {
+                final target? when target != sources[item.id]?.target =>
+                  PdfDestination(target.page, x: target.x, y: target.y),
+                _ => null,
+              },
+              open: item.open,
+              children: entries(item.children),
+            ),
+        ];
+        await engine.setOutline(document, tree == null ? null : entries(tree));
+        _pendingOutline = tree;
       case CommandGroup(:final commands):
         for (final step in commands) {
           await _sync(step);
@@ -497,7 +755,11 @@ final class AnnotationSession implements ToolHistory {
 
   Future<bool> save() {
     if (_saving case final saving?) return saving;
-    if (hasUnsavedChanges && (_disposed || _inputInProgress || _restoring)) {
+    if (hasUnsavedChanges &&
+        (_disposed ||
+            _inputInProgress ||
+            _restoring ||
+            (_copying && _outline.value != null))) {
       return Future.value(false);
     }
     if (!_dirty) return Future.value(true);
@@ -577,8 +839,7 @@ final class AnnotationSession implements ToolHistory {
         }
       }
       final destination = staging == null ? path : '${staging.path}/saved.pdf';
-      final result = await engine.save(document, destination);
-      if (result case SaveFailed(:final reason)) throw StateError(reason.name);
+      await _saveEngine(destination);
       final identity = await documentIdentity(destination);
       await platform?.writeBack(location, destination);
       final persisted = <(int, String), Annotation>{};
@@ -598,6 +859,9 @@ final class AnnotationSession implements ToolHistory {
       _editedPages.clear();
       _savedBefore.addAll(persisted);
       _savedIds.addAll(_engineIds);
+      _diskOutline = _settledOutline = _engineOutline;
+      _diskOutlineIds = _engineOutlineIds;
+      _journalOutlineIds.clear();
       _identity = identity;
       _history.markSaved();
       _dirty = false;
@@ -620,6 +884,44 @@ final class AnnotationSession implements ToolHistory {
     }
   }
 
+  Future<void> _saveEngine(String destination) async {
+    switch (await engine.save(document, destination)) {
+      case SaveFailed(:final reason):
+        throw StateError(reason.name);
+      case Saved(outline: OutlineSave.written):
+        if (_pendingOutline case final tree?) {
+          _engineOutline = tree;
+          _engineOutlineIds = savedOutlineIds(tree);
+        }
+        _pendingOutline = null;
+      case Saved(outline: OutlineSave.refused):
+        _pendingOutline = null;
+        if (_outlineDisabled) return;
+        _outlineDisabled = true;
+        _outline.value = _engineOutline;
+        onOutlineRefused?.call();
+        await _dropRefusedOutline();
+        await _settleIfSaved();
+      case Saved():
+        break;
+    }
+  }
+
+  Future<void> _dropRefusedOutline() async {
+    final journal = await library.journalFor(documentId);
+    if (journal == null) return;
+    final commands = await library.journalCommands(journal);
+    await library.replaceJournal(_row, [
+      for (final command in commands) ?_withoutOutline(command),
+      // A previous copy may already contain outline edits that the
+      // original still needs for recovery.
+      if (!listEquals(_diskOutline, _engineOutline))
+        _journalCommand(
+          SetOutline(before: _diskOutline!, after: _engineOutline!),
+        ),
+    ]);
+  }
+
   /// Why Doxa must not or cannot write the document's file, if so
   /// (FR-FILE-010).
   Future<SaveRefusal?> _findRefusal() async {
@@ -639,7 +941,12 @@ final class AnnotationSession implements ToolHistory {
   /// changes: nothing is left to save or recover (FR-FILE-010).
   Future<String?> saveCopy() async {
     final platform = saf;
-    if (platform == null || cacheDirectory == null) return null;
+    if (platform == null ||
+        cacheDirectory == null ||
+        (_outline.value != null &&
+            (_copying || _inputInProgress || _restoring))) {
+      return null;
+    }
     Directory? staging;
     _copying = true;
     _timer?.cancel();
@@ -650,15 +957,23 @@ final class AnnotationSession implements ToolHistory {
       // The editing instance may hold only part of the changes.
       if (_syncError case final error?) throw error;
       final edits = _edits;
-      final journal = await library.journalFor(documentId);
-      final commands = journal == null
-          ? null
-          : await library.journalCommands(journal);
       staging = await Directory(await cacheDirectory!())
           .createTemp('annotation-copy-');
       final copy = '${staging.path}/copy.pdf';
-      final result = await engine.save(document, copy);
-      if (result case SaveFailed(:final reason)) throw StateError(reason.name);
+      // The paths change as soon as the engine saves, before the picker.
+      // Queue the write alongside edits so that none can use stale paths.
+      if (_outline.value != null && _inputInProgress) return null;
+      final writing = _pending.then((_) async {
+        if (_syncError case final error?) throw error;
+        await _saveEngine(copy);
+        final journal = await library.journalFor(documentId);
+        return journal == null ? null : library.journalCommands(journal);
+      });
+      _pending = _writingCopy = writing
+          .then<void>((_) {})
+          .catchError((Object _) {});
+      final commands = await writing;
+      _writingCopy = null;
       final uri = await platform.saveCopy(copy, displayName);
       if (uri != null &&
           commands != null &&
@@ -670,11 +985,13 @@ final class AnnotationSession implements ToolHistory {
         _copied = commands;
         _copiedInJournal = false;
         _history.markSaved();
+        _settledOutline = _engineOutline;
         _dirty = false;
         _saveChanges.notify();
       }
       return uri;
     } finally {
+      _writingCopy = null;
       _copying = false;
       _schedule();
       await staging?.delete(recursive: true);
@@ -708,6 +1025,7 @@ final class AnnotationSession implements ToolHistory {
     await _pending;
     _historyChanges.dispose();
     _saveChanges.dispose();
+    _outline.dispose();
   }
 }
 
