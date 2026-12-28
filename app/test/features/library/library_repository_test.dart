@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_pdf/features/library/document_identity.dart';
 import 'package:doxa_pdf/features/library/library_database.dart';
 import 'package:doxa_pdf/features/library/library_repository.dart';
@@ -108,6 +109,222 @@ void main() {
 
       expect(await library.watchBookmarks(removed.id).first, isEmpty);
       expect((await library.watchBookmarks(kept.id).first).single.pageIndex, 4);
+    });
+  });
+
+  group('page shifts (FR-NOTE-005, ADR-0019)', () {
+    NotePage notePage() =>
+        NotePage(width: 600, height: 800, style: NotePageStyle.blank);
+
+    test('bookmarks on neighbouring pages shift by 1 and by 2', () async {
+      final doc = await open('a');
+      for (var page = 0; page < 4; page++) {
+        await library.addBookmark(doc.id, page, name: 'Page $page');
+      }
+
+      final byOne = InsertPages(index: 0, pages: [notePage()]);
+      await library.shiftPages(doc.id, byOne.shiftPage);
+      var rows = await library.watchBookmarks(doc.id).first;
+      expect(rows.map((row) => (row.pageIndex, row.name)), [
+        (1, 'Page 0'),
+        (2, 'Page 1'),
+        (3, 'Page 2'),
+        (4, 'Page 3'),
+      ]);
+
+      await library.shiftPages(doc.id, byOne.inverse().shiftPage);
+      final byTwo = InsertPages(index: 0, pages: [notePage(), notePage()]);
+      await library.shiftPages(doc.id, byTwo.shiftPage);
+      rows = await library.watchBookmarks(doc.id).first;
+      expect(rows.map((row) => (row.pageIndex, row.name)), [
+        (2, 'Page 0'),
+        (3, 'Page 1'),
+        (4, 'Page 2'),
+        (5, 'Page 3'),
+      ]);
+    });
+
+    test('removing a bookmarked page deletes its bookmark only', () async {
+      final doc = await open('a');
+      for (var page = 0; page < 4; page++) {
+        await library.addBookmark(doc.id, page, name: 'Page $page');
+      }
+
+      final remove = RemovePages(index: 1, pages: [notePage()]);
+      await library.shiftPages(doc.id, remove.shiftPage);
+      final rows = await library.watchBookmarks(doc.id).first;
+      expect(rows.map((row) => (row.pageIndex, row.name)), [
+        (0, 'Page 0'),
+        (1, 'Page 2'),
+        (2, 'Page 3'),
+      ]);
+    });
+
+    test(
+      'insertion then removal gives back the same named bookmarks',
+      () async {
+        final doc = await open('a');
+        await library.addBookmark(doc.id, 0, name: 'Intro');
+        now = now.add(const Duration(minutes: 1));
+        await library.addBookmark(doc.id, 3, name: 'Conclusion');
+        final before = await library.watchBookmarks(doc.id).first;
+
+        final insert = InsertPages(index: 1, pages: [notePage(), notePage()]);
+        await library.shiftPages(doc.id, insert.shiftPage);
+        expect(
+          (await library.watchBookmarks(doc.id).first).map(
+            (row) => (row.pageIndex, row.name),
+          ),
+          [(0, 'Intro'), (5, 'Conclusion')],
+        );
+
+        await library.shiftPages(doc.id, insert.inverse().shiftPage);
+        final after = await library.watchBookmarks(doc.id).first;
+        expect(
+          after.map((row) => (row.pageIndex, row.name, row.createdAt)),
+          before.map((row) => (row.pageIndex, row.name, row.createdAt)),
+        );
+      },
+    );
+
+    test(
+      'the reading position moves with inserted and removed pages',
+      () async {
+        final doc = await open('a');
+        const at = (page: 2, x: 0.25, y: 0.75, zoom: 2.0, rightToLeft: true);
+        await library.saveState(doc.id, at, pageCount: 10);
+
+        final insert = InsertPages(index: 0, pages: [notePage()]);
+        await library.shiftPages(doc.id, insert.shiftPage);
+        expect((await library.documentById(doc.id))!.state, (
+          page: 3,
+          x: 0.25,
+          y: 0.75,
+          zoom: 2.0,
+          rightToLeft: true,
+        ));
+
+        await library.shiftPages(doc.id, insert.inverse().shiftPage);
+        expect((await library.documentById(doc.id))!.state, at);
+      },
+    );
+
+    test(
+      'a removed reading position goes to the previous page, or 0',
+      () async {
+        final doc = await open('a');
+        const at = (page: 3, x: 0.25, y: 0.75, zoom: 2.0, rightToLeft: true);
+        await library.saveState(doc.id, at, pageCount: 10);
+        final remove = RemovePages(index: 2, pages: [notePage(), notePage()]);
+        await library.shiftPages(doc.id, remove.shiftPage);
+        expect((await library.documentById(doc.id))!.state, (
+          page: 1,
+          x: 0.25,
+          y: 0.75,
+          zoom: 2.0,
+          rightToLeft: true,
+        ));
+
+        final first = await open('b', uri: 'content://books/b');
+        await library.saveState(first.id, (
+          page: 0,
+          x: 0.5,
+          y: 0.5,
+          zoom: 1.0,
+          rightToLeft: false,
+        ), pageCount: 5);
+        final removeFirst = RemovePages(index: 0, pages: [notePage()]);
+        await library.shiftPages(first.id, removeFirst.shiftPage);
+        expect((await library.documentById(first.id))!.state, (
+          page: 0,
+          x: 0.5,
+          y: 0.5,
+          zoom: 1.0,
+          rightToLeft: false,
+        ));
+      },
+    );
+
+    test('leaves other documents untouched', () async {
+      final a = await open('a', uri: 'content://books/a');
+      final b = await open('b', uri: 'content://books/b');
+      await library.addBookmark(a.id, 1, name: 'A');
+      await library.addBookmark(b.id, 1, name: 'B');
+      const stateB = (page: 1, x: 0.1, y: 0.2, zoom: 1.5, rightToLeft: true);
+      await library.saveState(a.id, (
+        page: 1,
+        x: 0.0,
+        y: 0.0,
+        zoom: 1.0,
+        rightToLeft: false,
+      ), pageCount: 5);
+      await library.saveState(b.id, stateB, pageCount: 5);
+
+      final insert = InsertPages(index: 0, pages: [notePage(), notePage()]);
+      await library.shiftPages(a.id, insert.shiftPage);
+
+      expect((await library.watchBookmarks(a.id).first).single.pageIndex, 3);
+      final bBookmarks = await library.watchBookmarks(b.id).first;
+      expect(bBookmarks.single.pageIndex, 1);
+      expect(bBookmarks.single.name, 'B');
+      expect((await library.documentById(b.id))!.state, stateB);
+    });
+
+    test('the bookmark stream emits the shifted state once', () async {
+      final doc = await open('a');
+      for (var page = 0; page < 4; page++) {
+        await library.addBookmark(doc.id, page, name: 'Page $page');
+      }
+      final seen = <List<(int, String?)>>[];
+      final subscription = library
+          .watchBookmarks(doc.id)
+          .listen(
+            (rows) =>
+                seen.add([for (final row in rows) (row.pageIndex, row.name)]),
+          );
+      addTearDown(subscription.cancel);
+      await pumpEventQueue();
+      expect(seen, [
+        [(0, 'Page 0'), (1, 'Page 1'), (2, 'Page 2'), (3, 'Page 3')],
+      ]);
+
+      final insert = InsertPages(index: 0, pages: [notePage()]);
+      await library.shiftPages(doc.id, insert.shiftPage);
+      await pumpEventQueue();
+      expect(seen, [
+        [(0, 'Page 0'), (1, 'Page 1'), (2, 'Page 2'), (3, 'Page 3')],
+        [(1, 'Page 0'), (2, 'Page 1'), (3, 'Page 2'), (4, 'Page 3')],
+      ]);
+    });
+
+    test('a shift that changes nothing writes nothing', () async {
+      final doc = await open('a');
+      await library.addBookmark(doc.id, 2, name: 'Two');
+      await library.saveState(doc.id, (
+        page: 1,
+        x: 0.5,
+        y: 0.5,
+        zoom: 1.0,
+        rightToLeft: false,
+      ));
+      var bookmarkEvents = 0;
+      var documentEvents = 0;
+      final bookmarksSubscription = library
+          .watchBookmarks(doc.id)
+          .listen((_) => bookmarkEvents++);
+      final recentsSubscription = library.watchRecents().listen(
+        (_) => documentEvents++,
+      );
+      addTearDown(bookmarksSubscription.cancel);
+      addTearDown(recentsSubscription.cancel);
+      await pumpEventQueue();
+      expect(bookmarkEvents, 1);
+      expect(documentEvents, 1);
+
+      await library.shiftPages(doc.id, (page) => page);
+      await pumpEventQueue();
+      expect(bookmarkEvents, 1);
+      expect(documentEvents, 1);
     });
   });
 

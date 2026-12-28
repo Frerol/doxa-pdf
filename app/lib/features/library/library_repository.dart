@@ -237,6 +237,65 @@ final class LibraryRepository implements PresetStore {
           ))
           .go();
 
+  /// Moves the bookmarks and saved reading position of [documentId] after
+  /// pages were inserted or removed in it (FR-NOTE-005, ADR-0019 decision 4).
+  /// Each page goes to `shift(page)`; a bookmark whose page was removed is
+  /// deleted, and a reading position whose page was removed moves to the
+  /// nearest page before it that exists, or 0, keeping its point in the page.
+  /// Call it after pages change in the open document, and with the inverse
+  /// shift when unsaved page changes are discarded.
+  Future<void> shiftPages(int documentId, int? Function(int page) shift) =>
+      _db.transaction(() async {
+        final document = await (_db.select(
+          _db.documents,
+        )..where((d) => d.id.equals(documentId))).getSingleOrNull();
+        if (document == null) return;
+
+        final bookmarks =
+            await (_db.select(_db.bookmarks)
+                  ..where((b) => b.documentId.equals(documentId))
+                  ..orderBy([(b) => OrderingTerm.asc(b.pageIndex)]))
+                .get();
+        final moved = <BookmarksCompanion>[];
+        var bookmarksChanged = false;
+        for (final bookmark in bookmarks) {
+          final page = shift(bookmark.pageIndex);
+          if (page != bookmark.pageIndex) bookmarksChanged = true;
+          if (page == null) continue;
+          moved.add(
+            BookmarksCompanion.insert(
+              documentId: documentId,
+              pageIndex: page,
+              name: Value(bookmark.name),
+              createdAt: bookmark.createdAt,
+            ),
+          );
+        }
+        if (bookmarksChanged) {
+          await (_db.delete(
+            _db.bookmarks,
+          )..where((b) => b.documentId.equals(documentId))).go();
+          await _db.batch((batch) => batch.insertAll(_db.bookmarks, moved));
+        }
+
+        int newPage(int page) {
+          final moved = shift(page);
+          if (moved != null) return moved;
+          for (var previous = page - 1; previous >= 0; previous--) {
+            final earlier = shift(previous);
+            if (earlier != null) return earlier;
+          }
+          return 0;
+        }
+
+        final page = newPage(document.page);
+        if (page != document.page) {
+          await (_db.update(_db.documents)
+                ..where((d) => d.id.equals(documentId)))
+              .write(DocumentsCompanion(page: Value(page)));
+        }
+      });
+
   /// Whether document [id] saves its annotations on its own; null follows
   /// the app's setting (#279).
   Future<void> setAutosave(int id, bool? autosave) =>
