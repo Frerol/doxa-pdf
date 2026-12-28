@@ -354,6 +354,52 @@ void main() {
     expect(controller.toDocument(focal).dy, closeTo(point.dy, 1e-6));
   });
 
+  for (final mode in [ReaderMode.continuous, ReaderMode.singlePage]) {
+    testReader('at fit width on a wide screen, a pinch out reaches the whole '
+        'page and a double tap goes back, ${mode.name} (#425)', (tester) async {
+      final (controller, _, _) = await openReader(
+        tester,
+        options: ReaderOptions(mode: mode),
+        fitMode: FitMode.width,
+      );
+      controller.resize(const Size(800, 600), 1);
+      controller.goToPage(10);
+      final width = controller.zoom;
+      Rect page() => controller.layout!.pageRect(10);
+      expect(controller.visibleRect.height, lessThan(page().height));
+
+      const focal = Offset(400, 300);
+      controller.zoomAround(0.01, controller.toDocument(focal), focal);
+      expect(controller.zoom, lessThan(width));
+      expect(
+        controller.visibleRect.height,
+        greaterThanOrEqualTo(page().height - 1e-6),
+      );
+      expect(controller.zoom, closeTo(controller.lowestZoom, 1e-9));
+      if (mode == ReaderMode.singlePage) {
+        expect(controller.currentPage, 10);
+        expect(controller.visibleRect.center.dx, closeTo(page().center.dx, .1));
+        for (final other in [9, 11]) {
+          expect(
+            controller.visibleRect
+                .deflate(1e-6)
+                .overlaps(controller.layout!.pageRect(other)),
+            isFalse,
+          );
+        }
+      }
+
+      // Turned upright, the page is not left smaller than the screen allows.
+      controller.resize(const Size(600, 800), 1);
+      expect(controller.zoom, greaterThanOrEqualTo(controller.lowestZoom));
+
+      controller.resize(const Size(800, 600), 1);
+      controller.smartZoom(focal);
+      expect(controller.atFit, isTrue);
+      expect(controller.zoom, closeTo(width, 1e-9));
+    });
+  }
+
   testReader('the zoom-out setting lifts and restores the floor (#120)', (
     tester,
   ) async {

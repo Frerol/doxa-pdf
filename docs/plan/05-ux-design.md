@@ -160,8 +160,8 @@ Each point below is the target for alpha 1 unless it names a feature that is not
 **Zoom**
 - No zoom buttons, percentage or slider in the bars. **Pinch** zooms freely.
 - **Double tap** toggles between fit and about 2.5× around the tapped point.
-- **Fit page** or **fit width** is a setting (Settings → Viewing), default fit width (#120). Pinching out stops at the chosen fit unless
-  **Zoom out past the fit** is on. **Keep zoom when turning pages** is a setting, on by default.
+- **Fit page** or **fit width** is a setting (Settings → Viewing), default fit width (#120). Pinching out stops when the whole page is on the
+  screen, with either fit (maintainer decision 2026-12-28, #425), unless **Zoom out past the fit** is on. A double tap goes back to the chosen fit. **Keep zoom when turning pages** is a setting, on by default.
 - Desktop keeps its keyboard zoom shortcuts (§4).
 
 **Side panel** (bookmarks, contents, annotations)
