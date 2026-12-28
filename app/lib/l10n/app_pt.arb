@@ -456,5 +456,13 @@
   "stampNewAdd": "Adicionar",
   "stampTextUnsupported": "Carimbos aceitam só letras latinas, algarismos e símbolos comuns.",
   "stampDelete": "Excluir “{text}”",
-  "searchShowResults": "Todos os resultados"
+  "searchShowResults": "Todos os resultados",
+  "textBoxFont": "Fonte",
+  "textBoxFontSize": "Tamanho da fonte",
+  "textBoxBackground": "Fundo",
+  "textBoxFontSans": "Sem serifa",
+  "textBoxFontSerif": "Com serifa",
+  "textBoxFontMono": "Monoespaçada",
+  "textBoxSystemFonts": "Fontes do sistema",
+  "textBoxFontMissing": "Não disponível neste dispositivo"
 }

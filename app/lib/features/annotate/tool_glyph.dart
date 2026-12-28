@@ -34,6 +34,7 @@ class ToolGlyph extends StatelessWidget {
     this.colour,
     this.background,
     this.size,
+    this.textBoxFill,
   });
 
   final AnnotationTool tool;
@@ -45,6 +46,7 @@ class ToolGlyph extends StatelessWidget {
   /// surface when null.
   final Color? background;
   final double? size;
+  final Color? textBoxFill;
 
   /// How much larger than the icon size the glyph's box is: room for the
   /// mark under a pen, with the pen itself at the icon size.
@@ -62,6 +64,7 @@ class ToolGlyph extends StatelessWidget {
         foreground: foreground,
         colour: colour ?? foreground,
         background: background ?? Theme.of(context).colorScheme.surface,
+        textBoxFill: textBoxFill,
         textStyle: DefaultTextStyle.of(context).style,
       ),
     );
@@ -98,6 +101,7 @@ class ToolGlyphPainter extends CustomPainter {
     required this.colour,
     required this.background,
     this.textStyle = const TextStyle(),
+    this.textBoxFill,
   });
 
   final AnnotationTool tool;
@@ -105,6 +109,7 @@ class ToolGlyphPainter extends CustomPainter {
   final Color colour;
   final Color background;
   final TextStyle textStyle;
+  final Color? textBoxFill;
 
   /// The colour of the letter A on the smart highlighter's band: the
   /// foreground when it reads well on the band, else dark or white,
@@ -147,7 +152,7 @@ class ToolGlyphPainter extends CustomPainter {
         _centred(canvas, TablerIconsFilled.message, s, colour);
         if (outlined) _centred(canvas, TablerIcons.message, s, foreground);
       case AnnotationTool.textBox:
-        _centred(canvas, TablerIcons.textSize, s, foreground);
+        _paintTextBox(canvas, s);
       case AnnotationTool.stamp:
         _centred(canvas, TablerIcons.rubberStamp, s, foreground);
       case AnnotationTool.shape:
@@ -172,6 +177,56 @@ class ToolGlyphPainter extends CustomPainter {
     final side = _iconSize(s);
     final inset = (s - side) / 2;
     _icon(canvas, icon, side, color, Offset(inset, inset));
+  }
+
+  void _paintTextBox(Canvas canvas, double side) {
+    final fill = textBoxFill;
+    if (fill != null) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(0, 0, side, side),
+          Radius.circular(side / 6),
+        ),
+        Paint()..color = fill,
+      );
+    }
+    final backdrop = fill == null
+        ? background
+        : Color.alphaBlend(fill, background);
+    final visible = Color.alphaBlend(colour, backdrop);
+    final style = TextStyle(
+      fontSize: side * 0.72,
+      fontWeight: FontWeight.w700,
+      height: 1,
+    );
+    void letter(TextStyle style) {
+      final painter = TextPainter(
+        text: TextSpan(text: 'A', style: style),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      painter.paint(
+        canvas,
+        Offset((side - painter.width) / 2, (side - painter.height) / 2),
+      );
+      painter.dispose();
+    }
+
+    if (contrastRatio(visible, backdrop) < minimumLetterContrast) {
+      final outline =
+          contrastRatio(_darkLetter, backdrop) >
+              contrastRatio(_lightLetter, backdrop)
+          ? _darkLetter
+          : _lightLetter;
+      letter(
+        style.copyWith(
+          foreground: Paint()
+            ..color = outline
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = side / 14,
+        ),
+      );
+    }
+    letter(style.copyWith(color: colour));
   }
 
   void _paintMarkup(Canvas canvas, double s) {
@@ -341,5 +396,6 @@ class ToolGlyphPainter extends CustomPainter {
       old.foreground != foreground ||
       old.colour != colour ||
       old.background != background ||
+      old.textBoxFill != textBoxFill ||
       old.textStyle != textStyle;
 }

@@ -913,6 +913,18 @@ class _PresetButton extends StatelessWidget {
                         painter: ShapePreviewPainter.of(preset),
                       ),
                     )
+                  : tool == AnnotationTool.textBox
+                  ? ToolGlyph(
+                      key: ValueKey('preset-dot-${tool.name}-$index'),
+                      tool: tool,
+                      size: 22,
+                      colour: preset.color.withValues(alpha: preset.opacity),
+                      textBoxFill: preset.fill == null
+                          ? null
+                          : Color(preset.fill!)
+                                .withValues(alpha: preset.opacity),
+                      background: colours.surfaceContainer,
+                    )
                   : Container(
                       key: ValueKey('preset-dot-${tool.name}-$index'),
                       width: dot,

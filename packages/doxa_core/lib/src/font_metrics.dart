@@ -34,51 +34,10 @@ final class FontMetrics {
   /// font; hostile offsets and counts are checked before any read.
   static FontMetrics parse(Uint8List bytes) {
     final d = _SafeData(bytes);
-    if (d.length < 4) throw const FormatException('Font is too short');
+    return _parse(d, _fontTables(d));
+  }
 
-    var offset = 0;
-    if (d.u32(0) == _ttcfTag) {
-      if (d.length < 16) {
-        throw const FormatException('Truncated font collection');
-      }
-      final version = d.u32(4);
-      if (version != 0x00010000 && version != 0x00020000) {
-        throw const FormatException('Unknown font collection version');
-      }
-      final numFonts = d.u32(8);
-      if (numFonts == 0 || numFonts > (d.length - 12) ~/ 4) {
-        throw const FormatException('Invalid font collection count');
-      }
-      offset = d.u32(12);
-    }
-
-    if (offset > d.length - 12) {
-      throw const FormatException('Truncated sfnt header');
-    }
-    final sfnt = d.u32(offset);
-    if (sfnt != _trueTypeTag &&
-        sfnt != _ottoTag &&
-        sfnt != _trueTag &&
-        sfnt != _typ1Tag) {
-      throw const FormatException('Unknown sfnt version');
-    }
-    final numTables = d.u16(offset + 4);
-    if (numTables > (d.length - offset - 12) ~/ 16) {
-      throw const FormatException('Truncated table directory');
-    }
-
-    final tables = <int, _Span>{};
-    for (var i = 0; i < numTables; i++) {
-      final record = offset + 12 + 16 * i;
-      final tag = d.u32(record);
-      final tableOffset = d.u32(record + 8);
-      final tableLength = d.u32(record + 12);
-      if (tableOffset > d.length || tableLength > d.length - tableOffset) {
-        throw const FormatException('Table outside font data');
-      }
-      tables[tag] = _Span(tableOffset, tableLength);
-    }
-
+  static FontMetrics _parse(_SafeData d, Map<int, _Span> tables) {
     _Span requireTable(int tag) {
       final span = tables[tag];
       if (span == null) throw const FormatException('Missing font table');
@@ -160,6 +119,39 @@ final class FontMetrics {
     );
   }
 
+  /// The family of an upright regular face with Latin letters, or null
+  /// when unsuitable. Collections are excluded because the two renderers
+  /// must agree on which face to use.
+  static String? regularFamily(Uint8List bytes) {
+    try {
+      final d = _SafeData(bytes);
+      final tables = _fontTables(d, collections: false);
+      final head = tables[_headTag];
+      final os2 = tables[0x4F532F32]; // OS/2
+      final name = tables[0x6E616D65];
+      if (head == null ||
+          head.length < 54 ||
+          os2 == null ||
+          os2.length < 64 ||
+          name == null ||
+          d.u16(head.offset + 44) & 3 != 0 ||
+          d.u16(os2.offset + 4) != 400 ||
+          d.u16(os2.offset + 62) & 0x221 != 0) {
+        return null;
+      }
+      final variations = tables[0x66766172]; // fvar
+      if (variations != null && !_regularDefault(d, variations)) return null;
+      final metrics = _parse(d, tables);
+      // A symbol font can map individual Latin code points to symbols.
+      for (var letter = 0x41; letter <= 0x5A; letter++) {
+        if (!metrics.has(letter) || !metrics.has(letter + 32)) return null;
+      }
+      return _familyName(d, name);
+    } on FormatException {
+      return null;
+    }
+  }
+
   /// Advance width of [rune] as a fraction of the font size.
   ///
   /// Missing runes use the advance of glyph 0.
@@ -179,6 +171,130 @@ final class FontMetrics {
   bool has(int rune) => glyphIndex(rune) != 0;
 
   int get unitsPerEm => _unitsPerEm;
+}
+
+Map<int, _Span> _fontTables(_SafeData d, {bool collections = true}) {
+  if (d.length < 4) throw const FormatException('Font is too short');
+
+  var offset = 0;
+  if (d.u32(0) == _ttcfTag) {
+    if (!collections) throw const FormatException('Font collection');
+    if (d.length < 16) {
+      throw const FormatException('Truncated font collection');
+    }
+    final version = d.u32(4);
+    if (version != 0x00010000 && version != 0x00020000) {
+      throw const FormatException('Unknown font collection version');
+    }
+    final numFonts = d.u32(8);
+    if (numFonts == 0 || numFonts > (d.length - 12) ~/ 4) {
+      throw const FormatException('Invalid font collection count');
+    }
+    offset = d.u32(12);
+  }
+
+  if (offset > d.length - 12) {
+    throw const FormatException('Truncated sfnt header');
+  }
+  final sfnt = d.u32(offset);
+  if (sfnt != _trueTypeTag &&
+      sfnt != _ottoTag &&
+      sfnt != _trueTag &&
+      sfnt != _typ1Tag) {
+    throw const FormatException('Unknown sfnt version');
+  }
+  final numTables = d.u16(offset + 4);
+  if (numTables > (d.length - offset - 12) ~/ 16) {
+    throw const FormatException('Truncated table directory');
+  }
+
+  final tables = <int, _Span>{};
+  for (var i = 0; i < numTables; i++) {
+    final record = offset + 12 + 16 * i;
+    final tag = d.u32(record);
+    final tableOffset = d.u32(record + 8);
+    final tableLength = d.u32(record + 12);
+    if (tableOffset > d.length || tableLength > d.length - tableOffset) {
+      throw const FormatException('Table outside font data');
+    }
+    tables[tag] = _Span(tableOffset, tableLength);
+  }
+
+  return tables;
+}
+
+// OpenType fvar: axis defaults are signed 16.16 values.
+bool _regularDefault(_SafeData d, _Span table) {
+  final base = table.offset;
+  if (table.length < 16 || d.u32(base) != 0x00010000) return false;
+  final start = d.u16(base + 4);
+  final count = d.u16(base + 8);
+  final size = d.u16(base + 10);
+  if (start < 16 ||
+      start > table.length ||
+      size < 20 ||
+      count > (table.length - start) ~/ size) {
+    return false;
+  }
+  for (var i = 0; i < count; i++) {
+    final axis = base + start + i * size;
+    final tag = d.u32(axis);
+    final value = d.u32(axis + 8);
+    if ((tag == 0x77676874 && value != 400 << 16) || // wght
+        ((tag == 0x6974616C || tag == 0x736C6E74) && value != 0)) {
+      // ital, slnt
+      return false;
+    }
+  }
+  return true;
+}
+
+// OpenType name: prefer typographic family (16) over legacy family (1),
+// and the English Windows record over other Unicode records of that kind.
+String? _familyName(_SafeData d, _Span table) {
+  final base = table.offset;
+  if (table.length < 6 || d.u16(base) > 1) return null;
+  final count = d.u16(base + 2);
+  final storage = d.u16(base + 4);
+  if (storage < 6 + count * 12 || storage > table.length) return null;
+  String? family;
+  var best = 0;
+  for (var i = 0; i < count; i++) {
+    final record = base + 6 + i * 12;
+    final platform = d.u16(record);
+    final encoding = d.u16(record + 2);
+    final name = d.u16(record + 6);
+    final windows = platform == 3 && (encoding == 1 || encoding == 10);
+    if ((!windows && platform != 0) || (name != 1 && name != 16)) continue;
+    final english = windows && d.u16(record + 4) & 0x3FF == 9;
+    final rank = (name == 16 ? 3 : 1) + (english ? 1 : 0);
+    if (rank <= best) continue;
+    final length = d.u16(record + 8);
+    final start = storage + d.u16(record + 10);
+    if (length == 0 ||
+        length.isOdd ||
+        length > 512 ||
+        start + length > table.length) {
+      continue;
+    }
+    final value = String.fromCharCodes([
+      for (var j = 0; j < length; j += 2) d.u16(base + start + j),
+    ]).trim();
+    if (value.isEmpty ||
+        value.runes.any(
+          (rune) =>
+              rune < 32 ||
+              (rune >= 0x7F && rune <= 0x9F) ||
+              rune == 0xFFFD ||
+              (rune >= 0x202A && rune <= 0x202E) ||
+              (rune >= 0x2066 && rune <= 0x2069),
+        )) {
+      continue;
+    }
+    family = value;
+    best = rank;
+  }
+  return family;
 }
 
 final class _SafeData {

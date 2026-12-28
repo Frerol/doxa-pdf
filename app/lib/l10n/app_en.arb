@@ -1645,5 +1645,37 @@
   "searchShowResults": "All results",
   "@searchShowResults": {
     "description": "Tooltip of the search bar's button that opens the list of results with their snippets (FR-TEXT-003)."
+  },
+  "textBoxFont": "Font",
+  "@textBoxFont": {
+    "description": "Label and picker title for the text box font."
+  },
+  "textBoxFontSize": "Font size",
+  "@textBoxFontSize": {
+    "description": "Label for the text box font size in points."
+  },
+  "textBoxBackground": "Background",
+  "@textBoxBackground": {
+    "description": "Label for the text box background colour."
+  },
+  "textBoxFontSans": "Sans serif",
+  "@textBoxFontSans": {
+    "description": "Name of the bundled sans serif text box font."
+  },
+  "textBoxFontSerif": "Serif",
+  "@textBoxFontSerif": {
+    "description": "Name of the bundled serif text box font."
+  },
+  "textBoxFontMono": "Monospace",
+  "@textBoxFontMono": {
+    "description": "Name of the bundled monospaced text box font."
+  },
+  "textBoxSystemFonts": "System fonts",
+  "@textBoxSystemFonts": {
+    "description": "Heading above the available system font families."
+  },
+  "textBoxFontMissing": "Not on this device",
+  "@textBoxFontMissing": {
+    "description": "Status shown below the name of an unavailable font."
   }
 }

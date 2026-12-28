@@ -19,7 +19,11 @@ import 'shape_preview.dart';
 import 'stamp_input.dart' show stampSymbolSide, stampTextHeight;
 import 'stamp_preview.dart';
 import 'stamp_text_dialog.dart';
+import 'text_box_fonts.dart';
+import 'text_font.dart';
 import 'tool_glyph.dart' show swatchBorder;
+
+part 'text_box_style_controls.dart';
 
 /// The study palette for highlights, or colours for lines and handwriting.
 List<int> presetSwatchesFor({required bool highlights}) =>
@@ -158,17 +162,39 @@ class PresetStylePanel extends StatelessWidget {
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(14),
-                    child: CustomPaint(
-                      painter: PresetPreviewPainter(
-                        tool: tool,
-                        preset: preset,
-                        sample: l10n.toolStyleSample,
-                        stampText: stampChoiceText(l10n, preset.stamp),
-                      ),
-                    ),
+                    child: tool == AnnotationTool.textBox
+                        ? _TextBoxPreview(
+                            fonts: tools.fonts,
+                            family: preset.font,
+                            size: preset.fontSize,
+                            colour: preset.color,
+                            fill: preset.fill,
+                            opacity: preset.opacity,
+                          )
+                        : CustomPaint(
+                            painter: PresetPreviewPainter(
+                              tool: tool,
+                              preset: preset,
+                              sample: l10n.toolStyleSample,
+                              stampText: stampChoiceText(l10n, preset.stamp),
+                            ),
+                          ),
                   ),
                 ),
               ),
+              if (tool == AnnotationTool.textBox)
+                TextBoxStyleControls(
+                  fonts: tools.fonts,
+                  font: preset.font,
+                  fontSize: preset.fontSize,
+                  fill: preset.fill,
+                  labels: tools.colourLabels,
+                  onFontChanged: (font) => update(preset.copyWith(font: font)),
+                  onFontSizeChanged: (size) =>
+                      update(preset.copyWith(fontSize: size)),
+                  onFillChanged: (fill) =>
+                      update(preset.copyWith(fill: () => fill)),
+                ),
               if (tool.hasColour)
                 StyleColourSection(
                   highlights: tool.highlights,
@@ -524,8 +550,10 @@ class StyleFillSection extends StatelessWidget {
     required this.onPick,
     this.labels,
     this.keyPrefix = 'shape-fill-',
+    this.title,
   });
 
+  final String? title;
   final int? fill;
   final ValueChanged<int?> onPick;
   final StudyColourLabels? labels;
@@ -538,7 +566,10 @@ class StyleFillSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 16),
-        Text(l10n.toolStyleFill, style: Theme.of(context).textTheme.labelLarge),
+        Text(
+          title ?? l10n.toolStyleFill,
+          style: Theme.of(context).textTheme.labelLarge,
+        ),
         const SizedBox(height: 8),
         Wrap(
           children: [
@@ -571,7 +602,7 @@ class StyleValueSlider extends StatefulWidget {
     required this.onChanged,
     this.keyPrefix = '',
     this.commitOnRelease = false,
-  }) : _width = true;
+  }) : _kind = _StyleValue.width;
 
   const StyleValueSlider.opacity({
     super.key,
@@ -580,47 +611,67 @@ class StyleValueSlider extends StatefulWidget {
     this.keyPrefix = '',
     this.commitOnRelease = false,
   }) : range = (min: 0.1, max: 1.0),
-       _width = false;
+       _kind = _StyleValue.opacity;
+
+  const StyleValueSlider.fontSize({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.commitOnRelease = false,
+  }) : range = (min: ToolPreset.minFontSize, max: ToolPreset.maxFontSize),
+       keyPrefix = '',
+       _kind = _StyleValue.fontSize;
 
   final double value;
   final ({double min, double max}) range;
   final ValueChanged<double> onChanged;
   final String keyPrefix;
   final bool commitOnRelease;
-  final bool _width;
+  final _StyleValue _kind;
 
   @override
   State<StyleValueSlider> createState() => _StyleValueSliderState();
 }
 
+enum _StyleValue { width, opacity, fontSize }
+
 class _StyleValueSliderState extends State<StyleValueSlider> {
   // Selection edits keep the drag local until it becomes one undo step.
   double? _draft;
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
     final value = _draft ?? widget.value;
-    final width = widget._width;
+    final kind = widget._kind;
+    final opacity = kind == _StyleValue.opacity;
     final formatted = value == value.roundToDouble()
         ? value.toStringAsFixed(0)
         : value.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
     return Column(
       children: [
-        SizedBox(height: width ? 16 : 8),
+        SizedBox(height: opacity ? 8 : 16),
         Row(
           children: [
             Expanded(
-              child: Text(
-                width ? l10n.toolStyleWidth : l10n.toolStyleOpacity,
-                style: text.labelLarge,
-              ),
+              child: Text(switch (kind) {
+                _StyleValue.width => l10n.toolStyleWidth,
+                _StyleValue.opacity => l10n.toolStyleOpacity,
+                _StyleValue.fontSize => l10n.textBoxFontSize,
+              }, style: text.labelLarge),
             ),
             Text(
-              width
-                  ? l10n.toolStyleWidthValue(formatted)
-                  : '${(value * 100).round()} %',
+              opacity
+                  ? '${(value * 100).round()} %'
+                  : l10n.toolStyleWidthValue(formatted),
               style: text.bodyMedium?.copyWith(
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -628,14 +679,30 @@ class _StyleValueSliderState extends State<StyleValueSlider> {
           ],
         ),
         Slider(
-          key: ValueKey('${widget.keyPrefix}${width ? 'width' : 'opacity'}'),
+          key: ValueKey('${widget.keyPrefix}${kind.name}'),
+          focusNode: kind == _StyleValue.fontSize ? _focus : null,
+          onChangeStart: kind == _StyleValue.fontSize
+              ? (_) => _focus.requestFocus()
+              : null,
+          semanticFormatterCallback: kind == _StyleValue.fontSize
+              ? (size) => l10n.toolStyleWidthValue(size.round().toString())
+              : null,
           value: value.clamp(widget.range.min, widget.range.max),
           min: widget.range.min,
           max: widget.range.max,
-          divisions: width ? null : 18,
-          label: width ? formatted : null,
+          divisions: switch (kind) {
+            _StyleValue.width => null,
+            _StyleValue.opacity => 18,
+            _StyleValue.fontSize =>
+              (widget.range.max - widget.range.min).round(),
+          },
+          label: opacity ? null : formatted,
           onChanged: (value) {
-            final next = width ? (value * 4).roundToDouble() / 4 : value;
+            final next = switch (kind) {
+              _StyleValue.width => (value * 4).roundToDouble() / 4,
+              _StyleValue.opacity => value,
+              _StyleValue.fontSize => value.roundToDouble(),
+            };
             if (widget.commitOnRelease) {
               setState(() => _draft = next);
             } else {
