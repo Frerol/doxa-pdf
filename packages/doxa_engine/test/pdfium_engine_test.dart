@@ -57,6 +57,56 @@ void main() {
     },
   );
 
+  test(
+    'FR-BOOK-003 a second outline save uses paths from the first save',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('doxa-outline-engine-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File(corpus('navigation.pdf'))
+          .copySync('${dir.path}/outline.pdf');
+      final opened = await engine.open(FileSource(file.path)) as DocumentOpened;
+      addTearDown(() => engine.close(opened.handle));
+      final first = OutlineItem(id: '0', title: 'Moved', children: []);
+      final added = OutlineItem(
+        id: OutlineItem.newId(),
+        title: 'Parent',
+        children: [first],
+      );
+      await engine.setOutline(opened.handle, const [
+        OutlineEntry(
+          title: 'Parent',
+          children: [
+            OutlineEntry(source: [0], title: 'Moved'),
+          ],
+        ),
+      ]);
+      expect(
+        (await engine.save(opened.handle, file.path) as Saved).outline,
+        OutlineSave.written,
+      );
+
+      final paths = savedOutlineIds([added]);
+      await engine.setOutline(opened.handle, [
+        OutlineEntry(
+          source: paths[first.id]!.split('.').map(int.parse).toList(),
+          title: 'Final',
+        ),
+      ]);
+      expect(
+        (await engine.save(opened.handle, file.path) as Saved).outline,
+        OutlineSave.written,
+      );
+
+      final reopened =
+          await engine.open(FileSource(file.path)) as DocumentOpened;
+      addTearDown(() => engine.close(reopened.handle));
+      final finalEntry = (await engine.outline(reopened.handle)).single;
+      expect(finalEntry.title, 'Final');
+      expect(finalEntry.children, isEmpty);
+      expect(finalEntry.target, isA<GoToTarget>());
+    },
+  );
+
   RenderRequest tile(
     DocumentHandle doc, {
     int page = 0,

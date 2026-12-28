@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import 'annotation_id.dart';
+import 'annotation_json.dart';
+
+typedef OutlineTarget = ({int page, double? x, double? y});
+
+/// An outline entry identified for the lifetime of an editing session.
+final class OutlineItem {
+  OutlineItem({
+    required this.id,
+    required this.title,
+    this.target,
+    this.open,
+    List<OutlineItem> children = const [],
+  }) : children = List.unmodifiable(children);
+
+  static String newId() => AnnotationId.generate();
+
+  final String id;
+  final String title;
+
+  /// Null preserves the destination of a source entry.
+  final OutlineTarget? target;
+
+  /// Null preserves the source's expansion state when it is unknown.
+  final bool? open;
+  final List<OutlineItem> children;
+
+  @override
+  bool operator ==(Object other) =>
+      other is OutlineItem &&
+      id == other.id &&
+      title == other.title &&
+      target == other.target &&
+      open == other.open &&
+      children.length == other.children.length &&
+      children.indexed.every((entry) => entry.$2 == other.children[entry.$1]);
+
+  @override
+  int get hashCode =>
+      Object.hash(id, title, target, open, Object.hashAll(children));
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'title': title,
+    'target': switch (target) {
+      final target? => {'page': target.page, 'x': target.x, 'y': target.y},
+      null => null,
+    },
+    'open': open,
+    'children': [for (final child in children) child.toJson()],
+  };
+
+  factory OutlineItem.fromJson(Object? json) {
+    final map = jsonMap(json, 'outline item');
+    final id = jsonField<String>(map, 'id');
+    if (id.isEmpty) throw const FormatException('Empty outline id');
+    OutlineTarget? target;
+    if (map['target'] case final value?) {
+      final fields = jsonMap(value, 'outline target');
+      final page = jsonField<int>(fields, 'page');
+      if (page < 0) throw const FormatException('Invalid outline page');
+      double? coordinate(String key) {
+        if (fields[key] == null) return null;
+        final number = jsonNumber(fields[key], key);
+        if (!number.isFinite) throw FormatException('Invalid outline $key');
+        return number;
+      }
+
+      target = (page: page, x: coordinate('x'), y: coordinate('y'));
+    }
+    return OutlineItem(
+      id: id,
+      title: jsonField<String>(map, 'title'),
+      target: target,
+      open: jsonField<bool?>(map, 'open'),
+      children: [
+        for (final child in jsonField<List<Object?>>(map, 'children'))
+          OutlineItem.fromJson(child),
+      ],
+    );
+  }
+}
+
+/// The paths that identify these entries after the tree is written.
+Map<String, String> savedOutlineIds(List<OutlineItem> tree) {
+  final paths = <String, String>{};
+  void visit(List<OutlineItem> items, String prefix) {
+    for (final (index, item) in items.indexed) {
+      final path = '$prefix$index';
+      paths[item.id] = path;
+      visit(item.children, '$path.');
+    }
+  }
+
+  visit(tree, '');
+  return paths;
+}
+
+/// Rewrites session ids for replay against a saved file. Share [freshId]
+/// across snapshots that must agree on the ids of entries absent on disk.
+List<OutlineItem> rewriteOutlineIds(
+  List<OutlineItem> tree,
+  Map<String, String> paths, {
+  String Function(String)? freshId,
+}) {
+  final generated = <String, String>{};
+  OutlineItem rewrite(OutlineItem item) => OutlineItem(
+    id:
+        paths[item.id] ??
+        generated.putIfAbsent(
+          item.id,
+          () => freshId?.call(item.id) ?? OutlineItem.newId(),
+        ),
+    title: item.title,
+    target: item.target,
+    open: item.open,
+    children: item.children.map(rewrite).toList(),
+  );
+  return tree.map(rewrite).toList();
+}

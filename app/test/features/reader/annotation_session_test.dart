@@ -38,10 +38,12 @@ TextMarkup _highlight(String id) {
 FakePdfEngine _fake([
   List<Annotation> annotations = const [],
   int signatures = 0,
+  List<OutlineNode> outline = const [],
 ]) => FakePdfEngine({
   _source.path: FakeDocument(
     pages: [FakePage(annotations: annotations)],
     signatureCount: signatures,
+    outline: outline,
   ),
 });
 
@@ -75,6 +77,25 @@ class _ObservedEngine implements PdfEngine {
   Future<void> Function()? beforeAdd;
   List<Annotation> Function(List<Annotation>)? normalize;
   Future<SaveResult> Function(String)? saveFile;
+  bool encrypted = false;
+
+  @override
+  Future<List<OutlineNode>> outline(DocumentHandle document) =>
+      fake.outline(document);
+
+  @override
+  Future<void> setOutline(
+    DocumentHandle document,
+    List<OutlineEntry>? entries,
+  ) {
+    if (encrypted && entries != null) {
+      throw const PdfEngineException(
+        EngineErrorKind.unsupportedEdit,
+        'Encrypted',
+      );
+    }
+    return fake.setOutline(document, entries);
+  }
 
   @override
   Future<void> addAnnotations(
@@ -130,6 +151,7 @@ Future<AnnotationSession> _session(
   PdfSaves? saf,
   String? cache,
   bool Function(SaveRefusal)? onSaveRefused,
+  void Function()? onOutlineRefused,
 }) async {
   final opened = await engine.fake.open(_source) as DocumentOpened;
   final session = AnnotationSession(
@@ -164,6 +186,7 @@ Future<AnnotationSession> _session(
     saf: saf,
     cacheDirectory: cache == null ? null : () async => cache,
     onSaveRefused: onSaveRefused,
+    onOutlineRefused: onOutlineRefused,
   );
   if (watchFile) await session.watchFile();
   await session.preparePage(0);
@@ -230,6 +253,184 @@ void main() {
     await db.close();
     await directory.delete(recursive: true);
   });
+
+  const originalOutline = [
+    OutlineNode(title: 'First', target: GoToTarget(PdfDestination(0, y: 30))),
+    OutlineNode(title: 'Second'),
+  ];
+
+  test(
+    'FR-BOOK-003 undo and redo sync the outline and settle at the file',
+    () async {
+      final row = await _record(library, _source.path);
+      final engine = _ObservedEngine(_fake([], 0, originalOutline));
+      final session = await _session(library, row, engine, path: _source.path);
+      expect(session.outline.value, isNull);
+      await session.loadOutline();
+      final original = session.outline.value!;
+      final after = original.reversed.toList();
+      await session.setOutline(after);
+      expect(session.outline.value, after);
+      await session.undo();
+      expect(session.outline.value, original);
+      expect(engine.fake.setOutlineLog.last.$2, isNull);
+      expect(session.hasUnsavedChanges, isFalse);
+      expect(await library.journalFor(row.id), isNull);
+      await session.redo();
+      expect(session.outline.value, after);
+      expect(engine.fake.setOutlineLog.last.$2!.first.source, [1]);
+      await session.setOutline(original);
+      expect(engine.fake.setOutlineLog.last.$2, isNull);
+      expect(session.hasUnsavedChanges, isFalse);
+      expect(await library.journalFor(row.id), isNull);
+    },
+  );
+
+  for (final copy in [false, true]) {
+    test(
+      'FR-BOOK-003 uses the new source paths after saving ${copy ? 'a copy' : 'in place'}',
+      () async {
+        final path = '${directory.path}/book.pdf';
+        final row = await _record(library, path);
+        final engine = _ObservedEngine(_fake([], 0, originalOutline))
+          ..saveFile = (path) async {
+            await File(path).writeAsString('saved');
+            return const Saved(5, outline: OutlineSave.written);
+          };
+        final session = await _session(
+          library,
+          row,
+          engine,
+          path: path,
+          saf: copy ? _Saves(writable: false) : null,
+          cache: directory.path,
+        );
+        await session.loadOutline();
+        final original = session.outline.value!;
+        await session.setOutline([original.last]);
+        if (copy) {
+          expect(await session.saveCopy(), isNotNull);
+        } else {
+          expect(await session.save(), isTrue);
+        }
+        expect(session.outline.value, [original.last]);
+        await session.undo();
+        final entries = engine.fake.setOutlineLog.last.$2!;
+        expect(entries.first.source, isNull);
+        expect(entries.first.title, 'First');
+        expect(entries.first.destination, const PdfDestination(0, y: 30));
+        expect(entries.last.source, [0]);
+
+        final journal = (await library.journalFor(row.id))!;
+        final commands = await library.journalCommands(journal);
+        final last = commands.last as SetOutline;
+        expect(last.before.single.id, copy ? '1' : '0');
+        expect(
+          last.after.first.id,
+          copy ? '0' : isNot(matches(RegExp(r'^\d+$'))),
+        );
+      },
+    );
+  }
+
+  test('FR-BOOK-003 restores the outline journal across a save and skips it on a changed file', () async {
+    final path = '${directory.path}/book.pdf';
+    final row = await _record(library, path);
+    final engine = _ObservedEngine(_fake([], 0, originalOutline))
+      ..saveFile = (path) async {
+        await File(path).writeAsString('saved');
+        return const Saved(5, outline: OutlineSave.written);
+      };
+    final before = await _session(library, row, engine, path: path);
+    await before.loadOutline();
+    final loaded = before.outline.value!;
+    final moved = loaded.reversed.toList();
+    await before.setOutline(moved);
+    expect(await before.save(), isTrue);
+    await before.setOutline([moved.first]);
+    final annotation = _highlight(DoxaMarker.newId());
+    await before.apply(AddAnnotations([annotation]));
+    final last = OutlineItem(id: OutlineItem.newId(), title: 'New', open: true);
+    await before.setOutline([moved.first, last]);
+    final journal = (await library.journalFor(row.id))!;
+    final after = await _session(
+      library,
+      row,
+      _ObservedEngine(_fake([], 0, originalOutline.reversed.toList())),
+      path: path,
+      identity: before.baseIdentity,
+    );
+    expect(await after.restore(journal), 0);
+    expect(after.outline.value!.map((item) => item.title), ['Second', 'New']);
+    expect(after.annotations.page(0).values, [annotation]);
+    final changed = await _session(
+      library,
+      row,
+      _ObservedEngine(_fake([], 0, originalOutline)),
+      path: path,
+      identity: 'external edit',
+    );
+    expect(await changed.restore((await library.journalFor(row.id))!), 2);
+    expect(changed.outline.value!.map((item) => item.title), [
+      'First',
+      'Second',
+    ]);
+    expect(changed.annotations.page(0).values, [annotation]);
+  });
+
+  test(
+    'FR-BOOK-003 refusal restores the saved outline and disables its edits',
+    () async {
+      final path = '${directory.path}/book.pdf';
+      final row = await _record(library, path);
+      final engine = _ObservedEngine(_fake([], 0, originalOutline))
+        ..saveFile = (path) async {
+          await File(path).writeAsString('saved');
+          return const Saved(5, outline: OutlineSave.refused);
+        };
+      var refused = 0;
+      final session = await _session(
+        library,
+        row,
+        engine,
+        path: path,
+        onOutlineRefused: () => refused++,
+      );
+      await session.loadOutline();
+      final original = session.outline.value!;
+      await session.setOutline([]);
+      expect(await session.save(), isTrue);
+      expect(session.outline.value, original);
+      expect(refused, 1);
+      await expectLater(session.setOutline([]), throwsStateError);
+      await session.undo();
+      await session.redo();
+      expect(session.outline.value, original);
+      expect(session.hasUnsavedChanges, isFalse);
+      final annotation = _highlight(DoxaMarker.newId());
+      await session.apply(AddAnnotations([annotation]));
+      expect(await session.save(), isTrue);
+      expect(session.annotations.page(0).values, [annotation]);
+      expect(refused, 1);
+    },
+  );
+
+  test(
+    'FR-BOOK-003 encrypted outline edits are rejected before recording',
+    () async {
+      final row = await _record(library, _source.path);
+      final engine = _ObservedEngine(_fake([], 0, originalOutline))
+        ..encrypted = true;
+      final session = await _session(library, row, engine, path: _source.path);
+      await expectLater(session.setOutline([]), throwsStateError);
+      expect(session.outline.value!.map((item) => item.title), [
+        'First',
+        'Second',
+      ]);
+      expect(session.canUndo, isFalse);
+      expect(await library.journalFor(row.id), isNull);
+    },
+  );
 
   test(
     'FR-SAVE-003 commits the journal before the engine receives the edit',
