@@ -462,10 +462,31 @@ final class AnnotationWriter {
           _setAreaAppearance(annot, markup);
           onAreaAppearance?.call(doc);
         }
+      } else if (markup.kind != MarkupKind.highlight &&
+          markupIsTurned(markup)) {
+        // Other readers draw it along its bounding box (ADR-0025). Last,
+        // for the same reason.
+        _setAppearance(annot, _linesStream(markup));
       }
     } finally {
       _pdf.FPDFPage_CloseAnnot(annot);
     }
+  }
+
+  /// The lines of [markup] as filled outlines.
+  static String _linesStream(TextMarkup markup) {
+    final out = StringBuffer(
+      '${appearanceState(markup.opacity)}'
+      '${_channels(markup.color ?? 0xFFFF00)} rg',
+    );
+    for (final outline in markupLineOutlines(markup)) {
+      for (final (i, p) in outline.indexed) {
+        out.write(' ${_num(p.x)} ${_num(p.y)} ${i == 0 ? 'm' : 'l'}');
+      }
+      out.write(' h');
+    }
+    out.write(' f');
+    return out.toString();
   }
 
   /// The appearance of an area highlight: its quads filled in its colour,

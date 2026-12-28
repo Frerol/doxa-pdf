@@ -16,6 +16,7 @@ export 'src/annotation_json.dart' show AnnotationJson;
 export 'src/annotation_review.dart';
 export 'src/font_metrics.dart';
 export 'src/geometry.dart';
+export 'src/markup_lines.dart';
 export 'src/markup_merge.dart';
 export 'src/markup_selection.dart';
 export 'src/note_page.dart';
