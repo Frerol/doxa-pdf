@@ -1,6 +1,6 @@
 # ADR-0024 — Area highlights multiply with the page
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer decision 2026-12-28)
 - **Date:** 2026-12-28
 - **Supersedes:** the Normal blend mode of [ADR-0016](0016-area-highlight-appearance.md); the rest of ADR-0016 and
   [ADR-0017](0017-area-highlight-rounded-corners.md) stands.
