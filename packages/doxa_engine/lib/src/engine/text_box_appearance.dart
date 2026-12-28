@@ -12,8 +12,16 @@ import '../api/types.dart';
 
 const textBoxKey = 'DoxaTextBox';
 
-/// How Doxa's own appearance streams start; the next line places the box.
-const textBoxStreamStart = '/GS gs\n';
+/// How Doxa's own appearance streams start: [appearanceState], then the
+/// line that places the box. Files from before 1.0.0-alpha.3 have the
+/// state in opaque boxes too.
+final textBoxPlacement = RegExp(r'^(?:/GS gs\n)?[-0-9. ]+ cm\n');
+
+/// What an appearance stream starts with to apply [opacity], on a line of
+/// its own. PDFium gives the stream its `/GS` resource only when the
+/// annotation is translucent; naming it in an opaque one is an error.
+String appearanceState(double opacity) =>
+    (opacity.clamp(0.0, 1.0) * 255).round() == 255 ? '' : '/GS gs\n';
 
 typedef TextBoxAppearance = ({
   PdfRect rect,
@@ -50,14 +58,14 @@ final class KeptTextBoxes {
     ({String defaultAppearance, String stream}) appearance,
   ) {
     final stream = appearance.stream;
-    final placed = stream.indexOf('\n', textBoxStreamStart.length);
-    if (placed < 0) return;
+    final placed = textBoxPlacement.firstMatch(stream);
+    if (placed == null) return;
     final key = _key(box);
     _kept
       ..remove(key)
       ..[key] = (
         defaultAppearance: appearance.defaultAppearance,
-        body: stream.substring(placed + 1),
+        body: stream.substring(placed.end),
       );
     if (_kept.length > _limit) _kept.remove(_kept.keys.first);
   }
@@ -70,7 +78,8 @@ final class KeptTextBoxes {
     return (
       rect: rect,
       stream:
-          '$textBoxStreamStart${_placement(rect, box.rotation)}\n${kept.body}',
+          '${appearanceState(box.opacity)}'
+          '${_placement(rect, box.rotation)}\n${kept.body}',
       defaultAppearance: kept.defaultAppearance,
     );
   }
@@ -172,7 +181,7 @@ final class TextBoxFonts {
       3 => PdfRect(r.right - h, r.top - w, r.right, r.top),
       _ => throw ArgumentError.value(box.rotation, 'rotation'),
     };
-    final stream = StringBuffer(textBoxStreamStart)
+    final stream = StringBuffer(appearanceState(box.opacity))
       ..writeln(_placement(rect, box.rotation));
     if (box.backgroundColor case final background?) {
       stream.writeln('${_rgb(background)} 0 0 ${_num(w)} ${_num(h)} re f');

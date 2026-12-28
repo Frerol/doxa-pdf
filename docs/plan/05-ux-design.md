@@ -339,7 +339,7 @@ Every answer to #228's questionnaire was its recommended option, except where th
 - **Stamps (FR-NOTE-006):** a "Stamp" button after the text box; ✓, ✗, ? and ! as its presets; "Important", "Review" and the user's text
   stamps in its style panel. Maintainer decisions (2026-12-16, #345):
   - A tap places the preset's stamp centred on it, with the stylus, the mouse or a finger, as with the note tool; a finger drag still scrolls.
-    The tool stays on, one stamp per tap.
+    The tool stays on, one stamp per tap. On a page shown rotated the stamp stands upright, as a text box does.
   - Symbols are 24 pt squares; text stamps are 20 pt high and as wide as their text. The lasso resizes a placed stamp.
   - ✓ green, ✗ red, ? blue, ! orange; "Important" and "Review" red. Picking a stamp in the style panel gives the preset that colour,
     which the swatches can change.

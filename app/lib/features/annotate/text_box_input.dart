@@ -175,7 +175,7 @@ final class TextBoxInput implements PageInput {
     return (
       page: page,
       sheet: sheet,
-      rotation: (math.atan2(dy, dx) / (math.pi / 2)).round() % 4,
+      rotation: reader.uprightTurn(page)!,
       scale: sheet.width / length,
     );
   }

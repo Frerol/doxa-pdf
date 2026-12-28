@@ -134,6 +134,44 @@ final class PdfObjects {
     return value;
   });
 
+  /// The dictionary of the stream object at [reference] and its data, still
+  /// encoded.
+  ({PdfDictionary dictionary, Uint8List data}) readStream(
+    PdfReference reference,
+  ) {
+    final offset = _offsets[reference];
+    if (offset == null) {
+      throw PdfStructureException('Missing plain object ${reference.number}');
+    }
+    final parser = _Parser(_bytes, offset, _limits[offset]!);
+    if (parser.unsigned() != reference.number ||
+        parser.unsigned() != reference.generation) {
+      throw PdfStructureException('Wrong object at xref offset $offset');
+    }
+    parser.expect('obj');
+    final dictionary = parser.value().require<PdfDictionary>();
+    parser.expect('stream');
+    // ISO 32000-1 §7.3.8.1: CR LF or LF, then /Length bytes.
+    if (parser.peek == 13) parser.pos++;
+    if (parser.peek != 10) parser.fail('Expected a line end');
+    final start = parser.pos + 1;
+    final length = resolve(
+      dictionary['Length'] ??
+          (throw const PdfStructureException('Missing /Length')),
+    ).require<int>();
+    if (length < 0 || length > parser.limit - start) {
+      throw const PdfStructureException('Invalid stream /Length');
+    }
+    parser
+      ..pos = start + length
+      ..expect('endstream')
+      ..expect('endobj');
+    return (
+      dictionary: dictionary,
+      data: Uint8List.sublistView(_bytes, start, start + length),
+    );
+  }
+
   /// Follow only the references the caller needs. Dictionary back-links such
   /// as /Parent are normal and must not be followed implicitly.
   PdfValue resolve(PdfValue value) {

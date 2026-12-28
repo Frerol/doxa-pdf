@@ -104,7 +104,8 @@ final class StampInput implements PageInput {
     final page = layout.pageAt(point);
     if (!layout.pageRect(page).contains(point)) return null;
     final centre = reader.userPoint(page, point);
-    if (centre == null) return null;
+    final rotation = reader.uprightTurn(page);
+    if (centre == null || rotation == null) return null;
     final symbol = StampChoice.symbolOf(preset.stamp);
     final text = symbol == null ? _textOf(preset.stamp) : null;
     if (symbol == null && text == null) return null;
@@ -112,15 +113,17 @@ final class StampInput implements PageInput {
         ? stampSymbolSide
         : stampTextWidth(text!, stampTextHeight);
     final height = symbol != null ? stampSymbolSide : stampTextHeight;
+    final (across, up) = rotation.isEven ? (width, height) : (height, width);
     return StampAnnotation(
       id: DoxaMarker.newId(),
       pageIndex: page,
       rect: PdfRect(
-        centre.x - width / 2,
-        centre.y - height / 2,
-        centre.x + width / 2,
-        centre.y + height / 2,
+        centre.x - across / 2,
+        centre.y - up / 2,
+        centre.x + across / 2,
+        centre.y + up / 2,
       ),
+      rotation: rotation,
       symbol: symbol,
       text: text,
       color: preset.colour & 0xFFFFFF,

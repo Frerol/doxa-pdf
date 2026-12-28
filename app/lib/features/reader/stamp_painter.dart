@@ -20,11 +20,20 @@ void paintStamp(
   AnnotationTint tint = const AnnotationTint.light(),
 ]) {
   final colour = tint.stroke(annotationColor(stamp));
+  final rect = stamp.rect.normalized();
+  final cx = (rect.left + rect.right) / 2, cy = (rect.bottom + rect.top) / 2;
+  canvas
+    ..save()
+    ..translate(cx, cy)
+    // User space has y up, so a positive angle is counterclockwise.
+    ..rotate(stamp.rotation * math.pi / 2)
+    ..translate(-cx, -cy);
   if (stamp.symbol case final symbol?) {
-    _paintSymbol(canvas, stamp.rect, symbol, colour);
+    _paintSymbol(canvas, stamp.uprightRect, symbol, colour);
   } else {
     _paintText(canvas, stamp, colour);
   }
+  canvas.restore();
 }
 
 void _paintSymbol(
@@ -69,7 +78,7 @@ void _paintSymbol(
 }
 
 void _paintText(ui.Canvas canvas, StampAnnotation stamp, ui.Color colour) {
-  final layout = StampTextLayout.of(stamp.rect);
+  final layout = StampTextLayout.of(stamp.uprightRect);
   if (layout == null) return;
   final frame = layout.frame;
   if (frame.width > 0 && frame.height > 0) {

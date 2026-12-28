@@ -62,6 +62,14 @@ void main() {
         symbolStamp(),
         textStamp(),
         symbolStamp(symbol: StampSymbol.question),
+        StampAnnotation(
+          id: 'stamp',
+          pageIndex: 0,
+          rect: rect,
+          text: 'Review',
+          rotation: 3,
+          byDoxa: true,
+        ),
       ]) {
         final json = AnnotationJson.encode(original);
         final restored = AnnotationJson.decode(json) as StampAnnotation;
