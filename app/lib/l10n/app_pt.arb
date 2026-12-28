@@ -401,6 +401,7 @@
   "reviewKindRectangle": "Retângulo",
   "reviewKindEllipse": "Elipse",
   "reviewKindStamp": "Carimbo",
+  "reviewKindTextBox": "Caixa de texto",
   "reviewKindOther": "Outra anotação",
   "reviewSelected": "{count, plural, =1{1 selecionada} other{{count} selecionadas}}",
   "reviewLocked": "Bloqueada",
@@ -440,6 +441,9 @@
   "settingsNotePenHandwriting": "Escrever nas notas com a caneta",
   "settingsNotePenHandwritingHint": "A caneta escreve à mão no texto da nota. Desligado, a caneta não escreve no campo e um toque com o dedo abre o teclado",
   "noteTapToType": "Toque com o dedo para digitar",
+  "toolTextBox": "Caixa de texto",
+  "textBoxEdit": "Editar texto",
+  "textBoxDelete": "Apagar caixa de texto",
   "toolStamp": "Carimbo",
   "toolStyleStamp": "Carimbo",
   "toolShape": "Formas",
@@ -453,5 +457,13 @@
   "stampNewAdd": "Adicionar",
   "stampTextUnsupported": "Carimbos aceitam só letras latinas, algarismos e símbolos comuns.",
   "stampDelete": "Excluir “{text}”",
-  "searchShowResults": "Todos os resultados"
+  "searchShowResults": "Todos os resultados",
+  "textBoxFont": "Fonte",
+  "textBoxFontSize": "Tamanho da fonte",
+  "textBoxBackground": "Fundo",
+  "textBoxFontSans": "Sem serifa",
+  "textBoxFontSerif": "Com serifa",
+  "textBoxFontMono": "Monoespaçada",
+  "textBoxSystemFonts": "Fontes do sistema",
+  "textBoxFontMissing": "Não disponível neste dispositivo"
 }

@@ -40,6 +40,23 @@ StampAnnotation _stamp(
   byDoxa: byDoxa,
 );
 
+TextBoxAnnotation _textBox(
+  String id,
+  PdfRect rect, {
+  bool byDoxa = true,
+  int flags = Annotation.printFlag,
+}) => TextBoxAnnotation(
+  id: id,
+  pageIndex: 0,
+  rect: rect,
+  text: 'Note',
+  fontFamily: 'Manrope Text',
+  fontSize: 12,
+  color: 0xE03131,
+  flags: flags,
+  byDoxa: byDoxa,
+);
+
 typedef _Lasso = ({PenHarness h, LassoInput lasso});
 
 /// Freehand ink and an arrow (FR-NOTE-004), which must stay an arrow.
@@ -429,6 +446,122 @@ void main() {
         (turned.rect.bottom + turned.rect.top) / 2,
       );
       expect((now.x - was.x).abs() + (now.y - was.y).abs(), greaterThan(10));
+    });
+  });
+
+  group('FR-NOTE-003 text boxes', () {
+    final inside = _textBox('text-box', const PdfRect(180, 340, 204, 364));
+
+    testWidgets('the lasso selects Doxa text boxes whose centre is inside '
+        'it, never foreign or locked ones', (tester) async {
+      final l = await _setUp(
+        tester,
+        more: [
+          inside,
+          _textBox(
+            'foreign-box',
+            const PdfRect(70, 270, 94, 294),
+            byDoxa: false,
+          ),
+          _textBox(
+            'locked-box',
+            const PdfRect(70, 360, 94, 384),
+            flags: Annotation.printFlag | Annotation.lockedFlag,
+          ),
+          // Its corner is inside the lasso, its centre is not.
+          _textBox('edge-box', const PdfRect(230, 390, 260, 420)),
+        ],
+      );
+      await _drag(tester, l, _around);
+      expect(l.lasso.selection.value!.annotations.map((a) => a.id).toSet(), {
+        'inside',
+        'text-box',
+      });
+    });
+
+    testWidgets('a drag inside the box moves a text box in one undo step, '
+        'keeping its style and size', (tester) async {
+      final l = await _setUp(tester, more: [inside]);
+      l.lasso.select(0, [inside]);
+      await tester.pump();
+      await _drag(
+        tester,
+        l,
+        _line(const PdfPoint(192, 352), const PdfPoint(222, 332)),
+      );
+      final update =
+          (l.h.recorded.single as CommandGroup).commands.single
+              as UpdateAnnotation;
+      final moved = update.after as TextBoxAnnotation;
+      expect(moved.rect.left - inside.rect.left, closeTo(30, 0.5));
+      expect(moved.rect.bottom - inside.rect.bottom, closeTo(-20, 0.5));
+      expect(moved.rect.width, closeTo(inside.rect.width, 1e-9));
+      expect(moved.rect.height, closeTo(inside.rect.height, 1e-9));
+      expect(moved.text, inside.text);
+      expect(moved.fontFamily, inside.fontFamily);
+      expect(moved.fontSize, inside.fontSize);
+      expect(moved.rotation, inside.rotation);
+      expect(l.h.reader.annotations.page(0)['text-box'], moved);
+    });
+
+    testWidgets('turning or resizing a selection never turns or resizes a '
+        'text box', (tester) async {
+      final l = await _setUp(tester, more: [inside]);
+      final ink = l.h.reader.annotations.page(0)['inside']!;
+      l.lasso.select(0, [ink, inside]);
+      await tester.pump();
+      final corners = [
+        for (final p in l.lasso.selection.value!.box) screenOf(l.h.reader, p),
+      ];
+      final handle = lassoRotateHandle(corners);
+      final centre =
+          corners.reduce((a, b) => a + b) / corners.length.toDouble();
+      final arm = handle - centre;
+      l.lasso.start(sampleAt(handle), PointerDeviceKind.stylus);
+      for (var i = 1; i <= 10; i++) {
+        final t = i / 10 * _radians(45);
+        l.lasso.update(
+          sampleAt(
+            centre +
+                Offset(
+                  arm.dx * math.cos(t) - arm.dy * math.sin(t),
+                  arm.dx * math.sin(t) + arm.dy * math.cos(t),
+                ),
+          ),
+        );
+      }
+      l.lasso.end();
+      await tester.pump();
+      final turned = (l.h.recorded.single as CommandGroup).commands
+          .whereType<UpdateAnnotation>()
+          .map((u) => u.after)
+          .whereType<TextBoxAnnotation>()
+          .single;
+      expect(turned.rotation, inside.rotation);
+      expect(turned.rect.width, closeTo(inside.rect.width, 1e-9));
+      expect(turned.rect.height, closeTo(inside.rect.height, 1e-9));
+
+      final selection = l.lasso.selection.value!;
+      final [corner, _, opposite, _] = selection.box;
+      await _drag(
+        tester,
+        l,
+        _line(
+          corner,
+          PdfPoint(
+            opposite.x + (corner.x - opposite.x) * 2,
+            opposite.y + (corner.y - opposite.y) * 2,
+          ),
+        ),
+      );
+      final resized = (l.h.recorded.last as CommandGroup).commands
+          .whereType<UpdateAnnotation>()
+          .map((u) => u.after)
+          .whereType<TextBoxAnnotation>()
+          .single;
+      expect(resized.rotation, inside.rotation);
+      expect(resized.rect.width, closeTo(inside.rect.width, 1e-9));
+      expect(resized.rect.height, closeTo(inside.rect.height, 1e-9));
     });
   });
 

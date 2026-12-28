@@ -9,6 +9,7 @@ import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
 import 'package:doxa_engine/src/engine/pdfium_backend.dart';
 import 'package:doxa_engine/src/engine/protocol.dart';
+import 'package:doxa_engine/src/engine/text_box_appearance.dart';
 import 'package:ffi/ffi.dart';
 import 'package:pdfium_ffi/pdfium_ffi.dart';
 import 'package:pdfium_ffi/testing.dart';
@@ -159,6 +160,32 @@ void main() {
     final mono = (await engine.annotations(second, 0)).single;
     expect(mono.rect.width, greaterThan(proportional.rect.width));
     expect((await engine.annotations(first, 0)).single, proportional);
+  });
+
+  // PDFium fills in operands that are missing; other readers skip the
+  // operator, and the background with it.
+  test('FR-NOTE-003 every operator of the appearance has its operands', () {
+    final fonts = TextBoxFonts(pdf)..add(_family, font);
+    addTearDown(fonts.close);
+    final stream = fonts
+        .build(box('Olá 😀\nave').copyWith(backgroundColor: 0xFFF19B))
+        .stream;
+    const operands = {
+      'gs': 1, 'cm': 6, 'rg': 3, 're': 4, 'm': 2, 'l': 2, 'c': 6, //
+      'f': 0, 'h': 0, 'q': 0, 'Q': 0,
+    };
+    var given = 0;
+    final used = <String>{};
+    for (final token in stream.trim().split(RegExp(r'\s+'))) {
+      if (token.startsWith('/') || double.tryParse(token) != null) {
+        given++;
+        continue;
+      }
+      expect(given, operands[token], reason: 'operands of $token');
+      used.add(token);
+      given = 0;
+    }
+    expect(used, contains('re'));
   });
 
   for (final rotation in [0, 1]) {

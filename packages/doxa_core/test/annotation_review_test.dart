@@ -149,6 +149,19 @@ void main() {
         ReviewKind.ellipse,
       );
       expect(reviewKind(otherAnnotation('l')), ReviewKind.other);
+      expect(
+        reviewKind(
+          TextBoxAnnotation(
+            id: 'm',
+            pageIndex: 0,
+            rect: row(700),
+            text: 'Boxed',
+            fontFamily: 'sans',
+            fontSize: 12,
+          ),
+        ),
+        ReviewKind.textBox,
+      );
     });
 
     test('isReviewed skips hidden and non-user annotations', () {

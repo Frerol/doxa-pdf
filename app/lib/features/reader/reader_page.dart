@@ -33,6 +33,9 @@ import '../annotate/polyline_input.dart';
 import '../annotate/shape_input.dart';
 import '../annotate/stamp_input.dart';
 import '../annotate/stamp_preview.dart';
+import '../annotate/text_box_editing.dart';
+import '../annotate/text_box_input.dart';
+import '../annotate/text_box_overlay.dart';
 import '../annotate/tool_glyph.dart';
 import '../annotate/tool_input.dart';
 import '../dictionary/dictionary_library.dart';
@@ -226,11 +229,16 @@ class _ReaderPageState extends State<ReaderPage> {
   NoteInput? _notes;
   StampInput? _stamps;
 
+  /// The text box selected or typed in (FR-NOTE-003), and the tool's input.
+  TextBoxEditing? _boxes;
+  TextBoxInput? _boxInput;
+
   /// Opens the note editor on a sticky note or on a markup's note.
   void _showNote(Annotation note) {
     if (!mounted) return;
     _selection?.clear();
     _lasso?.clear();
+    _boxes?.finish();
     setState(() {
       _tappedMarkup = _lockedInk = null;
       _openNote = (page: note.pageIndex, id: note.id);
@@ -246,6 +254,7 @@ class _ReaderPageState extends State<ReaderPage> {
     return (command) {
       _selection?.clear();
       _lasso?.clear();
+      _boxes?.finish();
       if (mounted) {
         setState(() => _tappedMarkup = _openNote = _lockedInk = null);
       }
@@ -262,6 +271,7 @@ class _ReaderPageState extends State<ReaderPage> {
     if (!mounted || _controller != c) return;
     _selection?.clear();
     _lasso?.clear();
+    _boxes?.finish();
     setState(() => _tappedMarkup = _openNote = _lockedInk = null);
     if (!a.byDoxa || _recorder(c) == null) return;
     switch (a) {
@@ -273,10 +283,14 @@ class _ReaderPageState extends State<ReaderPage> {
         setState(() => _lockedInk = (page: a.pageIndex, id: a.id));
       case InkAnnotation() || StampAnnotation() || ShapeAnnotation():
         _lasso?.select(a.pageIndex, [a]);
+      case final TextBoxAnnotation box:
+        _boxes?.select(box);
       default:
         break;
     }
   }
+
+  AnnotationTool? _lastTool;
 
   /// Records annotation commands, or null when the document cannot take
   /// them (still opening its editing instance, or read-only).
@@ -285,6 +299,12 @@ class _ReaderPageState extends State<ReaderPage> {
     final active = widget.tools?.active;
     if (active != AnnotationTool.lasso && active != AnnotationTool.select) {
       _lasso?.clear();
+    }
+    if (active != _lastTool) _boxes?.finish();
+    _lastTool = active;
+    if (active == AnnotationTool.textBox) {
+      final font = widget.tools!.preset(AnnotationTool.textBox)!.font;
+      unawaited(widget.tools!.fonts.load([font]));
     }
     if (active != null && (_controller?.allAnnotationsHidden.value ?? false)) {
       _showAnnotationsHiddenHint();
@@ -301,6 +321,7 @@ class _ReaderPageState extends State<ReaderPage> {
     });
     if (hidden) {
       _lasso?.clear();
+      _boxes?.finish();
       if (widget.tools?.active != null) _showAnnotationsHiddenHint();
     } else {
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -383,6 +404,10 @@ class _ReaderPageState extends State<ReaderPage> {
       setState(() => _tappedMarkup = _openNote = _lockedInk = null);
       return true;
     }
+    if (_boxes?.box != null) {
+      _boxes!.finish();
+      return true;
+    }
     if (_recorder(c) == null) return false;
     if (noteAt(c, position) ?? markupNoteAt(c, position) case final note?) {
       _showNote(note);
@@ -397,6 +422,12 @@ class _ReaderPageState extends State<ReaderPage> {
       return _stamps?.placeAt(position) ?? false;
     }
     final hit = _annotationUnder(c, position);
+    // The text box tool only takes text boxes, and starts one elsewhere
+    // (FR-NOTE-003).
+    if (widget.tools?.active?.kind == ToolKind.textBox &&
+        hit is! TextBoxAnnotation) {
+      return _boxInput?.placeAt(position) ?? false;
+    }
     switch (hit) {
       case TextMarkup(:final id, pageIndex: final page):
         _selection?.clear();
@@ -413,6 +444,11 @@ class _ReaderPageState extends State<ReaderPage> {
       case InkAnnotation() || StampAnnotation() || ShapeAnnotation():
         _selection?.clear();
         _lasso?.select(hit!.pageIndex, [hit]);
+        return true;
+      case final TextBoxAnnotation box:
+        _selection?.clear();
+        _lasso?.clear();
+        _boxes?.select(box);
         return true;
       default:
         // A tap on nothing only lets the selection go.
@@ -453,10 +489,11 @@ class _ReaderPageState extends State<ReaderPage> {
     if (_tappedMarkup != null || _openNote != null || _lockedInk != null) {
       return true;
     }
-    if (_lasso?.selection.value != null) return true;
+    if (_lasso?.selection.value != null || _boxes?.box != null) return true;
     if (noteAt(c, position) != null) return true;
     if (markupNoteAt(c, position) != null) return true;
-    if (widget.tools?.active?.kind case ToolKind.note || ToolKind.stamp) {
+    if (widget.tools?.active?.kind
+        case ToolKind.note || ToolKind.stamp || ToolKind.textBox) {
       return true;
     }
     return _annotationUnder(c, position) != null;
@@ -508,6 +545,7 @@ class _ReaderPageState extends State<ReaderPage> {
       onHide: () {
         _saveReadingState();
         // The app may be closed next: what is drawn becomes an edit.
+        _boxes?.finish();
         if (_controller?.liveCorners.value != null) {
           unawaited(
             _polyline!.finish().whenComplete(
@@ -600,6 +638,12 @@ class _ReaderPageState extends State<ReaderPage> {
     _search = SearchSession(controller);
     _selection = TextSelectionController(controller);
     if (widget.tools case final tools?) {
+      controller.textBoxFonts = tools.fonts;
+      final boxes = _boxes = TextBoxEditing(
+        reader: controller,
+        tools: tools,
+        apply: () => _recorder(controller),
+      );
       _input = ToolInput([
         EraserInput(
           reader: controller,
@@ -641,6 +685,12 @@ class _ReaderPageState extends State<ReaderPage> {
           apply: () => _recorder(controller),
           builtInText: (key) =>
               stampBuiltInText(AppLocalizations.of(context), key),
+        ),
+        _boxInput = TextBoxInput(
+          reader: controller,
+          tools: tools,
+          editing: boxes,
+          onTap: (position) => _selectAt(controller, position),
         ),
         _lasso = LassoInput(
           reader: controller,
@@ -909,6 +959,7 @@ class _ReaderPageState extends State<ReaderPage> {
       final android = Uri.tryParse(location)?.scheme == 'content';
       final platform = DoxaPlatform();
       final host = _host = _SessionHost()..state = this;
+      final fonts = widget.tools?.fonts;
       final session = AnnotationSession(
         library: library,
         documentId: id,
@@ -926,7 +977,10 @@ class _ReaderPageState extends State<ReaderPage> {
             controller.liveStroke.value != null ||
             controller.liveShape.value != null ||
             controller.eraserCursor.value != null,
-        finishInput: () async => host.state?._polyline?.finish(),
+        finishInput: () async => host.state?._finishInput(),
+        prepareTextBoxes: fonts == null
+            ? null
+            : (boxes) => fonts.addTo(controller.engine, boxes),
         autosave: _autosave,
         backups: OriginalBackupsScope.maybeOf(context),
         fileState: () => _fileState(location, android ? platform : null),
@@ -1085,7 +1139,8 @@ class _ReaderPageState extends State<ReaderPage> {
     widget.tools?.removeListener(_onToolChanged);
     _pen?.dispose();
     // Recorded once this frame is over: widgets listen to the session.
-    final unfinished = _polyline?.take();
+    final unfinished = _polyline?.take() ?? _boxes?.take();
+    _boxes?.dispose();
     _polyline?.dispose();
     _lasso?.dispose();
     _search?.dispose();
@@ -1153,7 +1208,7 @@ class _ReaderPageState extends State<ReaderPage> {
     switch (action) {
       case ReaderSaveAction.save:
         // A failed save says why itself (onError, a changed file).
-        await _polyline?.finish();
+        await _finishInput();
         if (await session.save()) {
           say(l10n.annotationSaved);
         } else if (session.refusal case final refusal? when mounted) {
@@ -1183,6 +1238,11 @@ class _ReaderPageState extends State<ReaderPage> {
         await _print(session);
     }
   }
+
+  Widget _lifted(Widget page) => switch (_boxes) {
+    final boxes? => KeyboardLift(editing: boxes, child: page),
+    null => page,
+  };
 
   bool _printing = false;
 
@@ -1256,6 +1316,12 @@ class _ReaderPageState extends State<ReaderPage> {
       return null;
     }
     return (selection) => _exportAnnotations(session, only: selection);
+  }
+
+  /// Records what is drawn over several presses or being typed.
+  Future<void> _finishInput() async {
+    _boxes?.finish();
+    await _polyline?.finish();
   }
 
   /// Follows a tapped link or outline entry (FR-VIEW-010).
@@ -1407,7 +1473,13 @@ class _ReaderPageState extends State<ReaderPage> {
     return AnnotationDock(
       tools: tools,
       history: switch (controller.annotationSession) {
-        final session? => _PageHistory(session, controller, _lasso, _polyline),
+        final session? => _PageHistory(
+          session,
+          controller,
+          _lasso,
+          _polyline,
+          _boxes,
+        ),
         null => null,
       },
       overlay: _fullscreen || !visible,
@@ -1658,143 +1730,156 @@ class _ReaderPageState extends State<ReaderPage> {
           child: _withTools(
             c,
             visible: showBars,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  // The preview colour follows the tool and its preset: a
-                  // tool picked after the page last built must show its
-                  // preview too (#226).
-                  child: ListenableBuilder(
-                    listenable: widget.tools ?? Listenable.merge(const []),
-                    builder: (context, _) => ReaderView(
+            child: _lifted(
+              Stack(
+                children: [
+                  Positioned.fill(
+                    // The preview colour follows the tool and its preset: a
+                    // tool picked after the page last built must show its
+                    // preview too (#226).
+                    child: ListenableBuilder(
+                      listenable: widget.tools ?? Listenable.merge(const []),
+                      builder: (context, _) => ReaderView(
+                        controller: c,
+                        probe: _probe,
+                        onLink: _follow,
+                        onTap: _onPageTap,
+                        selection: _selection,
+                        input: _input,
+                        draftColor: _draftColor(),
+                        onAnnotationTap: widget.tools == null
+                            ? null
+                            : (position) => _selectAt(c, position),
+                        claimsTap: widget.tools == null
+                            ? null
+                            : (position) => _claimsTap(c, position),
+                        colorFilter: pageColorFilter(
+                          colorMode,
+                          background:
+                              settings?.customBackground ??
+                              defaultCustomBackground,
+                          text: settings?.customText ?? defaultCustomText,
+                        ),
+                        sheetColor: sheetColor(
+                          colorMode,
+                          background:
+                              settings?.customBackground ??
+                              defaultCustomBackground,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (c.info.pageCount > 0)
+                    readerPageIndicator(
                       controller: c,
-                      probe: _probe,
-                      onLink: _follow,
-                      onTap: _onPageTap,
-                      selection: _selection,
-                      input: _input,
-                      draftColor: _draftColor(),
-                      onAnnotationTap: widget.tools == null
-                          ? null
-                          : (position) => _selectAt(c, position),
-                      claimsTap: widget.tools == null
-                          ? null
-                          : (position) => _claimsTap(c, position),
-                      colorFilter: pageColorFilter(
-                        colorMode,
-                        background:
-                            settings?.customBackground ??
-                            defaultCustomBackground,
-                        text: settings?.customText ?? defaultCustomText,
-                      ),
-                      sheetColor: sheetColor(
-                        colorMode,
-                        background:
-                            settings?.customBackground ??
-                            defaultCustomBackground,
+                      onGoToPage: () => _goToPage(c),
+                      bookmarkedPages: bookmarks?.keys.toSet() ?? const {},
+                    ),
+                  if (showBars && c.info.pageCount > 0)
+                    ...readerChrome(
+                      controller: c,
+                      onGoToPage: () => _goToPage(c),
+                    ),
+                  if (_selection case final selection?)
+                    Positioned.fill(
+                      child: _SelectionBar(
+                        selection: selection,
+                        reader: c,
+                        tools: widget.tools,
+                        record: _recorder(c),
                       ),
                     ),
-                  ),
-                ),
-                if (c.info.pageCount > 0)
-                  readerPageIndicator(
-                    controller: c,
-                    onGoToPage: () => _goToPage(c),
-                    bookmarkedPages: bookmarks?.keys.toSet() ?? const {},
-                  ),
-                if (showBars && c.info.pageCount > 0)
-                  ...readerChrome(
-                    controller: c,
-                    onGoToPage: () => _goToPage(c),
-                  ),
-                if (_selection case final selection?)
-                  Positioned.fill(
-                    child: _SelectionBar(
-                      selection: selection,
-                      reader: c,
-                      tools: widget.tools,
-                      record: _recorder(c),
+                  if ((_lasso, widget.tools, _recorder(c)) case (
+                    final lasso?,
+                    final tools?,
+                    final record?,
+                  )) ...[
+                    Positioned.fill(
+                      child: LassoMenu(
+                        reader: c,
+                        lasso: lasso,
+                        tools: tools,
+                        apply: record,
+                      ),
                     ),
-                  ),
-                if ((_lasso, widget.tools, _recorder(c)) case (
-                  final lasso?,
-                  final tools?,
-                  final record?,
-                )) ...[
-                  Positioned.fill(
-                    child: LassoMenu(
-                      reader: c,
-                      lasso: lasso,
-                      tools: tools,
-                      apply: record,
+                    Positioned.fill(
+                      child: PasteMenu(
+                        reader: c,
+                        lasso: lasso,
+                        tools: tools,
+                        apply: record,
+                      ),
                     ),
-                  ),
-                  Positioned.fill(
-                    child: PasteMenu(
-                      reader: c,
-                      lasso: lasso,
-                      tools: tools,
-                      apply: record,
+                  ],
+                  if ((_tappedMarkup, _recorder(c)) case (
+                    final tapped?,
+                    final record?,
+                  )) ...[
+                    Positioned.fill(
+                      child: MarkupHandles(
+                        reader: c,
+                        page: tapped.page,
+                        id: tapped.id,
+                        apply: record,
+                      ),
                     ),
-                  ),
+                    Positioned.fill(
+                      child: MarkupMenu(
+                        reader: c,
+                        page: tapped.page,
+                        id: tapped.id,
+                        apply: record,
+                        colourLabels: widget.tools?.colourLabels,
+                        onClose: () => setState(() => _tappedMarkup = null),
+                        onNote: () {
+                          final markup = c.annotations.page(
+                            tapped.page,
+                          )[tapped.id];
+                          if (markup != null) _showNote(markup);
+                        },
+                      ),
+                    ),
+                  ],
+                  if ((_lockedInk, _recorder(c)) case (
+                    final locked?,
+                    final record?,
+                  ))
+                    Positioned.fill(
+                      child: LockedAnnotationMenu(
+                        reader: c,
+                        page: locked.page,
+                        id: locked.id,
+                        apply: record,
+                        onClose: () => setState(() => _lockedInk = null),
+                      ),
+                    ),
+                  if ((_openNote, _recorder(c)) case (
+                    final open?,
+                    final record?,
+                  ))
+                    Positioned.fill(
+                      child: NoteEditor(
+                        key: ValueKey(open),
+                        reader: c,
+                        page: open.page,
+                        id: open.id,
+                        apply: record,
+                        colourLabels: widget.tools?.colourLabels,
+                        penHandwriting:
+                            widget.settings?.value.notePenHandwriting ?? false,
+                        onClose: () => setState(() => _openNote = null),
+                      ),
+                    ),
+                  if (_boxes case final boxes?)
+                    Positioned.fill(
+                      child: TextBoxOverlay(
+                        editing: boxes,
+                        penHandwriting:
+                            widget.settings?.value.notePenHandwriting ?? false,
+                      ),
+                    ),
                 ],
-                if ((_tappedMarkup, _recorder(c)) case (
-                  final tapped?,
-                  final record?,
-                )) ...[
-                  Positioned.fill(
-                    child: MarkupHandles(
-                      reader: c,
-                      page: tapped.page,
-                      id: tapped.id,
-                      apply: record,
-                    ),
-                  ),
-                  Positioned.fill(
-                    child: MarkupMenu(
-                      reader: c,
-                      page: tapped.page,
-                      id: tapped.id,
-                      apply: record,
-                      colourLabels: widget.tools?.colourLabels,
-                      onClose: () => setState(() => _tappedMarkup = null),
-                      onNote: () {
-                        final markup = c.annotations.page(
-                          tapped.page,
-                        )[tapped.id];
-                        if (markup != null) _showNote(markup);
-                      },
-                    ),
-                  ),
-                ],
-                if ((_lockedInk, _recorder(c)) case (
-                  final locked?,
-                  final record?,
-                ))
-                  Positioned.fill(
-                    child: LockedAnnotationMenu(
-                      reader: c,
-                      page: locked.page,
-                      id: locked.id,
-                      apply: record,
-                      onClose: () => setState(() => _lockedInk = null),
-                    ),
-                  ),
-                if ((_openNote, _recorder(c)) case (final open?, final record?))
-                  Positioned.fill(
-                    child: NoteEditor(
-                      key: ValueKey(open),
-                      reader: c,
-                      page: open.page,
-                      id: open.id,
-                      apply: record,
-                      colourLabels: widget.tools?.colourLabels,
-                      penHandwriting:
-                          widget.settings?.value.notePenHandwriting ?? false,
-                      onClose: () => setState(() => _openNote = null),
-                    ),
-                  ),
-              ],
+              ),
             ),
           ),
         ),
@@ -1828,6 +1913,8 @@ class _ReaderPageState extends State<ReaderPage> {
             _search?.close();
             _searchOpen = false;
           });
+        } else if (_boxes?.box != null) {
+          _boxes!.finish();
         } else if (toolActive) {
           tools?.select(null);
         }
@@ -1836,8 +1923,9 @@ class _ReaderPageState extends State<ReaderPage> {
     );
     if (tools == null) return guarded(false);
     return ListenableBuilder(
-      listenable: tools,
-      builder: (context, _) => guarded(tools.active != null),
+      listenable: Listenable.merge([tools, _boxes]),
+      builder: (context, _) =>
+          guarded(tools.active != null || _boxes?.box != null),
     );
   }
 }
@@ -2308,14 +2396,22 @@ class _PasswordDialogState extends State<_PasswordDialog> {
 /// step may change, as when a redo locks the ink it holds (FR-ANNO-008,
 /// #316). While a polyline is drawn, undo takes back its last corner.
 final class _PageHistory implements ToolHistory {
-  _PageHistory(this.history, this.reader, this.lasso, this.polyline);
+  _PageHistory(
+    this.history,
+    this.reader,
+    this.lasso,
+    this.polyline,
+    this.boxes,
+  );
 
   final ToolHistory history;
   final ReaderController reader;
   final LassoInput? lasso;
   final PolylineInput? polyline;
+  final TextBoxEditing? boxes;
 
-  bool get _drawing => reader.liveCorners.value != null;
+  bool get _drawing =>
+      reader.liveCorners.value != null || (boxes?.typing ?? false);
 
   @override
   bool get canUndo => _drawing || history.canUndo;
@@ -2327,11 +2423,14 @@ final class _PageHistory implements ToolHistory {
   late final Listenable historyChanges = Listenable.merge([
     history.historyChanges,
     reader.liveCorners,
+    ?boxes,
   ]);
 
   @override
   Future<void> undo() async {
     lasso?.clear();
+    // What is typed becomes the step that this takes back.
+    boxes?.finish();
     if (polyline?.undoCorner() ?? false) return;
     await history.undo();
   }
@@ -2339,6 +2438,7 @@ final class _PageHistory implements ToolHistory {
   @override
   Future<void> redo() {
     lasso?.clear();
+    boxes?.finish();
     return history.redo();
   }
 }

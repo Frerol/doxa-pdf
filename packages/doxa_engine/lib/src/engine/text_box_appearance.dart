@@ -175,7 +175,7 @@ final class TextBoxFonts {
     final stream = StringBuffer(textBoxStreamStart)
       ..writeln(_placement(rect, box.rotation));
     if (box.backgroundColor case final background?) {
-      stream.writeln('${_rgb(background)} ${_num(w)} ${_num(h)} re f');
+      stream.writeln('${_rgb(background)} 0 0 ${_num(w)} ${_num(h)} re f');
     }
     final color = _rgb(box.color ?? 0);
     stream.writeln(color);

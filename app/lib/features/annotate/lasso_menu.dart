@@ -276,8 +276,8 @@ class PasteMenu extends StatelessWidget {
     );
   }
 
-  /// The copied ink, notes and stamps, new and centred on [target], then
-  /// selected.
+  /// The copied ink, notes, stamps, text boxes and shapes, new and centred
+  /// on [target], then selected.
   void _paste(PasteTarget target) {
     final copied = tools.clipboard;
     lasso.pasteAt.value = null;
@@ -334,6 +334,23 @@ class PasteMenu extends StatelessWidget {
             color: a.color,
             opacity: a.opacity,
             contents: a.contents,
+            author: tools.author,
+            modified: now,
+            byDoxa: true,
+          ),
+          final TextBoxAnnotation a => TextBoxAnnotation(
+            id: DoxaMarker.newId(),
+            pageIndex: target.page,
+            rect: a.rect,
+            text: a.text,
+            fontFamily: a.fontFamily,
+            fontSize: a.fontSize,
+            backgroundColor: a.backgroundColor,
+            boxWidth: a.boxWidth,
+            rotation: a.rotation,
+            fallbackFonts: a.fallbackFonts,
+            color: a.color,
+            opacity: a.opacity,
             author: tools.author,
             modified: now,
             byDoxa: true,
@@ -398,6 +415,7 @@ Annotation _withColour(Annotation a, {int? colour, double? opacity}) =>
       ShapeAnnotation() => a.copyWith(color: colour, opacity: opacity),
       TextNote() => a.copyWith(color: colour, opacity: opacity),
       StampAnnotation() => a.copyWith(color: colour, opacity: opacity),
+      TextBoxAnnotation() => a.copyWith(color: colour, opacity: opacity),
       _ => a,
     };
 

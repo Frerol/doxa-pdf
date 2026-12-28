@@ -311,6 +311,8 @@ Every answer to #228's questionnaire was its recommended option, except where th
     **semi-transparent** (50 %), so it hides little of the text; the menu's "Note" button shows the same circle. A tap on the mark opens the note too.
 - **Text boxes (FR-NOTE-003, 007):** three bundled free fonts (the app's sans serif, a free serif, a free monospace; each new font passes the
   licence check) plus the system fonts. A tap with the tool creates a box and opens the keyboard; a drag sets its width.
+  A tap on an existing box selects it, with handles to move it and change its width and a menu with Edit, Style and Delete; a second tap opens
+  the keyboard, so a stray tap while reading does not (maintainer decision 2026-12-27).
 
 **Drawing extras**
 - **Shapes (FR-NOTE-004, FR-NOTE-013):** one "Shapes" tool in the row, after the highlighter pen. Its options show every shape (maintainer

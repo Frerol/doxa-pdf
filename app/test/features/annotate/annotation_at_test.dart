@@ -136,6 +136,27 @@ void main() {
     );
   });
 
+  test('FR-NOTE-003 a tap anywhere inside a Doxa text box picks it, a little '
+      'beyond its edge within reach; never a foreign one', () {
+    TextBoxAnnotation box(String id, {bool byDoxa = true}) => TextBoxAnnotation(
+      id: id,
+      pageIndex: 0,
+      rect: const PdfRect(10, 10, 60, 30),
+      text: 'Note',
+      fontFamily: 'Manrope Text',
+      fontSize: 12,
+      byDoxa: byDoxa,
+    );
+    final own = box('own');
+    expect(annotationAt([own], const PdfPoint(35, 20), 1)?.id, 'own');
+    expect(annotationAt([own], const PdfPoint(63, 20), 4)?.id, 'own');
+    expect(annotationAt([own], const PdfPoint(70, 20), 4), isNull);
+    expect(
+      annotationAt([box('foreign', byDoxa: false)], const PdfPoint(35, 20), 4),
+      isNull,
+    );
+  });
+
   test('FR-NOTE-013 a tap picks a polygon by every edge, also the one that '
       'closes it, and from inside only when filled; a polyline is open', () {
     InkAnnotation shape(InkShape kind, {int? fill}) => InkAnnotation(

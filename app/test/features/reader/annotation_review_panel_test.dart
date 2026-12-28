@@ -93,6 +93,7 @@ void main() {
   Future<AnnotationSession> open(
     WidgetTester tester, {
     AnnotationTools? tools,
+    List<Annotation> extra = const [],
   }) async {
     tester.view
       ..physicalSize = const Size(1280, 800)
@@ -110,7 +111,7 @@ void main() {
         pages: [
           FakePage(
             text: 'Doxa helps you study',
-            annotations: [_underline, _highlight],
+            annotations: [_underline, _highlight, ...extra],
           ),
           const FakePage(text: 'Nothing here'),
           FakePage(text: 'Drawn on', annotations: [_ink]),
@@ -458,6 +459,74 @@ void main() {
         lessThanOrEqualTo(screen - bar),
       );
     }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('FR-NOTE-003 a text box has its type label and icon, and is '
+      'recoloured from the review panel', (tester) async {
+    final box = TextBoxAnnotation(
+      id: 'tb',
+      pageIndex: 0,
+      rect: const PdfRect(72, 600, 160, 640),
+      text: 'Boxed note',
+      fontFamily: 'Manrope Text',
+      fontSize: 12,
+      color: 0x1971C2,
+      modified: DateTime.utc(2026, 2, 1),
+      byDoxa: true,
+    );
+    final session = await open(tester, extra: [box]);
+    expect(rows(tester), contains('tb'));
+    final row = find.byKey(const ValueKey('review-row-tb'));
+    expect(
+      find.descendant(of: row, matching: find.text('Boxed note')),
+      findsOne,
+    );
+    expect(
+      find.descendant(
+        of: row,
+        matching: find.byWidgetPredicate(
+          (w) => w is Icon && w.semanticLabel == 'Text box',
+        ),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('Filter'));
+    await tester.pumpAndSettle();
+    final chip = find.byKey(const ValueKey('review-kind-textBox'));
+    expect(
+      find.descendant(of: chip, matching: find.text('Text box')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('Filter'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.longPress(row);
+    await tester.pumpAndSettle();
+    await tester.tap(inBar('Colour'));
+    await tester.pumpAndSettle();
+    final pick = find.byWidgetPredicate(
+      (w) => switch (w.key) {
+        ValueKey<String>(:final value) =>
+          value.startsWith('swatch-') &&
+              int.parse(value.substring(7)) & 0xFFFFFF != box.color,
+        _ => false,
+      },
+    );
+    final chosen =
+        int.parse(
+          (tester.widget(pick.first).key! as ValueKey<String>).value.substring(
+            7,
+          ),
+        ) &
+        0xFFFFFF;
+    await tester.tap(pick.first);
+    await settle(tester);
+    final after = stored(session, box) as TextBoxAnnotation;
+    expect(after.color, chosen);
+    expect(after.text, box.text);
+    expect(after.fontFamily, box.fontFamily);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }
