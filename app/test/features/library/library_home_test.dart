@@ -1548,7 +1548,7 @@ void main() {
         final tabs = tester.widget<ReaderWorkspace>(workspace).tabs;
         var finished = false;
         final closing = tabs
-            .requestClose(tester.element(workspace), tabs.activeIndex)
+            .requestClose(tester.element(workspace), tabs.active!)
             .then((_) => finished = true);
         await tester.pumpAndSettle();
         expect(find.textContaining(message), findsOneWidget);
@@ -1593,7 +1593,7 @@ void main() {
           final context = tester.element(workspace);
           var finished = false;
           final closing = tabs
-              .requestClose(context, tabs.activeIndex)
+              .requestClose(context, tabs.active!)
               .then((_) => finished = true);
           await tester.pumpAndSettle();
           expect(find.text('Unsaved changes'), findsOneWidget);
