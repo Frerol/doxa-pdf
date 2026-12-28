@@ -153,6 +153,22 @@
       }
     }
   },
+  "outlineEdit": "Edit contents",
+  "outlineEditDone": "Done",
+  "outlineAdd": "Add entry",
+  "outlineEntryTitle": "Title",
+  "outlineEntryActions": "Entry actions",
+  "outlineMove": "Drag to move",
+  "outlineCannotEdit": "The contents of this PDF cannot be edited.",
+  "outlineNotSaved": "The contents could not be written to the PDF. Annotations were saved.",
+  "outlineSetPage": "Set to current page ({label})",
+  "@outlineSetPage": {
+    "placeholders": {"label": {"type": "String"}}
+  },
+  "outlineDeleted": "{count, plural, =1{Entry deleted} other{{count} entries deleted}}",
+  "@outlineDeleted": {
+    "placeholders": {"count": {"type": "int"}}
+  },
   "outlineTab": "Contents",
   "outlineSearch": "Search contents",
   "outlineExpandAll": "Expand all",

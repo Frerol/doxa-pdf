@@ -15,6 +15,7 @@ import '../library/library_database.dart';
 import '../library/library_repository.dart';
 import '../library/original_backups.dart';
 import 'annotation_layer.dart';
+import 'outline_tree.dart';
 
 /// Coordinates the overlay, durable log and editing instance (ADR-0013).
 final class AnnotationSession implements ToolHistory {
@@ -85,6 +86,8 @@ final class AnnotationSession implements ToolHistory {
   /// told; if not, the next autosave tries again.
   final bool Function(SaveRefusal refusal)? onSaveRefused;
 
+  /// Called when a save could not write the outline (ADR-0018); the
+  /// annotations were saved.
   final void Function()? onOutlineRefused;
 
   ValueListenable<List<OutlineItem>?> get outline => _outline;
@@ -92,6 +95,11 @@ final class AnnotationSession implements ToolHistory {
   Future<void>? _loadingOutline;
   Future<bool>? _outlineSupported;
   bool _outlineDisabled = false;
+
+  /// Where the entries of the file lead, by id: an [OutlineItem] keeps
+  /// only destinations inside the document.
+  Map<String, LinkTarget> get outlineLinks => _outlineLinks;
+  Map<String, LinkTarget> _outlineLinks = const {};
 
   // A copy changes the editing instance's paths while the journal still
   // refers to the original file.
@@ -114,28 +122,23 @@ final class AnnotationSession implements ToolHistory {
   }
 
   Future<void> _loadOutline() async {
-    List<OutlineItem> items(List<OutlineNode> nodes, String prefix) => [
-      for (final (index, node) in nodes.indexed)
-        OutlineItem(
-          id: '$prefix$index',
-          title: node.title,
-          target: switch (node.target) {
-            GoToTarget(:final destination) => (
-              page: destination.pageIndex,
-              x: destination.x,
-              y: destination.y,
-            ),
-            _ => null,
-          },
-          children: items(node.children, '$prefix$index.'),
-        ),
-    ];
     final nodes = await engine.outline(document);
     if (_disposed) return;
-    final tree = List<OutlineItem>.unmodifiable(items(nodes, ''));
+    final (items: tree, :links) = outlineItems(nodes);
+    _outlineLinks = links;
     _engineOutlineIds = _diskOutlineIds = savedOutlineIds(tree);
     _engineOutline = _diskOutline = _settledOutline = tree;
     _outline.value = tree;
+  }
+
+  /// Whether [setOutline] works here: not in an encrypted document, nor
+  /// after the outline was refused.
+  Future<bool> canEditOutline() async {
+    await loadOutline();
+    await _writingCopy;
+    if (_saving case final saving?) await saving;
+    if (_disposed || _restoring || _recoveryBlocked) return false;
+    return _canEditOutline();
   }
 
   Future<void> setOutline(List<OutlineItem> after) async {
@@ -892,6 +895,11 @@ final class AnnotationSession implements ToolHistory {
         if (_pendingOutline case final tree?) {
           _engineOutline = tree;
           _engineOutlineIds = savedOutlineIds(tree);
+          // An entry the file lost comes back without its link.
+          _outlineLinks = {
+            for (final MapEntry(:key, :value) in _outlineLinks.entries)
+              if (_engineOutlineIds.containsKey(key)) key: value,
+          };
         }
         _pendingOutline = null;
       case Saved(outline: OutlineSave.refused):
