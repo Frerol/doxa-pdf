@@ -24,7 +24,7 @@ enum ReviewKind {
 /// [a]'s kind: TextMarkup by `kind` (an `area` highlight is
 /// [ReviewKind.areaHighlight]); InkAnnotation by `shape` (null is
 /// [ReviewKind.ink]);
-/// TextNote is [ReviewKind.note]; ShapeAnnotation by `kind`; StampAnnotation
+/// TextNote and TextBoxAnnotation use [ReviewKind.note]; ShapeAnnotation by `kind`; StampAnnotation
 /// is [ReviewKind.stamp]; OtherAnnotation is [ReviewKind.other].
 ReviewKind reviewKind(Annotation a) => switch (a) {
   TextMarkup() =>
@@ -43,7 +43,7 @@ ReviewKind reviewKind(Annotation a) => switch (a) {
     InkShape.polygon => ReviewKind.polygon,
     InkShape.polyline => ReviewKind.polyline,
   },
-  TextNote() => ReviewKind.note,
+  TextNote() || TextBoxAnnotation() => ReviewKind.note,
   ShapeAnnotation() => switch (a.kind) {
     ShapeKind.rectangle => ReviewKind.rectangle,
     ShapeKind.ellipse => ReviewKind.ellipse,
@@ -66,12 +66,12 @@ bool isReviewed(Annotation a) {
   return true;
 }
 
-/// The text a markup covers or a stamp shows, whitespace and line breaks
-/// collapsed to single spaces, trimmed; null when not a TextMarkup or
-/// StampAnnotation, or empty (FR-ANNO-003).
+/// The text a markup covers or a stamp or text box shows, with whitespace
+/// collapsed to single spaces. Empty excerpts return null (FR-ANNO-003).
 String? reviewExcerpt(Annotation a) {
   final raw = switch (a) {
     TextMarkup(:final text) => text,
+    TextBoxAnnotation(:final text) => text,
     StampAnnotation(:final text, :final symbol) => text ?? symbol?.character,
     _ => null,
   };

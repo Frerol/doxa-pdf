@@ -953,6 +953,109 @@ final class StampAnnotation extends Annotation {
   int get hashCode => Object.hash(_baseHash, symbol, text);
 }
 
+/// A FreeText annotation whose appearance is drawn from font outlines.
+final class TextBoxAnnotation extends Annotation {
+  TextBoxAnnotation({
+    required super.id,
+    required super.pageIndex,
+    required super.rect,
+    required this.text,
+    required this.fontFamily,
+    required this.fontSize,
+    this.backgroundColor,
+    this.boxWidth,
+    this.rotation = 0,
+    Iterable<String> fallbackFonts = const [],
+    super.color = 0,
+    super.opacity,
+    super.author,
+    super.modified,
+    super.flags,
+    super.byDoxa = true,
+  }) : fallbackFonts = List.unmodifiable(fallbackFonts);
+
+  final String text;
+  final String fontFamily;
+  final double fontSize;
+  final int? backgroundColor;
+
+  /// The chosen outer width in points, or null for natural width.
+  final double? boxWidth;
+
+  /// Counterclockwise quarter turns in PDF user space.
+  final int rotation;
+  final List<String> fallbackFonts;
+
+  Iterable<String> get fontOrder => [fontFamily, ...fallbackFonts];
+
+  @override
+  String get subtype => 'FreeText';
+
+  TextBoxAnnotation copyWith({
+    PdfRect? rect,
+    String? text,
+    String? fontFamily,
+    double? fontSize,
+    int? color,
+    double? opacity,
+    int? backgroundColor,
+    bool clearBackground = false,
+    double? boxWidth,
+    bool clearWidth = false,
+    int? rotation,
+    Iterable<String>? fallbackFonts,
+    int? flags,
+    DateTime? modified,
+  }) => TextBoxAnnotation(
+    id: id,
+    pageIndex: pageIndex,
+    rect: rect ?? this.rect,
+    text: text ?? this.text,
+    fontFamily: fontFamily ?? this.fontFamily,
+    fontSize: fontSize ?? this.fontSize,
+    color: color ?? this.color,
+    opacity: opacity ?? this.opacity,
+    backgroundColor: clearBackground
+        ? null
+        : backgroundColor ?? this.backgroundColor,
+    boxWidth: clearWidth ? null : boxWidth ?? this.boxWidth,
+    rotation: rotation ?? this.rotation,
+    fallbackFonts: fallbackFonts ?? this.fallbackFonts,
+    author: author,
+    modified: modified ?? this.modified,
+    flags: flags ?? this.flags,
+    byDoxa: byDoxa,
+  );
+
+  /// Whether the same appearance can be used at another position.
+  bool sameAppearance(TextBoxAnnotation other) =>
+      text == other.text &&
+      fontFamily == other.fontFamily &&
+      fontSize == other.fontSize &&
+      backgroundColor == other.backgroundColor &&
+      boxWidth == other.boxWidth &&
+      rotation == other.rotation &&
+      color == other.color &&
+      opacity == other.opacity &&
+      _listEquals(fallbackFonts, other.fallbackFonts);
+
+  @override
+  bool operator ==(Object other) =>
+      other is TextBoxAnnotation && _sameBase(other) && sameAppearance(other);
+
+  @override
+  int get hashCode => Object.hash(
+    _baseHash,
+    text,
+    fontFamily,
+    fontSize,
+    backgroundColor,
+    boxWidth,
+    rotation,
+    Object.hashAll(fallbackFonts),
+  );
+}
+
 /// The extra characters of WinAnsi encoding outside Latin-1, the ones
 /// Helvetica-Bold can write: € ‚ ƒ „ … † ‡ ˆ ‰ Š ‹ Œ Ž ‘ ’ “ ” • – — ˜ ™
 /// š › œ ž Ÿ.

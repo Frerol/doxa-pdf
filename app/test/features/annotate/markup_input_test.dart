@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:typed_data';
+
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
 import 'package:doxa_engine/testing.dart';
@@ -487,6 +489,10 @@ void main() {
 }
 
 final class _ThrowingTextEngine implements PdfEngine {
+  @override
+  Future<void> addFont(String family, Uint8List bytes) =>
+      throw UnimplementedError();
+
   _ThrowingTextEngine(this._inner);
 
   final PdfEngine _inner;

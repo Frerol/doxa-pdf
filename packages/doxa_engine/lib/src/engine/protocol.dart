@@ -5,6 +5,7 @@
 library;
 
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:doxa_core/doxa_core.dart';
 
@@ -41,6 +42,12 @@ final class QueryCommand extends EngineCommand {
   final QueryKind kind;
   final int documentId;
   final int? pageIndex;
+}
+
+final class AddFontCommand extends EngineCommand {
+  const AddFontCommand(super.id, this.family, this.bytes);
+  final String family;
+  final Uint8List bytes;
 }
 
 /// Changes annotations in the editing instance (ADR-0008).

@@ -12,6 +12,9 @@ import 'package:test/test.dart';
 
 /// Records what reaches the backend, as PDFium would see it.
 final class RecordingBackend implements EngineBackend {
+  @override
+  void addFont(String family, Uint8List bytes) {}
+
   RecordingBackend({this.pages = 3, this.pageTexts = const {}});
 
   final int pages;

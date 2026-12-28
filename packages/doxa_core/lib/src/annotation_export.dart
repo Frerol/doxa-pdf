@@ -146,7 +146,8 @@ final class AnnotationExport {
     final exported = switch (a) {
       TextMarkup() => reviewExcerpt(a) != null || reviewNote(a) != null,
       InkAnnotation() => options.includeInk,
-      StampAnnotation() => reviewExcerpt(a) != null || reviewNote(a) != null,
+      StampAnnotation() ||
+      TextBoxAnnotation() => reviewExcerpt(a) != null || reviewNote(a) != null,
       _ => reviewNote(a) != null,
     };
     if (!exported) return false;

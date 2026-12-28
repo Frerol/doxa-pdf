@@ -77,6 +77,15 @@ abstract final class AnnotationJson {
         if (symbol != null) 'symbol': symbol.name,
         'text': ?text,
       },
+      TextBoxAnnotation a => {
+        'text': a.text,
+        'fontFamily': a.fontFamily,
+        'fontSize': a.fontSize,
+        'backgroundColor': ?a.backgroundColor,
+        'boxWidth': ?a.boxWidth,
+        'rotation': a.rotation,
+        'fallbackFonts': a.fallbackFonts,
+      },
       OtherAnnotation() => const {},
     },
   };
@@ -261,6 +270,43 @@ abstract final class AnnotationJson {
         opacity: opacity,
         author: author,
         contents: contents,
+        modified: modified,
+        flags: flags,
+        byDoxa: byDoxa,
+      );
+    }
+    if (byDoxa && subtype == 'FreeText') {
+      final fontSize = _number(map['fontSize'], 'fontSize');
+      final width = _optional<num>(map, 'boxWidth')?.toDouble();
+      final rotation = _field<int>(map, 'rotation');
+      if (!fontSize.isFinite ||
+          fontSize <= 0 ||
+          (width != null && (!width.isFinite || width <= 0)) ||
+          rotation < 0 ||
+          rotation > 3) {
+        throw const FormatException('Invalid text box geometry');
+      }
+      return TextBoxAnnotation(
+        id: id,
+        pageIndex: pageIndex,
+        rect: rect,
+        text: _field<String>(map, 'text'),
+        fontFamily: _field<String>(map, 'fontFamily'),
+        fontSize: fontSize,
+        boxWidth: width,
+        rotation: rotation,
+        backgroundColor: _optional<int>(map, 'backgroundColor'),
+        fallbackFonts: [
+          for (final name
+              in _optional<List<Object?>>(map, 'fallbackFonts') ?? const [])
+            if (name is String)
+              name
+            else
+              throw const FormatException('Invalid fallback font'),
+        ],
+        color: color,
+        opacity: opacity,
+        author: author,
         modified: modified,
         flags: flags,
         byDoxa: byDoxa,

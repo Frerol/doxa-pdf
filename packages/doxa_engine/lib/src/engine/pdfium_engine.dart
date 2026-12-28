@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:doxa_core/doxa_core.dart';
 import 'package:pdfium_ffi/pdfium_ffi.dart';
@@ -106,6 +107,12 @@ final class PdfiumEngine implements PdfEngine {
     DocumentHandle document,
     int pageIndex,
   ) => _query<List<Annotation>>(QueryKind.annotations, document, pageIndex);
+
+  @override
+  Future<void> addFont(String family, Uint8List bytes) async {
+    final id = _nextId++;
+    await _request(id, AddFontCommand(id, family, bytes));
+  }
 
   @override
   Future<void> addAnnotations(

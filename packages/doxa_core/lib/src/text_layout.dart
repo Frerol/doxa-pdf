@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:math' as math;
+
+import 'font_metrics.dart';
+
 /// One wrapped line as UTF-16 offsets into the source text.
 final class TextLine {
   const TextLine({required this.start, required this.end, required this.width});
@@ -21,7 +25,13 @@ List<TextLine> breakLines(
   String text, {
   required double width,
   required double Function(int rune) advance,
-}) {
+}) => _breakLines(text, width, (rune, _) => advance(rune));
+
+List<TextLine> _breakLines(
+  String text,
+  double width,
+  double Function(int rune, int offset) advance,
+) {
   final lines = <TextLine>[];
   var paragraphStart = 0;
   var i = 0;
@@ -50,7 +60,7 @@ void _layoutParagraph(
   int start,
   int end,
   double width,
-  double Function(int rune) advance,
+  double Function(int rune, int offset) advance,
   List<TextLine> lines,
 ) {
   if (start == end) {
@@ -71,7 +81,7 @@ void _layoutParagraph(
         next = i + 2;
       }
     }
-    glyphs.add(_Glyph(rune, i, next, advance(rune)));
+    glyphs.add(_Glyph(rune, i, next, advance(rune, i)));
     i = next;
   }
 
@@ -203,11 +213,10 @@ bool _joinsPrevious(int rune) {
   return _isCombining(rune) || _isVariationSelector(rune) || rune == 0x200D;
 }
 
-bool _isCombining(int rune) {
-  return (rune >= 0x0300 && rune <= 0x036F) ||
-      (rune >= 0x1AB0 && rune <= 0x1AFF) ||
-      (rune >= 0x20D0 && rune <= 0x20FF);
-}
+final _combiningMark = RegExp(r'^\p{M}$', unicode: true);
+
+bool _isCombining(int rune) =>
+    rune >= 0x300 && _combiningMark.hasMatch(String.fromCharCode(rune));
 
 bool _isVariationSelector(int rune) {
   return (rune >= 0x180B && rune <= 0x180D) ||
@@ -224,6 +233,11 @@ bool _isHyphen(int rune) {
 
 bool _isBreakAfter(int rune) => _isSpaceOrTab(rune) || _isHyphen(rune);
 
+/// [rune]'s glyph, zero for a [missingLetter]. PDFium gives no outlines beyond
+/// the basic plane, so the screen does not show those letters either.
+int _glyphOf(FontMetrics font, int rune) =>
+    rune > 0xFFFF ? 0 : font.glyphIndex(rune);
+
 final class _Glyph {
   const _Glyph(this.rune, this.start, this.end, this.width);
 
@@ -231,4 +245,122 @@ final class _Glyph {
   final int start;
   final int end;
   final double width;
+}
+
+/// Glyph positions in a run, in points from the left edge of the box. The
+/// glyph is zero for a [missingLetter].
+typedef TextBoxGlyph = ({int rune, int glyph, double x});
+
+/// A span in the source text (UTF-16 offsets) painted with one font.
+typedef TextBoxRun = ({
+  int fontIndex,
+  int start,
+  int end,
+  double x,
+  List<TextBoxGlyph> glyphs,
+});
+
+typedef TextBoxLine = ({double baseline, List<TextBoxRun> runs});
+typedef TextBoxLayout = ({
+  double width,
+  double height,
+  List<TextBoxLine> lines,
+});
+
+const textBoxPadding = 2.0;
+
+/// The empty box for a letter no font has, in font sizes from its place on
+/// the baseline: a frame [line] thick. Doxa draws it itself, because some
+/// fonts have none and Flutter would take the letter from another font.
+const missingLetter = (
+  advance: 0.6,
+  left: 0.08,
+  right: 0.52,
+  height: 0.7,
+  line: 0.05,
+);
+
+/// Layout in points, with baselines measured down from the top of the box.
+/// A fixed [width] includes padding. Oversize clusters still get a line.
+TextBoxLayout layoutTextBox(
+  String text, {
+  required double fontSize,
+  double? width,
+  required List<FontMetrics> fonts,
+}) {
+  if (fonts.isEmpty ||
+      !fontSize.isFinite ||
+      fontSize <= 0 ||
+      (width != null && (!width.isFinite || width <= 0))) {
+    throw ArgumentError(
+      'Text boxes need a font and positive finite dimensions',
+    );
+  }
+  final selected = <int, ({int rune, int end, int font, double advance})>{};
+  var font = 0;
+  var offset = 0;
+  for (final rune in text.runes) {
+    final end = offset + (rune > 0xFFFF ? 2 : 1);
+    if (!_joinsPrevious(rune)) {
+      final found = fonts.indexWhere((metrics) => _glyphOf(metrics, rune) != 0);
+      font = found < 0 ? 0 : found;
+    }
+    final metrics = fonts[font];
+    final advance = switch (rune) {
+      0x09 => 4 * metrics.advance(0x20),
+      0x200D => 0.0,
+      _ when _isVariationSelector(rune) => 0.0,
+      _ when _glyphOf(metrics, rune) == 0 => missingLetter.advance,
+      _ => metrics.advance(rune),
+    };
+    selected[offset] = (rune: rune, end: end, font: font, advance: advance);
+    offset = end;
+  }
+  final lines = _breakLines(
+    text,
+    width == null
+        ? double.infinity
+        : math.max(0, width - 2 * textBoxPadding) / fontSize,
+    (_, offset) => selected[offset]!.advance,
+  );
+  var naturalWidth = 0.0;
+  final result = <TextBoxLine>[];
+  for (final (i, line) in lines.indexed) {
+    naturalWidth = math.max(naturalWidth, line.width * fontSize);
+    final runs = <TextBoxRun>[];
+    var x = textBoxPadding;
+    var offset = line.start;
+    while (offset < line.end) {
+      final start = offset;
+      final left = x;
+      final font = selected[offset]!.font;
+      final glyphs = <TextBoxGlyph>[];
+      while (offset < line.end && selected[offset]!.font == font) {
+        final item = selected[offset]!;
+        final rune = item.rune;
+        if (rune != 0x09 && rune != 0x200D && !_isVariationSelector(rune)) {
+          glyphs.add((rune: rune, glyph: _glyphOf(fonts[font], rune), x: x));
+        }
+        x += item.advance * fontSize;
+        offset = item.end;
+      }
+      runs.add((
+        fontIndex: font,
+        start: start,
+        end: offset,
+        x: left,
+        glyphs: List.unmodifiable(glyphs),
+      ));
+    }
+    // Fixed em spacing keeps a fallback from moving this or later lines.
+    result.add((
+      baseline: textBoxPadding + (1.1 + i * 1.4) * fontSize,
+      runs: List.unmodifiable(runs),
+    ));
+  }
+  return (
+    width: width ?? naturalWidth + 2 * textBoxPadding,
+    height: 2 * textBoxPadding + lines.length * 1.4 * fontSize,
+    lines: List.unmodifiable(result),
+  );
 }

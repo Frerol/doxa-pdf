@@ -139,6 +139,7 @@ final class _Gen {
             fill: () => a.fill == null ? 0xffeeaa : null,
           ),
           StampAnnotation a => a.copyWith(contents: 'edited'),
+          TextBoxAnnotation a => a.copyWith(text: 'edited'),
           OtherAnnotation a => a.copyWith(contents: 'edited'),
         };
         return UpdateAnnotation(before: before, after: after);

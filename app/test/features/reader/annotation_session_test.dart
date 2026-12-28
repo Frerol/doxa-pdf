@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
@@ -71,6 +72,10 @@ class _Saves implements PdfSaves {
 }
 
 class _ObservedEngine implements PdfEngine {
+  @override
+  Future<void> addFont(String family, Uint8List bytes) =>
+      fake.addFont(family, bytes);
+
   _ObservedEngine(this.fake);
 
   final FakePdfEngine fake;

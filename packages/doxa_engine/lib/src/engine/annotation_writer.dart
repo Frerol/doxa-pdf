@@ -3,6 +3,7 @@
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_ink/doxa_ink.dart';
@@ -11,6 +12,7 @@ import 'package:pdfium_ffi/pdfium_ffi.dart';
 
 import '../api/types.dart';
 import 'annotation_reader.dart';
+import 'text_box_appearance.dart';
 
 typedef _Annot = Pointer<fpdf_annotation_t__>;
 typedef _Page = Pointer<fpdf_page_t__>;
@@ -32,6 +34,19 @@ final class AnnotationWriter {
 
   final PdfiumBindings _pdf;
   final AnnotationReader _reader;
+  late final _textBoxFonts = TextBoxFonts(_pdf);
+  final _keptTextBoxes = KeptTextBoxes();
+
+  void addFont(String family, Uint8List bytes) =>
+      _textBoxFonts.add(family, bytes);
+
+  void closeFonts() => _textBoxFonts.close();
+
+  void _keepTextBox(_Annot annot, Annotation? annotation) {
+    if (annotation is! TextBoxAnnotation) return;
+    final appearance = _reader.textBoxAppearance(annot, annotation);
+    if (appearance != null) _keptTextBoxes.keep(annotation, appearance);
+  }
 
   /// The clock for `/M` and `/CreationDate` when an annotation has none.
   DateTime Function() now = DateTime.now;
@@ -80,10 +95,42 @@ final class AnnotationWriter {
           'A Doxa annotation keeps its kind: ${annotation.id}',
         );
       }
+      if (current is TextBoxAnnotation &&
+          annotation is TextBoxAnnotation &&
+          current.sameAppearance(annotation)) {
+        // PDFium maps the existing appearance's BBox onto the new rectangle.
+        // Keeping the stream also keeps resources added by another reader.
+        final annot = _pdf.FPDFPage_GetAnnot(page, index);
+        try {
+          final old = current.rect;
+          final wanted = annotation.rect.normalized();
+          _setRect(
+            annot,
+            PdfRect(
+              wanted.left,
+              wanted.bottom,
+              wanted.left + old.width,
+              wanted.bottom + old.height,
+            ),
+          );
+          _check(
+            _pdf.FPDFAnnot_SetFlags(annot, annotation.flags) != 0,
+            'SetFlags',
+          );
+          _setString(annot, 'M', formatPdfDate(annotation.modified ?? now()));
+        } finally {
+          _pdf.FPDFPage_CloseAnnot(annot);
+        }
+        return _readAt(page, pageIndex, index)!;
+      }
       // Doxa's own annotations hold nothing Doxa did not write, so a
       // rebuild loses nothing.
-      final tail = _ownedFrom(page, pageIndex, index + 1);
-      _rebuild(page, [index, ...tail.keys], [annotation, ...tail.values], doc);
+      final tail = _ownedFrom(page, pageIndex, index);
+      _rebuild(page, tail.keys, [
+        annotation,
+        for (final MapEntry(:key, :value) in tail.entries)
+          if (key != index) value,
+      ], doc);
       final rebuilt = _find(page, pageIndex, annotation.id)!;
       return _readAt(page, pageIndex, rebuilt)!;
     }
@@ -133,7 +180,9 @@ final class AnnotationWriter {
       try {
         if (!_reader.isDoxa(annot)) continue;
         final value = _reader.readOne(annot, pageIndex, i);
-        if (value != null) owned[i] = value;
+        if (value == null) continue;
+        _keepTextBox(annot, value);
+        owned[i] = value;
       } finally {
         _pdf.FPDFPage_CloseAnnot(annot);
       }
@@ -180,6 +229,7 @@ final class AnnotationWriter {
       indices.add(index);
       final annot = _pdf.FPDFPage_GetAnnot(page, index);
       try {
+        _keepTextBox(annot, _reader.readOne(annot, pageIndex, index));
         final popup = _linked(annot, 'Popup');
         if (popup != nullptr) {
           final popupIndex = _pdf.FPDFPage_GetAnnotIndex(page, popup);
@@ -344,6 +394,8 @@ final class AnnotationWriter {
         _createShape(page, annotation);
       case StampAnnotation():
         _createStamp(page, annotation, doc);
+      case TextBoxAnnotation():
+        _createTextBox(page, annotation);
       case OtherAnnotation():
         throw PdfEngineException(
           EngineErrorKind.unsupportedEdit,
@@ -683,6 +735,38 @@ final class AnnotationWriter {
 
   static String _hexOf(int rgb) =>
       (rgb & 0xFFFFFF).toRadixString(16).padLeft(6, '0');
+
+  /// FreeText carries portable outlines because SetAP has no font resources.
+  void _createTextBox(_Page page, TextBoxAnnotation box) {
+    final appearance = _keptTextBoxes.of(box) ?? _textBoxFonts.build(box);
+    final annot = _pdf.FPDFPage_CreateAnnot(page, FPDF_ANNOT_FREETEXT);
+    _check(annot != nullptr, 'CreateAnnot');
+    try {
+      _setRect(annot, appearance.rect);
+      _setColor(annot, box.color ?? 0, box.opacity);
+      _setCommon(annot, box);
+      _setString(annot, 'Contents', box.text);
+      _setString(annot, 'DA', appearance.defaultAppearance);
+      _setString(annot, textBoxKey, textBoxData(box));
+      using((arena) {
+        final value = appearance.stream.toNativeUtf16(allocator: arena);
+        _check(
+          _pdf.FPDFAnnot_SetAP(
+                annot,
+                FPDF_ANNOT_APPEARANCEMODE_NORMAL,
+                value.cast(),
+              ) !=
+              0,
+          'SetAP',
+        );
+      });
+    } catch (_) {
+      _remove(page, [_pdf.FPDFPage_GetAnnotIndex(page, annot)]);
+      rethrow;
+    } finally {
+      _pdf.FPDFPage_CloseAnnot(annot);
+    }
+  }
 
   /// A stamp (FR-NOTE-006): a symbol as vector paths, or a rounded frame
   /// with the text in Helvetica-Bold. Every dictionary value comes first;

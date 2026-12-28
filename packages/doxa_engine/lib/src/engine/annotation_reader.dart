@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:math' as math;
 
@@ -8,6 +9,7 @@ import 'package:ffi/ffi.dart';
 import 'package:pdfium_ffi/pdfium_ffi.dart';
 
 import '../api/types.dart';
+import 'text_box_appearance.dart';
 
 /// Reads a page's annotations into the `doxa_core` model (FR-ANNO-002).
 ///
@@ -90,10 +92,38 @@ final class AnnotationReader {
   }
 
   /// Whether the annotation is one of Doxa's own ([DoxaMarker]).
-  bool isDoxa(Pointer<fpdf_annotation_t__> annot) => DoxaMarker.owns(
-    nm: _string(annot, 'NM'),
-    versionValue: _string(annot, DoxaMarker.versionKey),
-  );
+  bool isDoxa(Pointer<fpdf_annotation_t__> annot) =>
+      _owns(annot, _pdf.FPDFAnnot_GetSubtype(annot), _string(annot, 'NM'));
+
+  bool _owns(Pointer<fpdf_annotation_t__> annot, int subtype, String? nm) =>
+      DoxaMarker.owns(
+        nm: nm,
+        versionValue: _string(annot, DoxaMarker.versionKey),
+      ) &&
+      (subtype != FPDF_ANNOT_FREETEXT || _has(annot, textBoxKey));
+
+  /// The `/DA` and the appearance stream of [box] as Doxa wrote them, or
+  /// null when another app changed the text or the appearance.
+  ({String defaultAppearance, String stream})? textBoxAppearance(
+    Pointer<fpdf_annotation_t__> annot,
+    TextBoxAnnotation box,
+  ) {
+    final marker = _string(annot, textBoxKey);
+    final defaultAppearance = _string(annot, 'DA');
+    if (marker == null || defaultAppearance == null) return null;
+    final data = jsonDecode(marker);
+    if (data is! Map || data['text'] != box.text) return null;
+    final stream = using((arena) {
+      const mode = FPDF_ANNOT_APPEARANCEMODE_NORMAL;
+      final bytes = _pdf.FPDFAnnot_GetAP(annot, mode, nullptr, 0);
+      if (bytes <= 2) return '';
+      final buffer = arena<Uint16>((bytes + 1) ~/ 2);
+      _pdf.FPDFAnnot_GetAP(annot, mode, buffer.cast(), bytes);
+      return buffer.cast<Utf16>().toDartString(length: bytes ~/ 2 - 1);
+    });
+    if (!stream.startsWith(textBoxStreamStart)) return null;
+    return (defaultAppearance: defaultAppearance, stream: stream);
+  }
 
   /// Whether the annotation has an appearance dictionary.
   bool hasAppearance(Pointer<fpdf_annotation_t__> annot) => _has(annot, 'AP');
@@ -108,10 +138,7 @@ final class AnnotationReader {
     final subtype = _pdf.FPDFAnnot_GetSubtype(annot);
     if (_skipped.contains(subtype)) return null;
     final nm = _string(annot, 'NM');
-    final byDoxa = DoxaMarker.owns(
-      nm: nm,
-      versionValue: _string(annot, DoxaMarker.versionKey),
-    );
+    final byDoxa = _owns(annot, subtype, nm);
     final id = idOf(annot, pageIndex, index);
     final rect = _rect(annot);
     final color = _color(annot);
@@ -286,6 +313,31 @@ final class AnnotationReader {
         flags: flags,
         byDoxa: byDoxa,
       );
+    }
+    if (byDoxa && subtype == FPDF_ANNOT_FREETEXT) {
+      final marker = _string(annot, textBoxKey);
+      if (marker == null) return other();
+      try {
+        final data = jsonDecode(marker);
+        if (data is! Map<String, dynamic> || data['text'] is! String) {
+          return other();
+        }
+        final pdfText = contents ?? '';
+        return AnnotationJson.decode({
+          ...data,
+          if (data['text'] != pdfText) 'text': pdfText,
+          'id': id,
+          'page': pageIndex,
+          'rect': [rect.left, rect.bottom, rect.right, rect.top],
+          'subtype': 'FreeText',
+          'byDoxa': true,
+          'author': author,
+          'modified': modified?.toIso8601String(),
+          'flags': flags,
+        });
+      } on FormatException {
+        return other();
+      }
     }
     if (byDoxa && subtype == FPDF_ANNOT_STAMP) {
       final marker = _string(annot, DoxaMarker.stampKey);
