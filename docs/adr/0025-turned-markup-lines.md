@@ -1,6 +1,6 @@
 # ADR-0025 — Markup lines on turned text carry their own appearance
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer decision 2026-12-28)
 - **Date:** 2026-12-28
 - **Supersedes:** point 2 of [ADR-0008](0008-annotation-save-strategy.md) (no `/AP` for text markup), only for the lines described here
 

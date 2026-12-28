@@ -61,7 +61,7 @@ The short form of both, and the rules for coding agents, are in [AGENTS.md](../A
 | [0022](adr/0022-arrow-tips.md) | Arrow tips | Accepted |
 | [0023](adr/0023-text-boxes.md) | Text boxes as FreeText with outlined letters | Accepted |
 | [0024](adr/0024-area-highlight-multiply.md) | Area highlights multiply with the page | Accepted |
-| [0025](adr/0025-turned-markup-lines.md) | Markup lines on turned text carry their own appearance | Proposed |
+| [0025](adr/0025-turned-markup-lines.md) | Markup lines on turned text carry their own appearance | Accepted |
 
 New ADRs start from [the template](adr/0000-template.md).
 
