@@ -38,6 +38,7 @@ String toolLabel(AppLocalizations l10n, AnnotationTool tool) => switch (tool) {
   AnnotationTool.select => l10n.toolSelect,
   AnnotationTool.lasso => l10n.toolLasso,
   AnnotationTool.note => l10n.toolNote,
+  AnnotationTool.textBox => l10n.toolTextBox,
   AnnotationTool.stamp => l10n.toolStamp,
 };
 

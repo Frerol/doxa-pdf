@@ -1573,6 +1573,10 @@
   "@noteTapToType": {
     "description": "Placeholder of a note's empty text field after a pen touch, instead of noteHint: the keyboard only opens on a finger tap (#315)."
   },
+  "toolTextBox": "Text box",
+  "@toolTextBox": {
+    "description": "Annotation tool (FR-NOTE-003)."
+  },
   "toolStamp": "Stamp",
   "@toolStamp": {
     "description": "The stamp tool in the annotation toolbar (FR-NOTE-006)."

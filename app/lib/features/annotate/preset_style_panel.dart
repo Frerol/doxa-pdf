@@ -880,7 +880,7 @@ class PresetPreviewPainter extends CustomPainter {
           opacity: preset.opacity,
         ).paint(canvas, box);
         canvas.restore();
-      case ToolKind.lasso:
+      case ToolKind.textBox || ToolKind.lasso:
         break;
     }
   }

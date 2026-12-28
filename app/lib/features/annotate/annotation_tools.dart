@@ -7,6 +7,8 @@ import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_ink/doxa_ink.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'text_box_fonts.dart';
+
 /// The annotation tools in toolbar order (docs/plan/05-ux-design.md §7,
 /// "Annotation toolbar"). Every markup type is its own tool.
 enum AnnotationTool {
@@ -22,7 +24,7 @@ enum AnnotationTool {
   select(ToolKind.lasso),
   lasso(ToolKind.lasso),
   note(ToolKind.note),
-  // The text box tool (#194) comes between the note and the stamp.
+  textBox(ToolKind.textBox),
   stamp(ToolKind.stamp);
 
   const AnnotationTool(this.kind);
@@ -53,7 +55,7 @@ enum AnnotationTool {
   };
 }
 
-enum ToolKind { markup, pen, shape, eraser, lasso, note, stamp }
+enum ToolKind { markup, pen, shape, eraser, lasso, note, textBox, stamp }
 
 /// The shapes the shape tool draws (FR-NOTE-004), each with a preset of its
 /// own. The order is that of the saved presets: new shapes go at the end.
@@ -168,6 +170,8 @@ final class ToolPreset {
     this.stamp = StampChoice.check,
     this.shape = ShapeChoice.line,
     this.fill,
+    this.font = _defaultFont,
+    this.fontSize = 14,
     this.extra = const {},
   });
 
@@ -215,8 +219,16 @@ final class ToolPreset {
   /// Which shape the shape tool draws (FR-NOTE-004).
   final ShapeChoice shape;
 
-  /// The fill of a closed shape as opaque ARGB, or null for no fill.
+  /// The fill of a closed shape, or the background of a text box, as opaque
+  /// ARGB; null for none.
   final int? fill;
+
+  /// The font family of a text box (FR-NOTE-007), and its size in points.
+  final String font;
+  final double fontSize;
+
+  static const _defaultFont = 'Manrope Text';
+  static const minFontSize = 4.0, maxFontSize = 144.0;
   final Map<String, Object?> extra;
 
   static const _known = {
@@ -236,6 +248,8 @@ final class ToolPreset {
     'stamp',
     'shape',
     'fill',
+    'font',
+    'fontSize',
   };
 
   Color get color => Color(colour);
@@ -257,6 +271,8 @@ final class ToolPreset {
     String? stamp,
     ShapeChoice? shape,
     int? Function()? fill,
+    String? font,
+    double? fontSize,
   }) => ToolPreset(
     colour: colour ?? this.colour,
     width: width ?? this.width,
@@ -274,6 +290,8 @@ final class ToolPreset {
     stamp: stamp ?? this.stamp,
     shape: shape ?? this.shape,
     fill: fill == null ? this.fill : fill(),
+    font: font ?? this.font,
+    fontSize: fontSize ?? this.fontSize,
     extra: extra,
   );
 
@@ -295,6 +313,8 @@ final class ToolPreset {
     'stamp': stamp,
     'shape': shape.name,
     'fill': fill,
+    'font': font,
+    'fontSize': fontSize,
   };
 
   /// Broken values fall back to [fallback]'s, so a damaged row never hides
@@ -314,6 +334,8 @@ final class ToolPreset {
     final area = json['area'];
     final stamp = json['stamp'];
     final rawFill = json['fill'];
+    final font = json['font'];
+    final fontSize = json['fontSize'];
     final int? fill;
     if (!json.containsKey('fill') || rawFill == null) {
       fill = null;
@@ -355,6 +377,11 @@ final class ToolPreset {
           : fallback.stamp,
       shape: _named(ShapeChoice.values, json['shape']) ?? fallback.shape,
       fill: fill,
+      font: font is String && font.trim().isNotEmpty ? font : fallback.font,
+      fontSize:
+          fontSize is num && fontSize >= minFontSize && fontSize <= maxFontSize
+          ? fontSize.toDouble()
+          : fallback.fontSize,
       extra: {
         for (final entry in json.entries)
           if (!_known.contains(entry.key)) entry.key: entry.value,
@@ -384,6 +411,8 @@ final class ToolPreset {
       stamp == other.stamp &&
       shape == other.shape &&
       fill == other.fill &&
+      font == other.font &&
+      fontSize == other.fontSize &&
       _sameExtra(extra, other.extra);
 
   static bool _sameExtra(Map<String, Object?> a, Map<String, Object?> b) =>
@@ -407,6 +436,8 @@ final class ToolPreset {
     stamp,
     shape,
     fill,
+    font,
+    fontSize,
   );
 }
 
@@ -443,6 +474,11 @@ List<ToolPreset> defaultPresets(AnnotationTool tool) => switch (tool) {
   ],
   AnnotationTool.note => [
     for (final colour in _highlights) ToolPreset(colour: colour),
+  ],
+  // Text is read: dark first, unlike the pen.
+  AnnotationTool.textBox => [
+    for (final colour in const [0xFF212529, 0xFF1971C2, 0xFFE03131, 0xFF2F9E44])
+      ToolPreset(colour: colour),
   ],
   // ✓ green, ✗ red, ? blue, ! orange (maintainer decision 2026-12-16).
   AnnotationTool.stamp => [
@@ -731,6 +767,9 @@ final class AnnotationTools extends ChangeNotifier {
   /// The user's own text stamps (FR-NOTE-006), read by [load].
   late final CustomStamps customStamps;
 
+  /// The fonts of text boxes, shared by every document.
+  final TextBoxFonts fonts = TextBoxFonts();
+
   /// The author new annotations carry in `/T`, read from Settings each time
   /// one is made (FR-ANNO-006); null for none.
   String? get author => _author?.call();
@@ -884,6 +923,7 @@ final class AnnotationTools extends ChangeNotifier {
   void dispose() {
     colourLabels.dispose();
     customStamps.dispose();
+    fonts.dispose();
     super.dispose();
   }
 }
