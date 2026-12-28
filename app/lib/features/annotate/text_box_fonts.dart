@@ -125,6 +125,18 @@ final class TextBoxFonts extends ChangeNotifier {
     super.dispose();
   }
 
+  /// A font PDFium refuses is not used at all: the page would show letters
+  /// that the PDF does not get.
+  Future<void> _send(PdfEngine engine, String family) async {
+    try {
+      await engine.addFont(family, _ready[family]!.bytes);
+    } on PdfEngineException catch (error) {
+      debugPrint('Doxa: the PDF cannot use the font $family: $error');
+      _ready.remove(family);
+      if (!_disposed) notifyListeners();
+    }
+  }
+
   /// Gives [engine] every font that [boxes] can take letters from, before
   /// they are written.
   Future<void> addTo(
@@ -138,7 +150,7 @@ final class TextBoxFonts extends ChangeNotifier {
       for (final family in {
         for (final box in boxes) ...orderFor(box.fontFamily),
       })
-        sent[family] ??= engine.addFont(family, _ready[family]!.bytes),
+        sent[family] ??= _send(engine, family),
     ]);
   }
 }

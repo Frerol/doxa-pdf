@@ -416,4 +416,39 @@ void main() {
     expect(boxes(session).single.text, 'Kept');
     await close(tester);
   });
+
+  testWidgets('FR-NOTE-007 the style panel changes the selected box, one step '
+      'each', (tester) async {
+    final (:session, :tools, engine: _) = await open(tester);
+    final box = await write(tester, session, tools, 'Theorem');
+    await tester.tapAt(
+      onScreen(tester, box).center,
+      kind: PointerDeviceKind.stylus,
+    );
+    await settle(tester);
+    await tester.tap(find.byTooltip('Style'));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(ChoiceChip, '24'));
+    await settle(tester);
+    final big = boxes(session).single;
+    expect(big.fontSize, 24);
+    expect(big.rect.height, greaterThan(box.rect.height));
+    expect(big.rect.top, closeTo(box.rect.top, 1e-6));
+
+    await tester.tap(find.byKey(const ValueKey('text-box-font')));
+    await settle(tester);
+    await tester.tap(
+      find.byKey(ValueKey('text-box-font-${TextFont.mono.family}')),
+    );
+    await settle(tester);
+    expect(boxes(session).single.fontFamily, TextFont.mono.family);
+    // The preset keeps its own style.
+    expect(tools.preset(AnnotationTool.textBox)!.fontSize, 14);
+    expect(tools.preset(AnnotationTool.textBox)!.font, TextFont.sans.family);
+
+    await tester.runAsync(session.undo);
+    await settle(tester);
+    expect(boxes(session).single, big);
+    await close(tester);
+  });
 }

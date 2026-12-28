@@ -14,8 +14,12 @@ class TextBoxStyleControls extends StatefulWidget {
     required this.onFontSizeChanged,
     required this.onFillChanged,
     this.labels,
+    this.commitSizeOnRelease = false,
   });
 
+  /// Whether a slide of the size reports only where it ends, one step to
+  /// undo.
+  final bool commitSizeOnRelease;
   final TextBoxFonts fonts;
   final String font;
   final double fontSize;
@@ -89,6 +93,7 @@ class _TextBoxStyleControlsState extends State<TextBoxStyleControls> {
         ),
         StyleValueSlider.fontSize(
           value: widget.fontSize,
+          commitOnRelease: widget.commitSizeOnRelease,
           onChanged: widget.onFontSizeChanged,
         ),
         Wrap(
