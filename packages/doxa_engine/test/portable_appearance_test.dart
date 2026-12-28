@@ -5,6 +5,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:doxa_core/doxa_core.dart';
@@ -197,6 +198,55 @@ void main() {
     ).firstMatch(file)![0]!;
     expect(object, isNot(contains('/AP')));
   });
+
+  for (final kind in [
+    MarkupKind.underline,
+    MarkupKind.strikeOut,
+    MarkupKind.squiggly,
+  ]) {
+    test('FR-MARK-001 a ${kind.name} on turned text carries its line, which '
+        'runs along the text; one on upright text has none (#400)', () async {
+      final doc = await open('two-column-article.pdf');
+      TextMarkup markup(PdfQuad quad) => TextMarkup(
+        id: DoxaMarker.newId(),
+        pageIndex: 0,
+        kind: kind,
+        quads: [quad],
+        color: 0xD6336C,
+        byDoxa: true,
+      );
+      // Text that runs up the page: its top edge is on the left.
+      final turned = markup(
+        const PdfQuad(
+          PdfPoint(100, 100),
+          PdfPoint(100, 300),
+          PdfPoint(120, 100),
+          PdfPoint(120, 300),
+        ),
+      );
+      final upright = markup(
+        PdfQuad.fromRect(const PdfRect(200, 100, 400, 120)),
+      );
+      await engine.addAnnotations(doc, [turned, upright]);
+      // A change rebuilds it, appearance included.
+      await engine.updateAnnotation(doc, turned.copyWith(color: 0x2BAE66));
+      expect(await engine.save(doc, path), isA<Saved>());
+
+      final content = _appearances(File(path).readAsBytesSync()).single.content;
+      final points = [
+        for (final m in RegExp(
+          r'([-\d.]+) ([-\d.]+) [ml]\b',
+        ).allMatches(content))
+          PdfPoint(double.parse(m[1]!), double.parse(m[2]!)),
+      ];
+      final xs = points.map((p) => p.x), ys = points.map((p) => p.y);
+      expect(ys.reduce(math.min), closeTo(100, 0.1));
+      expect(ys.reduce(math.max), closeTo(300, 0.1));
+      // Under the text is to its right; a strikeout is in the middle.
+      final middle = kind == MarkupKind.strikeOut ? 110 : 117;
+      expect(xs.every((x) => (x - middle).abs() <= 3.1), isTrue);
+    });
+  }
 
   test('FR-NOTE-006 a turned stamp keeps its turn and is drawn inside its '
       'rectangle', () async {

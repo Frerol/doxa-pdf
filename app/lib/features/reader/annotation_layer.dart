@@ -233,35 +233,18 @@ void paintMarkup(
 /// runs p1–p2 along its top edge and p3–p4 along its bottom edge.
 ui.Path markupPath(TextMarkup markup) {
   final path = ui.Path();
+  for (final outline in markupLineOutlines(markup)) {
+    path.addPolygon([for (final p in outline) ui.Offset(p.x, p.y)], true);
+  }
+  if (markup.kind != MarkupKind.highlight) return path;
   for (final q in markup.quads) {
-    // Fractions of the quad's height, from its bottom edge up.
-    PdfPoint at(PdfPoint bottom, PdfPoint top, double f) => PdfPoint(
-      bottom.x + (top.x - bottom.x) * f,
-      bottom.y + (top.y - bottom.y) * f,
+    // An area highlight has the fixed corners its appearance has in other
+    // readers (FR-MARK-009, ADR-0017).
+    _roundedHighlight(
+      path,
+      q,
+      radius: markup.area ? TextMarkup.areaCornerRadius : null,
     );
-    void band(double from, double to) => path.addPolygon([
-      for (final p in [
-        at(q.p3, q.p1, from),
-        at(q.p4, q.p2, from),
-        at(q.p4, q.p2, to),
-        at(q.p3, q.p1, to),
-      ])
-        ui.Offset(p.x, p.y),
-    ], true);
-    const line = TextMarkup.defaultLineWeight;
-    switch (markup.kind) {
-      // An area highlight has the fixed corners its appearance has in
-      // other readers (FR-MARK-009, ADR-0017).
-      case MarkupKind.highlight when markup.area:
-        _roundedHighlight(path, q, radius: TextMarkup.areaCornerRadius);
-      case MarkupKind.highlight:
-        _roundedHighlight(path, q);
-      case MarkupKind.underline:
-      case MarkupKind.squiggly:
-        _markupLine(path, q, markup);
-      case MarkupKind.strikeOut:
-        band(0.5 - line / 2, 0.5 + line / 2);
-    }
   }
   return path;
 }
@@ -298,72 +281,6 @@ void _roundedHighlight(ui.Path path, PdfQuad q, {double? radius}) {
     path.conicTo(corner.dx, corner.dy, end.dx, end.dy, math.sqrt1_2);
   }
   path.close();
-}
-
-/// Draws in quad-relative coordinates so every segment stays inside its quad.
-void _markupLine(ui.Path path, PdfQuad q, TextMarkup markup) {
-  ui.Offset offset(PdfPoint p) => ui.Offset(p.x, p.y);
-  final left = offset(q.p3), right = offset(q.p4);
-  final topLeft = offset(q.p1), topRight = offset(q.p2);
-  final height = (topLeft - left).distance;
-  final length = (right - left).distance;
-  if (!(height > 0 && length > 0 && height.isFinite && length.isFinite)) return;
-
-  ui.Offset at(double t, double f) {
-    final bottom = ui.Offset.lerp(left, right, t)!;
-    final top = ui.Offset.lerp(topLeft, topRight, t)!;
-    return ui.Offset.lerp(bottom, top, f)!;
-  }
-
-  final squiggly = markup.kind == MarkupKind.squiggly;
-  final steps = squiggly ? math.max(2, (length / (height / 4)).round()) : 1;
-  double base(double t) {
-    if (!squiggly) return 0;
-    final phase = (t * steps) % 2;
-    return 0.12 * (phase <= 1 ? phase : 2 - phase);
-  }
-
-  final weight = markup.lineWeight;
-  void band(double from, double to) {
-    final positions = [
-      from,
-      for (var i = (from * steps).floor() + 1; i < to * steps; i++) i / steps,
-      to,
-    ];
-    path.addPolygon([
-      for (final t in positions) at(t, base(t)),
-      for (final t in positions.reversed) at(t, base(t) + weight),
-    ], true);
-  }
-
-  if (markup.lineStyle == InkLineStyle.solid) {
-    band(0, 1);
-    return;
-  }
-
-  final unit = weight * height / length;
-  final dotted = markup.lineStyle == InkLineStyle.dotted;
-  final mark = dotted ? unit : 3 * unit;
-  final period = mark + 2 * unit;
-  for (var from = 0.0; from < 1; from += period) {
-    final to = math.min(1.0, from + mark);
-    if (!dotted) {
-      band(from, to);
-      continue;
-    }
-    final centre = (from + to) / 2;
-    final radius = (to - from) / 2;
-    final verticalRadius = math.min(weight / 2, radius * length / height);
-    final middle = base(centre) + weight / 2;
-    // Map the circle into the quad's own frame, including its rotation.
-    path.addPolygon([
-      for (var i = 0; i < 16; i++)
-        at(
-          centre + radius * math.cos(i * math.pi / 8),
-          middle + verticalRadius * math.sin(i * math.pi / 8),
-        ),
-    ], true);
-  }
 }
 
 /// The filled outline of every stroke of [ink], in PDF user space, as one
