@@ -1,6 +1,6 @@
 # ADR-0019 — Note pages are real pages, inserted through page commands
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer decision 2026-12-27)
 - **Date:** 2026-11-30
 
 ## Context
@@ -21,8 +21,8 @@ had 7 pages; Poppler and pypdf (strict) read it and Poppler rendered the ruling.
 ## Decision
 
 1. **A real page with its pattern as page content.** The note page is a page of the PDF, its ruling, grid or dots drawn as path objects in
-   its content stream, so every reader shows and prints it. Handwriting on it is ordinary ink. (Pending the maintainer's answer to #228,
-   question 19; the alternative is below.)
+   its content stream, so every reader shows and prints it. Handwriting on it is ordinary ink. (#228, question 19; the
+   alternative is below.)
 2. **Page commands.** `doxa_core` gets page commands next to the annotation commands: `InsertPages` first (index, size, style), so that the
    alpha 4 page organisation (delete, move, duplicate, import) adds commands to the same family instead of a second mechanism. A page
    command:
@@ -36,7 +36,7 @@ had 7 pages; Poppler and pypdf (strict) read it and Poppler rendered the ruling.
    rule; the library's saved position is updated with the next reading-state save. Thumbnails of later pages are re-rendered.
 5. **Page labels.** When a document has `/PageLabels`, an insertion would make PDFium's index-based ranges relabel every later page. Doxa
    rewrites `/PageLabels` so the old pages keep their labels and the note page takes a label of its own ("4a" after "4"), with the same
-   post-save step as ADR-0018 (proposed in #262). Until that step exists, inserting into a labelled document is refused with
+   post-save step as ADR-0018 (#262). Until that step exists, inserting into a labelled document is refused with
    a message.
 6. **Saving.** Unchanged: a full save of the editing instance (ADR-0008); an insertion counts as an update for ADR-0015 (fresh instance
    before saving).
