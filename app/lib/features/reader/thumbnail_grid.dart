@@ -18,7 +18,6 @@ class ThumbnailGrid extends StatefulWidget {
     super.key,
     required this.controller,
     this.onInsertNotePage,
-    this.insertingNotePages = false,
     this.pagesChanged,
   });
 
@@ -26,7 +25,6 @@ class ThumbnailGrid extends StatefulWidget {
 
   /// Inserts at the given zero-based index, or at the end for pageCount.
   final Future<void> Function(int index, NotePageStyle style)? onInsertNotePage;
-  final bool insertingNotePages;
 
   /// Notifies after the controller has updated its page count, sizes and labels.
   final Listenable? pagesChanged;
@@ -42,7 +40,7 @@ class _ThumbnailGridState extends State<ThumbnailGrid> {
   late int _readerPage;
   late int _pageCount;
   String? _pageLabel;
-  late bool _showStyles;
+  bool _showStyles = false;
   int? _pendingInsert;
   int? _highlight;
   bool _revealHighlight = false;
@@ -58,7 +56,6 @@ class _ThumbnailGridState extends State<ThumbnailGrid> {
     _currentPage = _readerPage = _controller.currentPage;
     _pageCount = _controller.info.pageCount;
     _pageLabel = _controller.info.pageLabels.elementAtOrNull(_currentPage);
-    _showStyles = widget.insertingNotePages;
     widget.pagesChanged?.addListener(_pagesChanged);
   }
 

@@ -47,13 +47,16 @@ Future<ReaderController> showGrid(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       home: ThumbnailGrid(
         controller: controller,
-        insertingNotePages: showStyles,
         onInsertNotePage: insert,
         pagesChanged: pagesChanged,
       ),
     ),
   );
   await tester.pumpAndSettle();
+  if (insert != null && showStyles) {
+    await tester.tap(find.byTooltip('Insert note page'));
+    await tester.pumpAndSettle();
+  }
   return controller;
 }
 

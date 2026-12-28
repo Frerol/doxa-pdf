@@ -131,40 +131,43 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
-  testWidgets('FR-NOTE-005 a page from the menu goes after the current one, '
-      'and undo takes it away', (tester) async {
-    final (:session, tools: _, engine: _) = await open(
-      tester,
-      position: (page: 1, x: 0.5, y: 0.5, zoom: 0),
-    );
-    final reader = readerOf(tester);
-    expect(reader.currentPage, 1);
+  testWidgets(
+    'FR-NOTE-005 a page from the thumbnails goes after the current one, '
+    'and undo takes it away',
+    (tester) async {
+      final (:session, tools: _, engine: _) = await open(
+        tester,
+        position: (page: 1, x: 0.5, y: 0.5, zoom: 0),
+      );
+      final reader = readerOf(tester);
+      expect(reader.currentPage, 1);
 
-    await tester.tap(find.byKey(const ValueKey('reader-more')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Insert note page…'));
-    await tester.pumpAndSettle();
-    expect(find.byType(ThumbnailGrid), findsOneWidget);
-    await tester.tap(find.text('Ruled'));
-    await tester.pump();
-    await settle(tester);
-    expect(reader.info.pageCount, 4);
-    expect(session.pageCount, 4);
-    expect(reader.info.pageSize(2), reader.info.pageSize(1));
+      await tester.tap(find.byTooltip('Thumbnails'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ThumbnailGrid), findsOneWidget);
+      await tester.tap(find.byTooltip('Insert note page'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ruled'));
+      await tester.pump();
+      await settle(tester);
+      expect(reader.info.pageCount, 4);
+      expect(session.pageCount, 4);
+      expect(reader.info.pageSize(2), reader.info.pageSize(1));
 
-    // The new page is the third.
-    await tester.tap(find.text('3'));
-    await tester.pumpAndSettle();
-    expect(find.byType(ThumbnailGrid), findsNothing);
-    expect(reader.currentPage, 2);
+      // The new page is the third.
+      await tester.tap(find.text('3'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ThumbnailGrid), findsNothing);
+      expect(reader.currentPage, 2);
 
-    unawaited(session.undo());
-    await settle(tester);
-    await settle(tester);
-    expect(reader.info.pageCount, 3);
-    expect(reader.currentPage, 1);
-    await close(tester);
-  });
+      unawaited(session.undo());
+      await settle(tester);
+      await settle(tester);
+      expect(reader.info.pageCount, 3);
+      expect(reader.currentPage, 1);
+      await close(tester);
+    },
+  );
 
   testWidgets('FR-NOTE-005 the saved position is found again with unsaved '
       'pages, restored or given up', (tester) async {
