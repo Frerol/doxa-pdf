@@ -373,6 +373,22 @@ final class LassoInput implements GrabbingInput {
     _showSelection();
   }
 
+  /// Offers to paste at [position] (view coordinates), as a finger's long
+  /// press does with any tool (#347).
+  void offerPaste(Offset position) {
+    final layout = reader.layout;
+    if (tools.clipboard.isEmpty || layout == null || layout.pageCount == 0) {
+      return;
+    }
+    final document = reader.toDocument(position);
+    final page = layout.pageAt(document);
+    if (!layout.pageRect(page).contains(document)) return;
+    final point = reader.userPoint(page, document);
+    if (point == null) return;
+    clear();
+    pasteAt.value = (page: page, point: point);
+  }
+
   /// Clears the selection and what the lasso shows.
   void clear() {
     _reset();

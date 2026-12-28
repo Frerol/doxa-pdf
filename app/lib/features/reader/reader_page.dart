@@ -616,6 +616,20 @@ class _ReaderPageState extends State<ReaderPage> {
     );
   }
 
+  /// A finger's long press selects text; where there is none it offers to
+  /// paste what the lasso copied (#347).
+  void _onLongPress(
+    ReaderController c,
+    Offset position, {
+    required bool onText,
+  }) {
+    if (onText) {
+      _lasso?.pasteAt.value = null;
+    } else if (_recorder(c) != null) {
+      _lasso?.offerPaste(position);
+    }
+  }
+
   /// A tap on the page away from links and edge zones (#95).
   void _onPageTap() {
     // A finger tap first clears the lasso's selection (or its paste
@@ -1753,6 +1767,8 @@ class _ReaderPageState extends State<ReaderPage> {
                         claimsTap: widget.tools == null
                             ? null
                             : (position) => _claimsTap(c, position),
+                        onLongPress: (position, {required onText}) =>
+                            _onLongPress(c, position, onText: onText),
                         colorFilter: pageColorFilter(
                           colorMode,
                           background:
