@@ -310,6 +310,11 @@ final class ReaderController {
       }
     }
     _restore(old == null ? _takeInitial() : anchor);
+    // The whole page of the old size may be too small for the new one.
+    if (!_zoomOutPastFit && !_atFit && old != null && _zoom < lowestZoom) {
+      _zoom = lowestZoom;
+      _restore(anchor);
+    }
     _changed();
   }
 
@@ -396,9 +401,10 @@ final class ReaderController {
     _changed();
   }
 
-  /// The smallest zoom a pinch reaches: the chosen fit of the page or
-  /// spread on screen, or [minZoom] when zooming out past it is allowed
-  /// (#120). Below the fit, a single page would show its neighbours.
+  /// The smallest zoom a pinch reaches: the one that shows the whole page or
+  /// spread on screen, whatever the chosen fit (#425), or [minZoom] when
+  /// zooming out past it is allowed (#120). Below it, a single page would
+  /// show its neighbours.
   double get lowestZoom {
     final layout = _layout;
     if (_zoomOutPastFit ||
@@ -407,7 +413,10 @@ final class ReaderController {
         _viewSize.isEmpty) {
       return minZoom;
     }
-    return _fitView(currentSpread).zoom.clamp(minZoom, maxZoom);
+    final spread = currentSpread;
+    return math
+        .min(_fitView(spread).zoom, _pageZoom(layout.spreadRect(spread)))
+        .clamp(minZoom, maxZoom);
   }
 
   bool _pinching = false;
@@ -432,17 +441,41 @@ final class ReaderController {
     }
   }
 
+  /// The zoom at which the whole [cell] of a page or spread is on screen.
+  double _pageZoom(Rect cell) =>
+      math.min(_viewSize.width / cell.width, _viewSize.height / cell.height);
+
   /// Sets the zoom so that [documentPoint] stays under [screenPoint]. At
-  /// [lowestZoom] the view goes back to the fit of the current page.
+  /// [lowestZoom] the view goes back to the fit of the current page, or
+  /// shows the whole page when the fit is larger than that.
   void zoomAround(double zoom, Offset documentPoint, Offset screenPoint) {
     final lowest = lowestZoom;
-    if (!_zoomOutPastFit && zoom < lowest * (1 - 1e-9)) {
-      if (_layout is! ContinuousLayout) {
-        _fitCurrentPage();
+    final layout = _layout;
+    if (!_zoomOutPastFit &&
+        layout != null &&
+        layout.pageCount > 0 &&
+        zoom < lowest * (1 - 1e-9)) {
+      final spread = currentSpread;
+      final fit = _fitView(spread);
+      final fitIsLowest = fit.zoom <= lowest * (1 + 1e-9);
+      if (layout is! ContinuousLayout) {
+        if (fitIsLowest) {
+          _fitCurrentPage();
+          return;
+        }
+        _atFit = false;
+        _zoom = lowest;
+        final view = _userViewInCell(layout.spreadRect(spread), offset);
+        _ox = view.offset.dx;
+        _oy = view.offset.dy;
+        _changed();
         return;
       }
       // A continuous view keeps its scroll position under the fingers.
-      final fit = _fitView(currentSpread);
+      if (!fitIsLowest) {
+        zoomAround(lowest, documentPoint, screenPoint);
+        return;
+      }
       _atFit = true;
       _zoom = fit.zoom;
       _ox = fit.offset.dx;
@@ -509,9 +542,7 @@ final class ReaderController {
           .reduce((first, second) => first.expandToInclude(second));
     }
     final widthZoom = _viewSize.width / bounds.width;
-    final zoom = _fitMode == FitMode.width
-        ? widthZoom
-        : math.min(widthZoom, _viewSize.height / bounds.height);
+    final zoom = _fitMode == FitMode.width ? widthZoom : _pageZoom(bounds);
     final centered = bounds.center - _viewSize.center(Offset.zero) / zoom;
     return (
       zoom: zoom,
