@@ -14,10 +14,11 @@ A monorepo using Dart pub workspaces ([ADR-0004](../adr/0004-monorepo-with-pub-w
 
 ```
 doxa-pdf/
-├── app/                       # Flutter application (android/, linux/, windows/, lib/)
+├── app/                       # Flutter application (android/, lib/; linux/ and windows/ come with M5 and M6)
 │   └── lib/
-│       ├── features/          # reader/, markup/, ink/, review/, library/, settings/
-│       ├── shared/            # widgets, theming, l10n
+│       ├── features/          # reader/, annotate/, library/, dictionary/, settings/
+│       ├── l10n/              # ARB files (en, pt) and generated strings
+│       ├── src/               # app shell, theme, icons
 │       └── main.dart
 ├── packages/
 │   ├── doxa_core/             # Pure Dart domain: models, geometry, commands, undo/redo, annotation serialization
@@ -25,7 +26,7 @@ doxa-pdf/
 │   ├── pdfium_ffi/            # ffigen-generated bindings + native library loading/bundling
 │   ├── doxa_ink/              # Stroke model, smoothing, pressure → outline geometry, hit testing, erasing
 │   ├── doxa_dict/             # Pure Dart offline dictionaries: StarDict parsing, index, lookup (ADR-0009)
-│   └── doxa_platform/         # Plugin: SAF/file access, intents, file associations, low-latency ink surface (Android)
+│   └── doxa_platform/         # Plugin: SAF/file access, folders, intents, printing, dictionary imports (Android)
 ├── tools/                     # Scripts: fetch/verify PDFium, test corpus, release helpers
 ├── test_corpus/               # Small, license-cleared PDFs used in tests (large corpus fetched on demand)
 └── docs/
@@ -44,10 +45,10 @@ flowchart TB
     Panels[Panels<br/>outline, thumbnails, review, search]
     Library[Library<br/>recents, favorites, folders]
   end
-  subgraph APP["Application (Riverpod controllers)"]
-    Session[DocumentSession<br/>open doc state, viewport]
-    Cmd[CommandBus + UndoStack]
-    Save[SaveCoordinator<br/>autosave, journal, atomic write]
+  subgraph APP["Application (controllers)"]
+    Session[ReaderController<br/>viewport, tiles, history]
+    Cmd[AnnotationSession<br/>commands, undo, journal,<br/>autosave, atomic write]
+    Tabs[ReaderTabs<br/>open documents]
   end
   subgraph DOMAIN["Domain (doxa_core, doxa_ink)"]
     Models[Annotation models<br/>Markup, Ink, Note, Shape]
@@ -70,12 +71,12 @@ flowchart TB
 |---|---|---|
 | UI | Flutter (stable channel, pinned with FVM) | [ADR-0001](../adr/0001-flutter-as-ui-framework.md) |
 | PDF engine | PDFium through Dart FFI | [ADR-0002](../adr/0002-pdfium-as-pdf-engine.md), details in [04](04-pdf-engine.md) |
-| State management | Riverpod (with code generation) | Testable, no BuildContext coupling |
-| Navigation | go_router | Deep links for "open file" intents |
-| Local DB | drift (SQLite) | Library, progress, bookmarks, presets, journal |
-| Settings | drift table (typed), not shared_preferences | One storage backend, migrations |
+| State management | Plain controllers: `ChangeNotifier`, `ValueNotifier`, `ListenableBuilder` | Testable, no BuildContext coupling. Riverpod was planned, but nothing has needed it so far |
+| Navigation | Flutter's `Navigator` | "Open file" intents arrive through `doxa_platform`. go_router was planned, but nothing has needed it so far |
+| Local DB | drift (SQLite) | Library, progress, open tabs, bookmarks, presets, colour labels, stamps, journal |
+| Settings | A typed `AppSettings` in `settings.json`, not shared_preferences | Readable before the database opens |
 | i18n | `flutter_localizations` + ARB + `intl` | en, pt-BR at 1.0.0 |
-| Logging | `package:logging` → rotating local file | Attached to bug reports by the user |
+| Logging | `debugPrint` for now | A rotating local file that the user can attach to bug reports is planned, not built |
 
 ## 4. Engine worker and rendering pipeline
 
@@ -85,7 +86,7 @@ The UI talks to it through a typed request/response protocol with priorities and
 ```mermaid
 sequenceDiagram
   participant V as Reader view
-  participant S as TileScheduler (UI isolate)
+  participant S as ReaderController (UI isolate)
   participant E as Engine isolate (PDFium)
   participant C as TileCache (LRU)
   V->>S: viewport changed (pages, zoom, dpr)
@@ -113,19 +114,23 @@ flowchart LR
   Input[Pointer / selection] --> Tool[Active tool controller]
   Tool -->|creates| Cmd[Command<br/>e.g. AddHighlight]
   Cmd --> Model[Domain model<br/>per page]
-  Cmd --> Undo[UndoStack]
+  Cmd --> Undo[AnnotationHistory<br/>undo, redo]
   Cmd --> Journal[(Journal<br/>drift)]
   Model --> Overlay[Flutter annotation layer]
   Model -->|debounced| Sync[Engine: apply to PDFium doc<br/>+ write appearance stream]
-  Sync --> SaveC[SaveCoordinator<br/>full save → temp → verify → atomic replace]
+  Sync --> SaveC[AnnotationSession<br/>full save → temp → verify → atomic replace]
   SaveC -->|success| JClear[Clear journal entries]
 ```
 
-- **Commands** are small, serializable and invertible (`AddAnnotation`, `UpdateAnnotation`, `DeleteAnnotations`, `MoveAnnotations`, `EraseStrokeSegments`).
-  The undo stack, the crash journal and the engine sync all consume the same command objects.
+- **Commands** are small, serializable and invertible (`AddAnnotations`, `UpdateAnnotation`, `DeleteAnnotations`, `MoveAnnotations`,
+  `ReorderAnnotations`, `EraseStrokeSegments`, `SetOutline`, `InsertPages`, `RemovePages`, and `CommandGroup` for several as one step).
+  The history, the crash journal and the engine sync all consume the same command objects.
+- **Page commands** ([ADR-0019](../adr/0019-note-pages.md)) shift everything kept by page: annotations, outline, bookmarks, reading position,
+  history, search and tiles. They go to the engine first, unlike other commands, because the reader cannot show a page the engine does not have.
+- **The outline** is written by Doxa after PDFium's full save ([ADR-0018](../adr/0018-writing-the-outline.md)).
 - **Identity**: every annotation gets a stable `/NM` (UUID) so commands target it across reloads. Missing `/NM` values on foreign annotations are assigned in memory and only written when that annotation is edited.
 - **Unknown keys are preserved.** Edits patch specific keys and never rebuild foreign annotations from scratch (FR-ANNO-002).
-- **Appearance streams** ([ADR-0008](../adr/0008-annotation-save-strategy.md)): ink gets an AP built from page objects. Text markup is written without AP in the MVP, and every tested reader generates it. The editing document is never rendered with `FPDF_ANNOT`, because that makes PDFium rewrite foreign annotations. See [04 §4](04-pdf-engine.md#4-writing-annotations).
+- **Appearance streams** ([ADR-0008](../adr/0008-annotation-save-strategy.md)): ink, shapes drawn as ink, stamps, text boxes and area highlights carry an AP of our own. Text markup is written without AP in the MVP, and every tested reader generates it. The editing document is never rendered with `FPDF_ANNOT`, because that makes PDFium rewrite foreign annotations. See [04 §4](04-pdf-engine.md#4-writing-annotations).
 
 ## 6. Ink architecture
 
@@ -149,12 +154,14 @@ so Doxa can re-edit strokes losslessly while other readers still display the app
 | Data | Where | Notes |
 |---|---|---|
 | Annotations | Inside the PDF | Source of truth |
-| Unsaved operations | `journal` table | Replayed on crash recovery, cleared after a successful save |
+| Unsaved operations | `journal_sessions`, `journal_entries` tables | Replayed on crash recovery, cleared after a successful save |
 | Library: recents, favorites, progress, last view state | `documents` table | Keyed by **document identity** (below) |
-| Bookmarks | `bookmarks` table | Optionally mirrored into the outline on export |
-| Settings, pen presets, palettes | `settings`, `presets` tables | Exportable as JSON |
+| Library folders, open tabs | `folders`, `open_tabs` tables | |
+| Bookmarks | `bookmarks` table | By document and page; they follow inserted and removed pages. Writing them as outline entries is not built |
+| Tool presets, colour labels, own stamps | `presets`, `colour_labels`, `custom_stamps` tables | |
+| Settings | `settings.json` in the app's data folder | Import and export: FR-SET-005 |
 
-**Document identity**: a hash of (size + first 64 KB + last 64 KB) plus the PDF `/ID` when present. This survives renames and moves, and
+**Document identity**: a hash of (size + first 64 KB + last 64 KB). The PDF `/ID` is inside those last bytes in almost every file. This survives renames and moves, and
 the app uses it to re-associate progress. Locations are stored separately: a path on desktop, a persisted SAF URI permission on Android.
 
 ## 8. Platform integration (`doxa_platform`)
@@ -168,5 +175,7 @@ the app uses it to re-associate progress. Locations are stored separately: a pat
 
 ## 9. Error handling & observability
 
-- Engine errors map to typed failures (`PasswordRequired`, `CorruptFile`, `UnsupportedFeature`, `IoFailure`) that the UI turns into friendly messages.
-- Logs go to a local rotating file. **Nothing is sent automatically.** "Report a problem" builds a bug report the user can review and attach (NFR-SEC-005).
+- Engine errors map to typed results and failures (`PasswordRequired`, `WrongPassword`, `OpenFailed`, `SaveFailed`, `PdfEngineException` with its
+  `EngineErrorKind`) that the UI turns into friendly messages.
+- **Nothing is sent automatically.** A local log file and a "Report a problem" action that builds a report the user can review and attach
+  (NFR-SEC-005) are planned, not built.

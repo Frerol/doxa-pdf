@@ -11,14 +11,15 @@
 
 | Workflow | Trigger | Jobs |
 |---|---|---|
-| `ci.yml` | push, PR | format, analyze, unit/widget/golden tests (Linux); build debug for Android, Linux, Windows |
-| `interop.yml` | PR touching `packages/doxa_engine` | round-trip + render comparison with pdf.js/MuPDF/Poppler |
-| `nightly.yml` | schedule | integration tests (Android emulator, Linux, Windows), perf, fuzz |
+| `ci.yml` | push to `main`, PR | Markdown links; format, repository rules, analyze and tests (Linux); drift code up to date; dependency licenses; Android debug APK; PDFium bindings up to date |
+| `interop.yml` (planned) | PR touching `packages/doxa_engine` | round-trip + render comparison with pdf.js/MuPDF/Poppler |
+| `nightly.yml` (planned) | schedule | integration tests (Android emulator, later Linux and Windows), perf, fuzz |
 | `release.yml` | tag `v*` | signed release builds, checksums, SBOM, GitHub Release draft |
 
-Dependabot covers GitHub Actions, Gradle and pub. A scheduled job checks for new PDFium releases and opens a PR.
+Dependabot covers GitHub Actions, Gradle and pub. New PDFium releases are followed by hand; a scheduled job that opens a PR is planned.
+A pub update of drift needs its generated files too (`build_runner`, `drift_dev make-migrations`), which Dependabot does not make.
 
-The M0 workflow publishes `lcov` for the Linux test suite, including the
+`ci.yml` publishes `lcov` for the Linux test suite, including the
 native PDFium integration tests, and `android-debug-apk` for the Android
 debug build. The Android job uses JDK 17 and installs the SDK platform and
 NDK versions required by the Flutter SDK in `.fvmrc`. Update those Android
@@ -66,7 +67,7 @@ Platform notes:
   `300 + N` for `beta.N`, `500 + N` for `rc.N`, and `999` for the final release. For example, `1.0.0-alpha.1` is 10 000 110, `1.0.0-alpha.1.2` is 10 000 112 and `1.0.0` is 10 000 999.
   `tools/version_code.py` computes it; the pubspec build number MUST equal it (`app/pubspec.yaml` `version: 1.0.0-alpha.1+10000110`, checked in CI).
   All per-ABI APKs share the same code (`force-version-code-ignoring-abi`), because Flutter's ABI × 1000 offset would collide with the PATCH digits.
-- **Conventional Commits** drive the changelog (`CHANGELOG.md`, Keep a Changelog format).
+- **Conventional Commits** name every change. The notes of a pre-release are on its GitHub release; a `CHANGELOG.md` (Keep a Changelog format) starts with 1.0.0.
 - **Release workflow** (`.github/workflows/release.yml`, on `v*` tags): checks that the tag names the app version, builds signed per-ABI APKs
   (`arm64-v8a`, `armeabi-v7a`, `x86_64`), checks each one's signer, `versionCode` and `versionName`, checks the release dependency licenses, writes a CycloneDX SBOM
   (`tools/generate_sbom.py`) and `SHA256SUMS`, and creates a **draft** release,

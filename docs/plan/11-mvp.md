@@ -17,14 +17,14 @@ and v0.4 is `alpha.4`.
 | Typical documents | **Large textbooks** (hundreds of pages, 50 MB+), **scientific articles** (two columns, formulas), **scanned material** (frequent) |
 | Distribution | Signed APKs on GitHub Releases (also installable through Obtainium) |
 | UI languages | **Portuguese (pt-BR) and English** from the first alpha |
-| Interop targets | Acrobat Reader, a widely used commercial Android reader, Firefox (pdf.js), Chrome, Okular. Automated in CI with pdf.js, Poppler and MuPDF; manual checks on Acrobat and that Android reader before each pre-release |
+| Interop targets | Acrobat Reader, a widely used commercial Android reader, Firefox (pdf.js), Chrome, Okular. Checks with pdf.js, Poppler and MuPDF are to be automated in CI ([QA §1](06-quality-assurance.md#1-test-pyramid)); manual checks on Acrobat and that Android reader before each pre-release |
 
 ## 2. Interaction model
 
 - **The S Pen always writes** with the current pen (or erases with the eraser end/side button). No mode switch is needed.
-- **Fingers read**: scroll, zoom and tap. Finger annotation (text markup, notes, shapes) is chosen from the toolbar.
-- **The toolbar is fixed at the top**, below the app bar, and stays visible while annotating.
-- Stylus-writes/finger-reads turns on automatically when a stylus is detected. On devices without a stylus, a toolbar toggle lets the finger draw.
+- **Fingers read**: scroll, zoom, tap and select text, and never annotate with a drag (changed 2026-11-28, [UX §7](05-ux-design.md)); a finger tap places a note or a stamp.
+- **The toolbar starts at the top**, below the app bar, and stays visible while annotating; on tablets it can be docked to any edge.
+- Devices without a stylus cannot draw yet: drawing with a finger there is [#268](https://github.com/Frerol/doxa-pdf/issues/268), in M4.
 
 ## 3. Alphas and scope
 
@@ -40,7 +40,7 @@ and v0.4 is `alpha.4`.
 ### Alpha 2 (`1.0.0-alpha.2`) — Study core: markup + pen ★ (the point where the maintainer starts studying with Doxa daily)
 | Area | Included |
 |---|---|
-| Text markup | **Highlight, underline, squiggly** (strikeout creation deferred; existing strikeouts are still displayed and editable), color palette, sticky tool, edit/recolor/delete, correct selection order in two-column articles, **text-snapping pen and highlighter** (a freehand stroke over text becomes a text markup) |
+| Text markup | **Highlight, underline, strikeout, squiggly**, color palette, sticky tool, edit/recolor/delete, correct selection order in two-column articles, **smart highlighter** that snaps a stroke over text to its words (the smart pen is out until a clearer design is found, #188) |
 | Scanned pages | **Area highlight** (rectangle) and the highlighter pen, until OCR arrives in alpha 4 |
 | Pen | **Pressure-sensitive** pen, **highlighter pen**, **style presets for every tool**, free colour picker, S Pen side button and eraser mapping |
 | Eraser | **Whole-stroke and partial** erasers |
@@ -50,10 +50,10 @@ and v0.4 is `alpha.4`.
 ### Alpha 3 (`1.0.0-alpha.3`) — Notes & review
 | Area | Included |
 |---|---|
-| Notes | **Notes attached to highlights**, **sticky notes**, **text boxes** (with font choice), **blank/ruled/grid note pages** inserted between pages |
-| Drawing extras | **Shapes** (line, arrow, rectangle, ellipse), **shape recognition** (hold at the end of a stroke), **stamps** (✓ ✗ ? ! and custom text) |
-| Review | **Annotations panel** (filter by color/type/page, jump to item), **color labels** ("Definition", "Exam"…), **bookmarks**, **outline editing**, **Markdown export** of highlights and notes |
-| Output | **Print** (with annotations) |
+| Notes | **Notes attached to highlights**, **sticky notes**, **text boxes** (with font choice), **blank/ruled/grid/dotted note pages** inserted between pages |
+| Drawing extras | **Shapes** (line, arrow, rectangle, ellipse, and since 2026-12-27 triangle, other polygons, cloud, polyline and arrow tips), **shape recognition** (hold at the end of a stroke), **stamps** (✓ ✗ ? ! and custom text) |
+| Review | **Annotations panel** (filter by color/type/author, jump to item, recolour, lock or delete several), **color labels** ("Definition", "Exam"…), **bookmarks**, **outline editing**, **search results list**, **lock** and **hide** annotations, **Markdown export** of highlights and notes |
+| Output | **Print** (with or without annotations), optional **backup of the original**, warning when the file changed outside Doxa |
 
 ### Alpha 4 (`1.0.0-alpha.4`) — OCR + pages → feature complete
 | Area | Included |
@@ -68,7 +68,7 @@ Alpha 4 completes the MVP's features. From then on no new features enter 1.0.0:
 - **1.0.0**: the first stable release, once the [exit criteria](#5-mvp-exit-criteria) are met.
 
 ## 4. Explicitly not in the MVP
-Desktop builds (Linux comes in 1.1.0), store publishing, strikeout creation, annotation sync between devices,
+Desktop builds (Linux comes in 1.1.0), store publishing, annotation sync between devices,
 forms/signatures, Acrobat-style editing, EPUB, OPDS, KoSync and cloud storage accounts, and the other items marked *later* in
 [requirements](02-requirements.md) (reflow, read-aloud, in-app translation, measurement, redaction, scanning…).
 

@@ -27,17 +27,18 @@ FILE-001..007, 011 · VIEW-001..014, 016..019 · TEXT-001, 002, 004, 008..010, 0
 Exit: open and read large textbooks and articles on the reference tablet within the performance budgets.
 
 ## M2 — Alpha 2: Study core, markup + pen ★ ✓
-MARK-001..005, 008..010, 013 · INK-001..009, 011, 012 · TEXT-005..007 · VIEW-023 · ANNO-001, 002, 006, 009 · SAVE-001..003, 005 · FILE-010 · SET-003.
+MARK-001..005, 008..010, 012, 013 · INK-001..009, 011, 012 · TEXT-005..007 · VIEW-023 · ANNO-001, 002, 006, 009 · SAVE-001..003, 005 · FILE-010 · SET-003.
 Exit: a student can highlight and handwrite through a whole chapter with the S Pen, without data loss; annotations interoperate with all [interop targets](11-mvp.md#1-target).
 
-## M3 — Alpha 3: Notes & review (in progress)
-FILE-008 · TEXT-003 · MARK-006, 007, 011, 014 · INK-010 · NOTE-001..007 · ANNO-003..005, 008 · BOOK-001, 003 · SAVE-006, 007.
+## M3 — Alpha 3: Notes & review (scope complete, release in preparation)
+FILE-008 · TEXT-003 · MARK-006, 007, 011, 014 · INK-010 · NOTE-001..007, 013, 014 · ANNO-003..005, 008 · BOOK-001, 003 · SAVE-006, 007.
 Exit: review panel, color labels, bookmarks, Markdown export, note pages and shapes complete the study workflow.
 - The note tool, hidden from the tool row in alpha 2 because notes did not work yet (#209), is offered again (done in #302).
 - NOTE-002 (a note on a markup) moved here from M2 with the other notes (maintainer decision 2026-11-29).
+- NOTE-013 and 014 (more shapes, arrow tips) were added on 2026-12-27 at the maintainer's request.
 
 ## M4 — Alpha 4: OCR + pages, then betas and release candidates → 1.0.0
-UTIL-001, 002 · NFR-PERF-009 in alpha 4; then the betas (NOTE-012 page flaps, performance and interop sweep, feedback fixes) and release candidates.
+UTIL-001, 002 · NFR-PERF-009 in alpha 4, starting with removing pages ([#397](https://github.com/Frerol/doxa-pdf/issues/397), maintainer decision 2026-12-27); then the betas (NOTE-012 page flaps, performance and interop sweep, feedback fixes) and release candidates.
 Exit: the [MVP exit criteria](11-mvp.md#5-mvp-exit-criteria) are met and **1.0.0** is released.
 
 ## M5 — 1.1.0 Linux
@@ -47,7 +48,7 @@ Desktop layouts (expanded size class, side panels), keyboard shortcuts, FILE-009
 Windows Ink/pen input, file associations, MSIX/Inno installer, code signing.
 
 ## M7 — 1.3.0 Stores, accessibility & languages
-MARK-012 · SET-004, 005 · NFR-UX-006 · accessibility audit · store listings (Google Play, F-Droid, Flathub, winget) · [success criteria](01-vision-and-scope.md#7-success-criteria) met.
+SET-004, 005 · NFR-UX-006 · accessibility audit · store listings (Google Play, F-Droid, Flathub, winget) · [success criteria](01-vision-and-scope.md#7-success-criteria) met.
 - **More interface languages** (maintainer decision 2026-11-27): Spanish, French, German and European Portuguese (pt-PT, separate from pt-BR),
   translated by the community on a translation platform such as Weblate. An ADR picks the platform before any work starts. The store listings
   are translated into the same languages.

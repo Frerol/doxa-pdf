@@ -28,7 +28,8 @@ Doxa PDF is a free (GPL-3.0-or-later) PDF reader **for studying** on Android, Wi
   Versioning: `docs/plan/07-build-release.md` §4. Older docs, ADRs and spikes call the alphas v0.1–v0.4.
 
 - Plan: `docs/README.md` (index), especially `docs/plan/11-mvp.md` (MVP scope), `02-requirements.md` (IDs like `FR-INK-002`) and `08-roadmap.md`.
-- **Stack (ADRs 0001–0004):** Flutter + Dart FFI to PDFium (no V8/XFA), monorepo with pub workspaces, Riverpod for state, drift for the database.
+- **Stack (ADRs 0001–0004):** Flutter + Dart FFI to PDFium (no V8/XFA), monorepo with pub workspaces, drift for the database. State lives in plain
+  controllers (`ChangeNotifier`, `ValueNotifier`) passed down the tree; Riverpod was the plan, but no code uses it.
 - Decisions: `docs/adr/`. Spike reports with measurements: `docs/spikes/`. **Read the relevant ones before designing anything.**
 - The maintainer (GitHub `Frerol`) speaks **Brazilian Portuguese**. Talk to them in pt-BR. Code, comments, docs, commits, issues and PRs are in **English**.
 - **Product focus:** text markup and pen/ink annotation come first (pressure, palm rejection, low latency). Prioritize work by the tiers in
@@ -39,20 +40,23 @@ Doxa PDF is a free (GPL-3.0-or-later) PDF reader **for studying** on Android, Wi
   (PR required; checks `Docs`, `Analyze & test`, `Android debug APK`, `PDFium bindings up to date`).
 - **M1 (alpha 1, Reader) is done:** `1.0.0-alpha.1` was published on GitHub Releases on 2026-11-27, signed with the maintainer's key (CI secrets `DOXA_RELEASE_*`).
 - **M2 (alpha 2, markup + pen) is done:** `1.0.0-alpha.2` was published on GitHub Releases on 2026-11-30, after the manual checklist on the reference tablet.
-- **Now: M3 = alpha 3, notes & review.** Scope: `docs/plan/11-mvp.md` §3 Alpha 3 and `docs/plan/08-roadmap.md` M3. GitHub is the source of truth for what is open:
-  `gh issue list --repo Frerol/doxa-pdf --milestone "M3 — Alpha 3: Notes & review" --state open`. Each issue lists its dependencies, tasks and acceptance criteria.
+- **M3 (alpha 3, notes & review): its scope is complete** (2026-12-27) and `1.0.0-alpha.3` is being prepared. What is left is the release itself
+  (`docs/plan/07-build-release.md` §4): signed draft, manual checklist on the reference tablet, publishing.
+- **Next: M4 = alpha 4, OCR & page organisation**, starting with removing pages (#397). Scope: `docs/plan/11-mvp.md` §3 Alpha 4 and `docs/plan/08-roadmap.md` M4.
+  GitHub is the source of truth for what is open: `gh issue list --repo Frerol/doxa-pdf --milestone "M4 — Alpha 4 → 1.0.0: OCR + pages" --state open`.
+  Each issue lists its dependencies, tasks and acceptance criteria.
 - Update this section only when the milestone changes. Do not track individual issues here.
 
 ## 3. Repository layout
 | Path | What | Tests |
 |---|---|---|
 | `app/` | Flutter app (Android; applicationId `io.github.frerol.doxapdf`, minSdk 29) | `flutter test` |
-| `packages/doxa_core` | Pure Dart domain: geometry, page transforms, dates, IDs, palette. **No Flutter imports** (enforced by a test) | `dart test` |
+| `packages/doxa_core` | Pure Dart domain: annotation models, commands with undo and redo, geometry, page transforms, note pages, text layout, export, palette. **No Flutter imports** (enforced by a test) | `dart test` |
 | `packages/doxa_dict` | Pure Dart offline dictionary: StarDict `.ifo`, `.idx`/`.syn` index, `.dict`/dictzip reader | `dart test` |
-| `packages/doxa_ink` | Pure Dart ink: pressure curve, arc smoothing, resampling, hit testing, partial erase | `dart test` |
-| `packages/doxa_engine` | `PdfEngine` on PDFium: engine isolate, priority queue with generation cancellation, render/edit instances, text, search; `FakePdfEngine` in `testing.dart` | `dart test` (needs PDFium) |
+| `packages/doxa_ink` | Pure Dart ink: pressure curve, arc smoothing, resampling, hit testing, lasso, partial erase, shape recognition | `dart test` |
+| `packages/doxa_engine` | `PdfEngine` on PDFium: engine isolate, priority queue with generation cancellation, render/edit instances, annotations, outline, note pages, saving, print copies, text, search; `FakePdfEngine` in `testing.dart` | `dart test` (needs PDFium) |
 | `packages/pdfium_ffi` | ffigen-generated PDFium bindings + `openPdfium()` loader | `dart test` (needs PDFium) |
-| `packages/doxa_platform` | Android plugin (pigeon) | `flutter test` |
+| `packages/doxa_platform` | Android plugin (pigeon): opening and saving through SAF, library folders, "Open with", printing, dictionary imports | `flutter test` |
 | `tools/` | `check.sh`, `fetch_pdfium.sh`, `pdfium.lock`, `fetch_corpus.sh`, `generate_corpus.py`, `build_dictionary.py` (dictionary packs), `build_dictionary_catalog.py` (their in-app catalogue), dependency license checks | `python3 -m unittest` |
 | `test_corpus/` | Small license-cleared PDF fixtures, `MANIFEST` (source + license per file); large files fetched into git-ignored `external/` | used by `pdfium_ffi` tests |
 | `spike/*` branches | Throwaway prototypes (`ink_lab`, `annot_write`, `saf_lab`, `render_probe`, `render_lab`). **Reuse their code as a reference; never merge them** | — |

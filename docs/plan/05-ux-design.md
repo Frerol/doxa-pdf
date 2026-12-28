@@ -38,7 +38,7 @@ Move opens Doxa's own folder picker: the library folders on the same storage, th
 | **Expanded** (large tablets, desktop) | Tabs row, annotation toolbar **fixed at the top**, a **side panel docked on the left** (bookmarks, contents, annotations) and a full-screen thumbnail grid (§7). |
 
 ### Annotation toolbar (all sizes)
-`[Smart highlighter] [Underline] [Strikeout] [Squiggly] [Pen] [Highlighter pen] [Shapes] [Eraser] [Select] [Lasso] [Note] [Text box] | [Undo] [Redo] | [Hide ⌃]`
+`[Smart highlighter] [Underline] [Strikeout] [Squiggly] [Pen] [Highlighter pen] [Shapes] [Eraser] [Select] [Lasso] [Note] [Text box] [Stamp] | [Undo] [Redo] | [Hide ⌃]`
 
 The tools and their behaviour are in §7, "Annotation toolbar (maintainer decisions 2026-11-28)".
 
@@ -186,7 +186,7 @@ Each point below is the target for alpha 1 unless it names a feature that is not
 - The grid adapts to the width: about 4 columns in portrait and 6 in landscape on the reference tablet. Each thumbnail has its page label
   centred at the bottom edge, and the current page's label uses the accent colour.
 - Tapping a thumbnail opens that page and closes the grid, keeping the zoom. The back arrow and system Back close the grid and stay in the document.
-- Page editing from the grid (reorder, insert, delete) comes with the page features of a later alpha.
+- Note pages are inserted from the grid ("Note pages and page flaps" below). Removing pages (#397), reordering and the rest come in alpha 4.
 
 **View options**
 - A **centred dialog** over a dimmed reader (about half the width in landscape, three quarters in portrait). Changes apply live behind it.
@@ -239,7 +239,7 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
 - **Position:** the tool row sits under the app bar by default. On medium and expanded widths a handle at its end drags it to the **top,
   bottom, left or right** edge, with drop zones shown while dragging; on a side edge it becomes a vertical rail. The edge is remembered.
   Phones keep the row at the top (§7 "Phones").
-- **Tools, in order:** smart highlighter, underline, strikeout, squiggly, pen, highlighter pen, shapes, eraser, select, lasso, note, text box; then undo
+- **Tools, in order:** smart highlighter, underline, strikeout, squiggly, pen, highlighter pen, shapes, eraser, select, lasso, note, text box, stamp; then undo
   and redo; then a button that folds the row away. Every markup type is its own button, none hide in a submenu.
   - **A finger never annotates** (maintainer decision 2026-11-28): with any tool it scrolls, zooms and selects text, and the
     selection menu marks the text. The stylus (and the mouse on desktop) annotates, so there is no stylus-only switch.
@@ -247,8 +247,7 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
     tools; a drag that does not start on text marks nothing (maintainer decision 2026-11-28). Free highlighter strokes are the
     highlighter pen's. Highlights are drawn with rounded corners.
   - The **smart pen** is out of the row until a clearer design is found (maintainer decision 2026-11-28, #188).
-  - The **text box** (FR-NOTE-003, FR-NOTE-007) comes in alpha 3 with the other notes; its place after the note is reserved
-    (maintainer decision 2026-11-29, #194).
+  - The **text box** (FR-NOTE-003, FR-NOTE-007) sits after the note (maintainer decision 2026-11-29, #194).
   - A text markup tool also highlights by dragging over text (FR-MARK-004), snapping to whole words.
 - **Undo and redo** are both always in the tool row, greyed out when unavailable.
 - **Hiding:** the row stays when a tap hides the bars, and in full screen, drawn over the page. Its last button folds it into a small
@@ -297,9 +296,9 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
   - **No text on the page (FR-TEXT-007, #203):** a text markup tool used on a page without a text layer says so and points to the rectangle
     mode and the highlighter pen (and to OCR once it comes in alpha 4).
   - **Author name (FR-ANNO-006, #204):** a field in Settings, empty by default; new annotations carry it in `/T` once it is filled.
-  - **Default tool behaviours (FR-SET-003):** fixed, with no setting for now: the tool stays on, saving is automatic, a finger never
-    annotates, and the pressure curve is each preset's pen type.
-  - **Notes on markups (FR-NOTE-002)** come in alpha 3 with the other notes (see "Notes, drawing extras and review" below).
+  - **Default tool behaviours (FR-SET-003):** fixed, with no setting for now: the tool stays on, a finger never
+    annotates, and the pressure curve is each preset's pen type. Autosave is a setting, for the app and per document (#279).
+  - **Notes on markups (FR-NOTE-002):** see "Notes, drawing extras and review" below.
 
 ### Notes, drawing extras and review (maintainer decisions 2026-12-01, #228)
 Every answer to #228's questionnaire was its recommended option, except where the insertion of note pages (18) is concerned.
@@ -382,7 +381,8 @@ Every answer to #228's questionnaire was its recommended option, except where th
 **Note pages and page flaps (FR-NOTE-005, FR-NOTE-012)**
 - **A note page is a real page** of the PDF, its pattern drawn as page content (question 19; ADR-0019).
 - **Inserting one (question 18, maintainer's own answer):** the thumbnail grid opens with the page styles (blank, ruled, grid, dotted) as
-  new pages to **drag into place** between the thumbnails. "⋮ › Insert note page" opens the grid that way.
+  new pages to **drag into place** between the thumbnails. "⋮ › Insert note page" opens the grid that way, and a button in the grid's bar
+  shows or hides the styles. A tap on a style adds the page after the current one, for those who cannot drag. Undo takes the page away again.
 - **A flap (maintainer's idea, 2026-12-01):** an existing page can get a **flap**, more room to write beside it: the page grows on one side
   and keeps its content where it was (#275, in a beta). The user **chooses the side** (right, left or bottom) and the **pattern** (blank or
   the note page styles), and **resizes the flap by dragging its edge**. How it is added and removed is detailed in #275.
