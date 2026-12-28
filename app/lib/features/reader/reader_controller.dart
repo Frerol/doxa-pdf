@@ -1485,6 +1485,25 @@ final class ReaderController {
         : _oy.clamp(0, content.height - visible.height);
   }
 
+  /// Loads what drawing the annotations of [page] needs: the annotations and
+  /// the page's details. After a page change the annotations are still
+  /// loaded, but the details are not.
+  void _loadAnnotations(int page) {
+    if (annotations.isLoaded(page) && _resolvedDetails.containsKey(page)) {
+      return;
+    }
+    unawaited(
+      pageDetails(page)
+          .then((_) async {
+            if (_disposed) return;
+            if (!annotations.isLoaded(page)) return annotations.load(page);
+            _ensureInk();
+            repaint.value++;
+          })
+          .catchError((Object _) {}),
+    );
+  }
+
   /// While pinching: only the previews of the pages on screen, in the
   /// current generation, so the engine is not asked again on every event
   /// (#201). Tiles wait for the fingers to lift.
@@ -1493,13 +1512,7 @@ final class ReaderController {
     final visiblePages = layout.pagesIn(visible).toList();
     _loadVisibleDetails();
     for (final page in visiblePages) {
-      if (!annotations.isLoaded(page)) {
-        unawaited(
-          pageDetails(page)
-              .then((_) => annotations.load(page))
-              .catchError((Object _) {}),
-        );
-      }
+      _loadAnnotations(page);
       _request(previewFor(layout, page), RenderPriority.visiblePreview);
     }
     // Ink previews of the pages on screen, which a pinch still makes.
@@ -1541,12 +1554,7 @@ final class ReaderController {
     final visiblePages = layout.pagesIn(visible).toList();
     _loadVisibleDetails();
     for (final page in visiblePages) {
-      if (annotations.isLoaded(page)) continue;
-      unawaited(
-        pageDetails(page)
-            .then((_) => annotations.load(page))
-            .catchError((Object _) {}),
-      );
+      _loadAnnotations(page);
     }
     for (final page in visiblePages) {
       _request(previewFor(layout, page), RenderPriority.visiblePreview);
