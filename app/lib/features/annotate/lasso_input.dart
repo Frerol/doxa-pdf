@@ -37,12 +37,13 @@ typedef LassoSelection = ({
   List<PdfPoint> box,
 });
 
-/// What the lasso can select: Doxa's ink, sticky notes, stamps and shapes
-/// that are shown and not locked (`05-ux-design.md` §7, "Lasso").
+/// What the lasso can select: Doxa's ink, sticky notes, stamps, text boxes
+/// and shapes that are shown and not locked (`05-ux-design.md` §7, "Lasso").
 bool lassoCanSelect(Annotation a) =>
     (a is InkAnnotation ||
         a is TextNote ||
         a is StampAnnotation ||
+        a is TextBoxAnnotation ||
         a is ShapeAnnotation) &&
     a.byDoxa &&
     !a.isHidden &&
@@ -65,13 +66,15 @@ typedef PasteTarget = ({int page, PdfPoint point});
 enum _Drag { lasso, move, resize, rotate, tap }
 
 /// What the lasso does on the page (FR-INK-008, `05-ux-design.md` §7,
-/// "Lasso"). It selects Doxa's ink, sticky notes and stamps; text markup
-/// belongs to its text.
+/// "Lasso"). It selects Doxa's ink, sticky notes, stamps, text boxes and
+/// shapes; text markup belongs to its text.
 ///
 /// - A drag outside the selection draws a lasso; the ink and shapes at
-///   least half inside it, and the notes whose icon's centre and the stamps whose
-///   centre is inside it, are selected, with a box around them. A note keeps its size when the
-///   selection is resized or turned: only its corner moves.
+///   least half inside it, and the notes whose icon's centre and the stamps'
+///   and text boxes' centre is inside it, are selected, with a box around
+///   them. A note keeps its size when the selection is resized or turned:
+///   only its corner moves. A text box is never turned or resized: it only
+///   moves.
 /// - A drag inside the box moves the selection, from a corner resizes it
 ///   (the opposite corner stays) and from the handle above it rotates it
 ///   about its centre. Each drag is one undo step; meanwhile the ink moves
@@ -318,8 +321,9 @@ final class LassoInput implements GrabbingInput {
       final r? => [PdfPoint((r.left + r.right) / 2, (r.bottom + r.top) / 2)],
       null => null,
     },
-    // A stamp, like a note, by its centre (FR-NOTE-006).
-    StampAnnotation(:final rect) => [
+    // A stamp (FR-NOTE-006) or a text box (FR-NOTE-003), like a note, by
+    // its centre.
+    StampAnnotation(:final rect) || TextBoxAnnotation(:final rect) => [
       PdfPoint((rect.left + rect.right) / 2, (rect.bottom + rect.top) / 2),
     ],
     final ShapeAnnotation shape => shapeOutline(shape),
@@ -490,6 +494,8 @@ final class LassoInput implements GrabbingInput {
     if (a is StampAnnotation && (m.b != 0 || m.c != 0)) {
       return a.copyWith(rect: _upright(a.rect, m));
     }
+    // A text box is never turned or resized either: transformAnnotation
+    // moves its anchor and keeps its typesetting, orientation and size.
     return transformAnnotation(a, m);
   }
 

@@ -77,13 +77,17 @@ final class ReaderController {
     ReadingPosition? initialPosition,
     FitMode fitMode = FitMode.page,
     bool zoomOutPastFit = false,
+    TextBoxFonts? textBoxFonts,
   }) : _decode = decoder,
        _rasterizeInk = inkRasterizer,
        _options = options, // ignore: prefer_initializing_formals
        _initial = initialPosition,
        _fitMode = fitMode, // ignore: prefer_initializing_formals
        _zoomOutPastFit = zoomOutPastFit, // ignore: prefer_initializing_formals
-       cache = TileCache(budgetBytes: cacheBudgetBytes);
+       _textBoxFonts = textBoxFonts, // ignore: prefer_initializing_formals
+       cache = TileCache(budgetBytes: cacheBudgetBytes) {
+    _textBoxFonts?.addListener(_fontsChanged);
+  }
 
   static const minZoom = 0.25;
   static const maxZoom = 8.0;
@@ -100,7 +104,24 @@ final class ReaderController {
   /// Bumped whenever the picture changes.
   final repaint = ValueNotifier<int>(0);
 
-  TextBoxFonts? textBoxFonts;
+  TextBoxFonts? _textBoxFonts;
+
+  /// The fonts that text boxes are laid out and painted with; the page
+  /// repaints whenever they become ready.
+  TextBoxFonts? get textBoxFonts => _textBoxFonts;
+  set textBoxFonts(TextBoxFonts? value) {
+    if (identical(value, _textBoxFonts)) return;
+    _textBoxFonts?.removeListener(_fontsChanged);
+    _textBoxFonts = value;
+    if (!_disposed) {
+      _textBoxFonts?.addListener(_fontsChanged);
+      repaint.value++;
+    }
+  }
+
+  void _fontsChanged() {
+    if (!_disposed) repaint.value++;
+  }
 
   /// Coordinates durable edits for a library document.
   AnnotationSession? annotationSession;
@@ -1545,6 +1566,7 @@ final class ReaderController {
   }
 
   void dispose() {
+    _textBoxFonts?.removeListener(_fontsChanged);
     _disposed = true;
     cache.clear();
     repaint.dispose();

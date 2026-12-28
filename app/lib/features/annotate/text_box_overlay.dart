@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../src/icons/tabler_icons.g.dart';
 import '../reader/reader_controller.dart';
+import '../reader/text_box_painter.dart';
 import 'annotation_lock.dart';
 import 'lasso_menu.dart';
 import 'markup_menu.dart';
@@ -158,6 +159,9 @@ class _Frame extends StatefulWidget {
 class _FrameState extends State<_Frame> {
   /// The box when the drag that moves it began, and how far it went.
   TextBoxAnnotation? _from;
+
+  ({Color text, Color? background}) get _colours =>
+      textBoxColours(widget.box, widget.editing.reader.annotationTint);
   Offset _moved = Offset.zero;
 
   @override
@@ -172,11 +176,8 @@ class _FrameState extends State<_Frame> {
         fit: StackFit.expand,
         clipBehavior: Clip.none,
         children: [
-          if (widget.box.backgroundColor case final background?)
-            ColoredBox(
-              color: Color(0xFF000000 | background)
-                  .withValues(alpha: widget.box.opacity),
-            ),
+          if (_colours.background case final background?)
+            ColoredBox(color: background),
           IgnorePointer(child: border),
           _Field(
             editing: editing,
@@ -342,8 +343,10 @@ class _FieldState extends State<_Field> {
     final style = TextFont.sans
         .style(
           size: size,
-          colour: Color(0xFF000000 | (box.color ?? 0))
-              .withValues(alpha: box.opacity),
+          colour: textBoxColours(
+            box,
+            widget.editing.reader.annotationTint,
+          ).text,
         )
         .copyWith(
           fontFamily: family,

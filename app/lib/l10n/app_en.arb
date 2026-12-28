@@ -1400,6 +1400,10 @@
   "reviewKindRectangle": "Rectangle",
   "reviewKindEllipse": "Ellipse",
   "reviewKindStamp": "Stamp",
+  "reviewKindTextBox": "Text box",
+  "@reviewKindTextBox": {
+    "description": "The name of a text box annotation in the review list and its type filter."
+  },
   "reviewKindOther": "Other annotation",
   "reviewSelected": "{count, plural, =1{1 selected} other{{count} selected}}",
   "@reviewSelected": {

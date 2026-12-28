@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:async';
+
 import 'dart:io';
 
 import 'package:doxa_core/doxa_core.dart';
@@ -175,6 +177,13 @@ void main() {
     await settle(tester);
   }
 
+  /// Not awaited: it waits for a save that only runs with the test's clock.
+  Future<void> undo(WidgetTester tester, AnnotationSession session) async {
+    unawaited(session.undo());
+    await settle(tester);
+    await settle(tester);
+  }
+
   /// Ends the test inside the test's clock: widgets first, then timers.
   Future<void> close(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox.shrink());
@@ -243,8 +252,7 @@ void main() {
         hasLength(1),
       );
 
-      await tester.runAsync(session.undo);
-      await settle(tester);
+      await undo(tester, session);
       expect(boxes(session), isEmpty);
       await close(tester);
     });
@@ -313,8 +321,7 @@ void main() {
     await tester.tap(find.byTooltip('Done'));
     await settle(tester);
     expect(boxes(session), isEmpty);
-    await tester.runAsync(session.undo);
-    await settle(tester);
+    await undo(tester, session);
     expect(boxes(session).single.text, 'Lemma 2');
     await close(tester);
   });
@@ -351,8 +358,7 @@ void main() {
     expect(narrow.rect.height, greaterThan(moved.rect.height));
     expect(narrow.rect.top, closeTo(moved.rect.top, 1e-6));
 
-    await tester.runAsync(session.undo);
-    await settle(tester);
+    await undo(tester, session);
     expect(boxes(session).single, moved);
     await close(tester);
   });
@@ -426,7 +432,9 @@ void main() {
       kind: PointerDeviceKind.stylus,
     );
     await settle(tester);
-    await tester.tap(find.byTooltip('Style'));
+    await tester.tap(
+      find.descendant(of: menu, matching: find.byTooltip('Style')),
+    );
     await settle(tester);
     await tester.tap(find.widgetWithText(ChoiceChip, '24'));
     await settle(tester);
@@ -446,8 +454,7 @@ void main() {
     expect(tools.preset(AnnotationTool.textBox)!.fontSize, 14);
     expect(tools.preset(AnnotationTool.textBox)!.font, TextFont.sans.family);
 
-    await tester.runAsync(session.undo);
-    await settle(tester);
+    await undo(tester, session);
     expect(boxes(session).single, big);
     await close(tester);
   });

@@ -50,6 +50,7 @@ IconData reviewKindIcon(ReviewKind kind) => switch (kind) {
   ReviewKind.ellipse => TablerIcons.oval,
   ReviewKind.stamp => TablerIcons.certificate,
   ReviewKind.other => TablerIcons.note,
+  ReviewKind.textBox => TablerIcons.textSize,
 };
 
 /// The name of [kind], for its chip and for screen readers.
@@ -69,6 +70,7 @@ String reviewKindName(AppLocalizations l10n, ReviewKind kind) => switch (kind) {
   ReviewKind.ellipse => l10n.reviewKindEllipse,
   ReviewKind.stamp => l10n.reviewKindStamp,
   ReviewKind.other => l10n.reviewKindOther,
+  ReviewKind.textBox => l10n.reviewKindTextBox,
 };
 
 /// The Annotations tab of the side panel (FR-ANNO-003, UX §7 "Review"):
@@ -165,6 +167,10 @@ class _AnnotationReviewPanelState extends State<AnnotationReviewPanel> {
               final TextNote n => n.copyWith(color: rgb, modified: now),
               final ShapeAnnotation s => s.copyWith(color: rgb, modified: now),
               final StampAnnotation s => s.copyWith(color: rgb, modified: now),
+              final TextBoxAnnotation b => b.copyWith(
+                color: rgb,
+                modified: now,
+              ),
               _ => a,
             },
           ),

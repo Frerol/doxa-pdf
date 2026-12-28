@@ -17,6 +17,7 @@ import 'reader_controller.dart';
 import 'reader_geometry.dart';
 import 'shape_painter.dart';
 import 'stamp_painter.dart';
+import 'text_box_painter.dart';
 import 'text_selection.dart';
 
 /// Width of each edge tap zone, as a fraction of the view width.
@@ -868,6 +869,18 @@ class ReaderPainter extends CustomPainter {
       }
       canvas.restore();
     }
+    // Text boxes (FR-NOTE-003, FR-NOTE-007) over ink and stamps.
+    final fonts = controller.textBoxFonts;
+    final boxes = drawn.whereType<TextBoxAnnotation>();
+    if (fonts != null && boxes.isNotEmpty) {
+      canvas
+        ..save()
+        ..transform(matrix);
+      for (final box in boxes) {
+        paintTextBox(canvas, box, fonts, tint);
+      }
+      canvas.restore();
+    }
     // The marks of markups with a note (FR-NOTE-002), then sticky notes,
     // over everything else and the same size at every zoom.
     for (final markup in drawn.whereType<TextMarkup>()) {
@@ -991,8 +1004,9 @@ class LiveStrokePainter extends CustomPainter {
       ..restore();
   }
 
-  /// Draws [a], in PDF user space, as the page will: ink, a stamp or a
-  /// shape. Notes keep their size on screen, so they are drawn apart.
+  /// Draws [a], in PDF user space, as the page will: ink, a stamp, a shape
+  /// or a text box. Notes keep their size on screen, so they are drawn
+  /// apart.
   void _paintMoving(Canvas canvas, Annotation a) {
     final tint = controller.annotationTint;
     switch (a) {
@@ -1002,6 +1016,9 @@ class LiveStrokePainter extends CustomPainter {
         paintStamp(canvas, a, tint);
       case ShapeAnnotation():
         paintShape(canvas, a, tint);
+      case TextBoxAnnotation():
+        final fonts = controller.textBoxFonts;
+        if (fonts != null) paintTextBox(canvas, a, fonts, tint);
       default:
         break;
     }

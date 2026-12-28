@@ -185,6 +185,100 @@ void main() {
     expect((pasted.rect.left + pasted.rect.right) / 2, closeTo(300, 0.01));
   });
 
+  testWidgets('FR-NOTE-003 a copied text box pastes as a new one with its '
+      'style and text, shifted to the target', (tester) async {
+    final m = await _menu(tester);
+    final box = TextBoxAnnotation(
+      id: DoxaMarker.newId(),
+      pageIndex: 0,
+      rect: const PdfRect(100, 100, 180, 140),
+      text: 'Study',
+      fontFamily: 'Noto Serif',
+      fontSize: 14,
+      backgroundColor: 0xFFFF00,
+      boxWidth: 70,
+      rotation: 1,
+      fallbackFonts: const ['Manrope Text'],
+      color: 0xE03131,
+      opacity: 0.8,
+      byDoxa: true,
+    );
+    m.h.reader.annotations.apply(AddAnnotations([box]));
+    m.lasso.select(0, [box]);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Copy'));
+    await tester.pump();
+    m.lasso.pasteAt.value = (page: 0, point: const PdfPoint(300, 150));
+    await tester.pump();
+    await tester.tap(find.text('Paste'));
+    await tester.pump();
+    final pasted =
+        (m.h.recorded.last as AddAnnotations).annotations.single
+            as TextBoxAnnotation;
+    expect(pasted.id, isNot(box.id));
+    expect(pasted.byDoxa, isTrue);
+    expect(pasted.text, box.text);
+    expect(pasted.fontFamily, box.fontFamily);
+    expect(pasted.fontSize, box.fontSize);
+    expect(pasted.backgroundColor, box.backgroundColor);
+    expect(pasted.boxWidth, box.boxWidth);
+    expect(pasted.rotation, box.rotation);
+    expect(pasted.fallbackFonts, box.fallbackFonts);
+    expect(pasted.color, box.color);
+    expect(pasted.opacity, box.opacity);
+    expect(pasted.rect.width, closeTo(box.rect.width, 1e-9));
+    expect(pasted.rect.height, closeTo(box.rect.height, 1e-9));
+    expect((pasted.rect.left + pasted.rect.right) / 2, closeTo(300, 0.01));
+  });
+
+  testWidgets('FR-NOTE-003 the lasso style panel recolours a text box, with '
+      'the line colours', (tester) async {
+    final (:h, :lasso) = await _menu(tester);
+    final box = TextBoxAnnotation(
+      id: DoxaMarker.newId(),
+      pageIndex: 0,
+      rect: const PdfRect(100, 100, 180, 140),
+      text: 'Study',
+      fontFamily: 'Noto Serif',
+      fontSize: 14,
+      color: 0x1971C2,
+      byDoxa: true,
+    );
+    h.reader.annotations.apply(AddAnnotations([box]));
+    lasso.select(0, [box]);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showLassoStylePanel(
+                context,
+                lasso: lasso,
+                apply: (command) async => h.reader.annotations.apply(command),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(_styleControl('opacity'), findsOneWidget);
+    expect(_styleControl('width'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('lasso-swatch-${0xFFE03131}')));
+    await tester.pumpAndSettle();
+    final after = h.reader.annotations.page(0)[box.id]! as TextBoxAnnotation;
+    expect(after.color, 0xE03131);
+    expect(after.text, box.text);
+  });
+
   testWidgets('FR-NOTE-004 a copied rectangle pastes as a new one with its '
       'whole style', (tester) async {
     final m = await _menu(tester);
