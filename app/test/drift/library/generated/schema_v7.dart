@@ -966,7 +966,7 @@ class OpenTabs extends Table with TableInfo<OpenTabs, OpenTabsData> {
   }
 
   @override
-  List<String> get customConstraints => const ['PRIMARY KEY(document_id)'];
+  List<String> get customConstraints => const ['PRIMARY KEY (document_id)'];
   @override
   bool get dontWriteConstraints => true;
 }
@@ -1227,7 +1227,7 @@ class JournalSessions extends Table
   }
 
   @override
-  List<String> get customConstraints => const ['PRIMARY KEY(document_id)'];
+  List<String> get customConstraints => const ['PRIMARY KEY (document_id)'];
   @override
   bool get dontWriteConstraints => true;
 }
@@ -1477,7 +1477,7 @@ class JournalEntries extends Table
     type: DriftSqlType.int,
     requiredDuringInsert: true,
     $customConstraints:
-        'NOT NULL REFERENCES journal_sessions(document_id)ON DELETE CASCADE',
+        'NOT NULL REFERENCES journal_sessions(document_id) ON DELETE CASCADE',
   );
   late final GeneratedColumn<int> sequence = GeneratedColumn<int>(
     'sequence',
@@ -1530,7 +1530,7 @@ class JournalEntries extends Table
 
   @override
   List<String> get customConstraints => const [
-    'PRIMARY KEY(session_id, sequence)',
+    'PRIMARY KEY (session_id, sequence)',
   ];
   @override
   bool get dontWriteConstraints => true;
@@ -1762,7 +1762,7 @@ class Presets extends Table with TableInfo<Presets, PresetsData> {
   }
 
   @override
-  List<String> get customConstraints => const ['PRIMARY KEY(tool, slot)'];
+  List<String> get customConstraints => const ['PRIMARY KEY (tool, slot)'];
   @override
   bool get dontWriteConstraints => true;
 }
@@ -1936,7 +1936,7 @@ class Bookmarks extends Table with TableInfo<Bookmarks, BookmarksData> {
     false,
     type: DriftSqlType.int,
     requiredDuringInsert: true,
-    $customConstraints: 'NOT NULL REFERENCES documents(id)ON DELETE CASCADE',
+    $customConstraints: 'NOT NULL REFERENCES documents(id) ON DELETE CASCADE',
   );
   late final GeneratedColumn<int> pageIndex = GeneratedColumn<int>(
     'page_index',
@@ -2006,8 +2006,8 @@ class Bookmarks extends Table with TableInfo<Bookmarks, BookmarksData> {
 
   @override
   List<String> get customConstraints => const [
-    'PRIMARY KEY(document_id, page_index)',
-    'CHECK(page_index >= 0)',
+    'PRIMARY KEY (document_id, page_index)',
+    'CHECK (page_index >= 0)',
   ];
   @override
   bool get dontWriteConstraints => true;
