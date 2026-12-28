@@ -453,6 +453,43 @@ void main() {
       }
     }
 
+    testWidgets('annotations stay drawn after pages before theirs are added '
+        'or removed', (tester) async {
+      final page = _page(0, const PdfPoint(0, 0));
+      late FakePdfEngine engine;
+      final controller = await _show(
+        tester,
+        page.page,
+        annotations: [_ink(page.bottomRight)],
+        onEngine: (opened) => engine = opened,
+      );
+      bool inkShown(int page) => controller
+          .visibleTiles(page)
+          .any((tile) => controller.inkTile(tile, InkTool.pen) != null);
+      expect(inkShown(0), isTrue);
+
+      final note = NotePage(
+        width: 400,
+        height: 600,
+        style: NotePageStyle.blank,
+      );
+      final insert = InsertPages(index: 0, pages: [note]);
+      final inserted = await engine.insertPages(controller.document, 0, [note]);
+      controller.annotations.apply(insert);
+      controller.changePages(inserted, insert.shiftPage);
+      controller.goToPage(1);
+      await _settle(tester);
+      expect(inkShown(1), isTrue);
+
+      final remove = insert.inverse();
+      final removed = await engine.deletePages(controller.document, 0, 1);
+      controller.annotations.apply(remove);
+      controller.changePages(removed, (page) => shiftPage(remove, page));
+      await _settle(tester);
+      expect(controller.currentPage, 0);
+      expect(inkShown(0), isTrue);
+    });
+
     testWidgets('committed ink is rasterised once, and again after a change', (
       tester,
     ) async {
