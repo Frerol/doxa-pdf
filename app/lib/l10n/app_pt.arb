@@ -472,5 +472,13 @@
   "notePageGrid": "Quadriculada",
   "notePageDotted": "Pontilhada",
   "notePageHint": "Arraste uma página até o local desejado ou toque para inseri-la após a página {pageLabel}",
-  "insertNotePageFailed": "Não foi possível inserir a página"
+  "insertNotePageFailed": "Não foi possível inserir a página",
+  "pagesSelected": "{count, plural, =1{1 página selecionada} other{{count} páginas selecionadas}}",
+  "removePages": "Remover páginas",
+  "togglePageSelection": "Alternar seleção da página",
+  "pagesRemoved": "{count, plural, =1{1 página removida} other{{count} páginas removidas}}",
+  "removePagesEncrypted": "Nenhuma página removida. Este PDF é criptografado e tem numeração própria de páginas.",
+  "removePagesNoSpace": "Nenhuma página removida. Não há espaço para guardar uma cópia para desfazer.",
+  "removePagesFailed": "Nenhuma página removida.",
+  "undoPagesFailed": "Não foi possível desfazer a alteração nas páginas."
 }

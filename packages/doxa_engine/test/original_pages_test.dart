@@ -302,6 +302,25 @@ void main() {
       expect(backend.editInstance(id), edit);
       expect(backend.renderInstance(id), render);
       expect(dir.listSync(), isEmpty);
+
+      backend.saver.fault = (step) => throw const FileSystemException(
+        'Injected write failure',
+        '',
+        OSError('No space left on device', 28),
+      );
+      expect(
+        () => backend.changePages(
+          id,
+          RemoveOriginalPagesEdit([0], '${dir.path}/undo.pdf'),
+        ),
+        throwsA(
+          isA<PdfEngineException>().having(
+            (e) => e.kind,
+            'kind',
+            EngineErrorKind.noSpace,
+          ),
+        ),
+      );
     },
   );
 

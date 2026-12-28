@@ -334,6 +334,11 @@ final class AnnotationSession implements ToolHistory {
   @override
   bool get canRedo => _history.canRedo;
 
+  bool get canUndoPages {
+    final command = _history.nextUndo;
+    return command != null && movesPages(command);
+  }
+
   /// Notifies when [canUndo] or [canRedo] may have changed.
   @override
   Listenable get historyChanges => _historyChanges;
@@ -410,11 +415,16 @@ final class AnnotationSession implements ToolHistory {
       apply(InsertPages(index: index, pages: pages));
 
   /// Removes zero-based [indexes] as one undo step (FR-UTIL-002).
+  /// Returns the history revision for a matching [undoPages] action.
   /// Invalid selections throw [ArgumentError]. Copy and PDF errors propagate.
-  Future<void> removeOriginalPages(Set<int> indexes) {
+  Future<int> removeOriginalPages(Set<int> indexes) {
     final selection = indexes.toList()..sort();
-    return _queuePageChange(() async {
-      await _changePagesNow(() async {
+    final pageRevision = _pageRevision;
+    return _queuePageChange(() {
+      return _changePagesNow(() async {
+        if (pageRevision != _pageRevision) {
+          throw StateError('Pages changed before removal');
+        }
         if (selection.isEmpty ||
             selection.first < 0 ||
             selection.last >= pageCount ||
@@ -438,14 +448,14 @@ final class AnnotationSession implements ToolHistory {
     () => _changePagesNow(() async => command, record: true),
   );
 
-  Future<void> _queuePageChange(Future<void> Function() action) {
+  Future<T> _queuePageChange<T>(Future<T> Function() action) {
     final before = _pageChange;
     final change = () async {
       if (before != null) await before;
       if (_disposed) throw StateError('Session is unavailable');
-      await action();
+      return action();
     }();
-    final done = change.catchError((Object _) {});
+    final done = change.then<void>((_) {}, onError: (Object _) {});
     _pageChange = done;
     unawaited(
       done.whenComplete(() {
@@ -455,7 +465,7 @@ final class AnnotationSession implements ToolHistory {
     return change;
   }
 
-  Future<void> _changePagesNow(
+  Future<int> _changePagesNow(
     Future<AnnotationCommand> Function() makeCommand, {
     bool record = false,
   }) async {
@@ -475,8 +485,9 @@ final class AnnotationSession implements ToolHistory {
       final command = await makeCommand();
       final journalCommand = await _movePages(command);
       if (record) _history.record(command);
-      _historyChanges.notify();
+      final revision = _historyChanges.notify();
       await _finish(command, synced: true, journalCommand: journalCommand);
+      return revision;
     } finally {
       _changingPages.value = false;
       _schedule();
@@ -678,6 +689,20 @@ final class AnnotationSession implements ToolHistory {
   Future<void> undo() =>
       _queuePageChange(() => _stepHistory(_history.undo, back: _history.redo));
 
+  /// Takes only a page step, optionally guarded by its history revision.
+  Future<void> undoPages({int? revision}) {
+    final expected = revision ?? _historyChanges.revision;
+    return _queuePageChange(
+      () => _stepHistory(
+        () => expected == _historyChanges.revision && canUndoPages
+            ? _history.undo()
+            : null,
+        back: _history.redo,
+        reportPageFailure: true,
+      ),
+    );
+  }
+
   @override
   Future<void> redo() =>
       _queuePageChange(() => _stepHistory(_history.redo, back: _history.undo));
@@ -698,10 +723,14 @@ final class AnnotationSession implements ToolHistory {
   Future<void> _stepHistory(
     AnnotationCommand? Function() step, {
     required AnnotationCommand? Function() back,
+    bool reportPageFailure = false,
   }) async {
     if (_saving case final saving?) await saving;
     if (_writingCopy case final copying?) await copying;
-    if (_disposed || _restoring || _recoveryBlocked) return;
+    if (_disposed || _restoring || _recoveryBlocked) {
+      if (reportPageFailure) throw StateError('Session is unavailable');
+      return;
+    }
     final command = step();
     if (command == null) return;
     if (movesPages(command)) {
@@ -733,6 +762,7 @@ final class AnnotationSession implements ToolHistory {
       } on Object catch (error) {
         // Nothing changed, so the step is still there to take.
         back();
+        if (reportPageFailure) rethrow;
         onError(error);
         return;
       }
@@ -1776,7 +1806,14 @@ final class AnnotationSession implements ToolHistory {
 }
 
 final class _Changes extends ChangeNotifier {
-  void notify() => notifyListeners();
+  int _revision = 0;
+  int get revision => _revision;
+
+  int notify() {
+    final revision = ++_revision;
+    notifyListeners();
+    return revision;
+  }
 }
 
 /// A document file's size and last change (FR-FILE-008).

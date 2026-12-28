@@ -1714,5 +1714,47 @@
   "insertNotePageFailed": "Could not insert the page",
   "@insertNotePageFailed": {
     "description": "Error shown when inserting a note page fails."
+  },
+  "pagesSelected": "{count, plural, =1{1 page selected} other{{count} pages selected}}",
+  "@pagesSelected": {
+    "description": "Number of selected thumbnails.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "removePages": "Remove pages",
+  "@removePages": {
+    "description": "Tooltip for removing the selected pages."
+  },
+  "togglePageSelection": "Toggle page selection",
+  "@togglePageSelection": {
+    "description": "Accessibility hint for the thumbnail long press action."
+  },
+  "pagesRemoved": "{count, plural, =1{1 page removed} other{{count} pages removed}}",
+  "@pagesRemoved": {
+    "description": "Confirmation after removing pages.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "removePagesEncrypted": "No pages removed. This encrypted PDF has page labels.",
+  "@removePagesEncrypted": {
+    "description": "Removal failure for an encrypted PDF with page labels."
+  },
+  "removePagesNoSpace": "No pages removed. There is not enough space to keep an undo copy.",
+  "@removePagesNoSpace": {
+    "description": "Removal failure when storage for the undo copy is full."
+  },
+  "removePagesFailed": "No pages removed.",
+  "@removePagesFailed": {
+    "description": "Generic page removal failure."
+  },
+  "undoPagesFailed": "Could not undo the page change.",
+  "@undoPagesFailed": {
+    "description": "Page undo failure."
   }
 }

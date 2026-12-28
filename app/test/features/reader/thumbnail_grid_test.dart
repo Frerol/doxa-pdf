@@ -83,6 +83,17 @@ Future<void> drop(
 }
 
 void main() {
+  testWidgets('FR-UTIL-002 a read-only grid ignores a thumbnail long press', (
+    tester,
+  ) async {
+    await showGrid(tester);
+    await tester.longPressAt(cell(tester, 'i').center);
+    await tester.pumpAndSettle();
+    expect(find.text('Thumbnails'), findsOneWidget);
+    expect(find.byTooltip('Remove pages'), findsNothing);
+    expect(find.byTooltip('Undo'), findsNothing);
+  });
+
   group('note page insertion (FR-NOTE-005)', () {
     testWidgets('styles and action are hidden on a read-only document', (
       tester,

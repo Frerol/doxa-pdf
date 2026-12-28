@@ -186,7 +186,12 @@ Each point below is the target for alpha 1 unless it names a feature that is not
 - The grid adapts to the width: about 4 columns in portrait and 6 in landscape on the reference tablet. Each thumbnail has its page label
   centred at the bottom edge, and the current page's label uses the accent colour.
 - Tapping a thumbnail opens that page and closes the grid, keeping the zoom. The back arrow and system Back close the grid and stay in the document.
-- Note pages are inserted from the grid ("Note pages and page flaps" below). Removing pages (#397), reordering and the rest come in alpha 4.
+- A **long press** selects a page (#397, ADR-0026). While selecting, a tap or long press adds or takes away a page. Selected thumbnails
+  have a check mark and an outline. The bar shows the count and **Remove**, greyed out when every page is selected. The close button,
+  Back and taking away the last selected page all return to the ordinary grid.
+- **Remove** acts at once and offers **Undo** in a message while that removal is still the last step. Outside selection the grid's bar
+  has **Undo**, enabled when the last step changes pages. The grid stays near the same place as pages are removed or restored.
+- Note pages are inserted from the grid ("Note pages and page flaps" below).
 
 **View options**
 - A **centred dialog** over a dimmed reader (about half the width in landscape, three quarters in portrait). Changes apply live behind it.
@@ -383,10 +388,12 @@ Every answer to #228's questionnaire was its recommended option, except where th
 - **A note page is a real page** of the PDF, its pattern drawn as page content (question 19; ADR-0019).
 - **Inserting one (question 18, maintainer's own answer):** the thumbnail grid offers the page styles (blank, ruled, grid, dotted) as
   new pages to **drag into place** between the thumbnails. A button in the grid's bar shows or hides the styles.
-  A tap on a style adds the page after the current one, for those who cannot drag. Undo takes the page away again.
+  A tap on a style adds the page after the current one, for those who cannot drag. Undo takes the page away again. The button and
+  styles hide while pages are selected and return when selection ends.
 - **A flap (maintainer's idea, 2026-12-01):** an existing page can get a **flap**, more room to write beside it: the page grows on one side
   and keeps its content where it was (#275, in a beta). The user **chooses the side** (right, left or bottom) and the **pattern** (blank or
-  the note page styles), and **resizes the flap by dragging its edge**. How it is added and removed is detailed in #275.
+  the note page styles), and **resizes the flap by dragging its edge**. The flap action goes in the thumbnail selection bar when one
+  page is selected. How it is added and removed is detailed in #275.
 
 ## 8. Familiar layout and workflows
 
