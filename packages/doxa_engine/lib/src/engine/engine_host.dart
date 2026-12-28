@@ -21,6 +21,7 @@ final class EngineHost {
 
   final _queue = <_Job>[];
   final _generations = <int, int>{};
+  final _ocrVersions = <int, int>{};
   var _nextDocumentId = 1;
   var _sequence = 0;
   var _scheduled = false;
@@ -106,6 +107,8 @@ final class EngineHost {
             reply(ValueReply(id, backend.save(documentId, path)));
           }, documentId: documentId),
         );
+      case OcrCommand():
+        _enqueueOcr(command);
       case RenderCommand(:final id, :final request):
         _addRender(id, request);
       case SearchCommand(:final id, :final documentId, :final query):
@@ -166,6 +169,7 @@ final class EngineHost {
       return true;
     });
     _generations.remove(documentId);
+    _ocrVersions.remove(documentId);
     try {
       if (backend.isOpen(documentId)) backend.close(documentId);
       reply(ValueReply(id, null));
@@ -187,6 +191,82 @@ final class EngineHost {
       QueryKind.annotations => backend.annotations(doc, _checkPage(doc, page)),
     };
     reply(ValueReply(command.id, value));
+  }
+
+  void _enqueueOcr(OcrCommand command) {
+    final OcrCommand(:id, :documentId, :operation, :pageIndex) = command;
+    final background =
+        operation == OcrOperation.render || operation == OcrOperation.hasText;
+    Iterator<RenderedPixels?>? render;
+    var scanPage = 0;
+    var scanVersion = _ocrVersions[documentId];
+
+    void schedule() => _enqueue(
+      _Job(
+        id,
+        background ? _Rank.ocr : _Rank.control,
+        () {
+          _checkOpen(documentId);
+          Object? result;
+          switch (operation) {
+            case OcrOperation.render:
+              render ??= backend.renderForOcr(
+                documentId,
+                _checkPage(documentId, pageIndex),
+              );
+              if (!render!.moveNext()) {
+                throw StateError('Incomplete OCR raster');
+              }
+              result = render!.current;
+              if (result == null) {
+                schedule();
+                return;
+              }
+            case OcrOperation.hasText:
+              if (_ocrVersions[documentId] != scanVersion) {
+                scanVersion = _ocrVersions[documentId];
+                scanPage = 0;
+              }
+              if (scanPage >= backend.pageCount(documentId)) {
+                result = false;
+              } else if (backend
+                  .classifyOcrPage(documentId, scanPage++)
+                  .hasMarkedText) {
+                result = true;
+              } else {
+                schedule();
+                return;
+              }
+            case OcrOperation.classify:
+              result = backend.classifyOcrPage(
+                documentId,
+                _checkPage(documentId, pageIndex),
+              );
+            case OcrOperation.write:
+              result = backend.writeOcr(
+                documentId,
+                command.pages,
+                command.fontBytes!,
+                command.replaceInvisible,
+              );
+            case OcrOperation.remove:
+              result = backend.removeOcr(documentId);
+          }
+          if (result is int && result > 0) {
+            _ocrVersions.update(
+              documentId,
+              (version) => version + 1,
+              ifAbsent: () => 1,
+            );
+          }
+          reply(ValueReply(id, result));
+        },
+        documentId: documentId,
+        pageQuery: true,
+        ocr: operation,
+      ),
+    );
+    schedule();
   }
 
   void _addRender(int id, RenderRequest request) {
@@ -232,7 +312,7 @@ final class EngineHost {
   void _dropPageJobs(int documentId) {
     _queue.removeWhere((job) {
       if (job.documentId != documentId) return false;
-      if (job.render != null) {
+      if (job.render != null || job.ocr == OcrOperation.render) {
         reply(SkippedReply(job.id, SkipReason.stale));
       } else if (job.pageQuery || job.isSearch || job.onDrop != null) {
         job.fail(this, EngineErrorKind.invalidPage, 'Document pages changed');
@@ -247,7 +327,11 @@ final class EngineHost {
     _queue.removeWhere((job) {
       if (job.id != id) return false;
       if (job.onDrop != null) return false;
-      if (job.render != null) reply(SkippedReply(id, SkipReason.cancelled));
+      if (job.render != null ||
+          job.ocr == OcrOperation.render ||
+          job.ocr == OcrOperation.hasText) {
+        reply(SkippedReply(id, SkipReason.cancelled));
+      }
       return true;
     });
   }
@@ -360,6 +444,7 @@ final class EngineHost {
 abstract final class _Rank {
   static const control = 0;
   static const search = 5;
+  static const ocr = 8;
 
   static int render(RenderPriority priority) => switch (priority) {
     RenderPriority.visiblePreview => 1,
@@ -381,6 +466,7 @@ final class _Job {
     this.isSearch = false,
     this.pageQuery = false,
     this.onDrop,
+    this.ocr,
   });
 
   final int id;
@@ -390,6 +476,7 @@ final class _Job {
   final RenderRequest? render;
   final bool isSearch;
   final bool pageQuery;
+  final OcrOperation? ocr;
   final void Function()? onDrop;
   int sequence = 0;
 
@@ -411,7 +498,7 @@ final class _Job {
   /// complete.
   void dropForClose(EngineHost host, {bool shutdown = false}) {
     onDrop?.call();
-    if (render != null) {
+    if (render != null || ocr == OcrOperation.render) {
       host.reply(SkippedReply(id, SkipReason.closed));
     } else if (shutdown) {
       host.reply(ErrorReply(id, EngineErrorKind.stopped, 'Engine stopped'));

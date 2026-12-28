@@ -15,6 +15,29 @@ import 'types.dart';
 /// Calls with a bad handle or page index throw [PdfEngineException].
 /// Problems with the file itself are reported as values ([OpenResult]).
 abstract interface class PdfEngine {
+  /// Returns an [OcrRaster] or [RenderSkipped].
+  Future<OcrRenderResult> renderForOcr(
+    DocumentHandle document,
+    int pageIndex, {
+    CancelToken? cancel,
+  });
+
+  Future<OcrPageStatus> classifyOcrPage(DocumentHandle document, int pageIndex);
+
+  /// Writes a batch atomically and returns the number of pages changed.
+  Future<int> writeOcr(
+    DocumentHandle document,
+    List<OcrPage> pages,
+    Uint8List fontBytes, {
+    bool replaceInvisible = false,
+  });
+
+  /// Removes Doxa's recognised text and returns the number of pages changed.
+  Future<int> removeOcr(DocumentHandle document);
+
+  /// Returns null if cancelled.
+  Future<bool?> hasOcr(DocumentHandle document, {CancelToken? cancel});
+
   /// Opens a document. Encrypted documents need [password] (FR-FILE-003).
   Future<OpenResult> open(DocumentSource source, {String? password});
 

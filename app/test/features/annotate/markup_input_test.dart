@@ -490,6 +490,9 @@ void main() {
 
 final class _ThrowingTextEngine implements PdfEngine {
   @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
+  @override
   Future<DocumentInfo> removeOriginalPages(
     DocumentHandle document,
     Iterable<int> indexes,
