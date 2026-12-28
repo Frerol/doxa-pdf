@@ -32,7 +32,7 @@ final class _Recogniser implements OcrRecogniser {
     int height,
   ) async {
     await hold?.future;
-    return [(text: 'word', left: 1, top: 1, width: 25, height: 15)];
+    return [(text: 'word', left: 1, top: 1, width: 25, height: 15, turns: 0)];
   }
 
   @override

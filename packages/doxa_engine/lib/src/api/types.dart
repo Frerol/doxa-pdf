@@ -542,8 +542,16 @@ enum OcrTextKind { none, removableInvisible, other }
 
 typedef OcrPageStatus = ({OcrTextKind text, bool hasMarkedText});
 
-/// A word box in pixels, measured from the upper-left of the OCR raster.
-typedef OcrWord = ({String text, int left, int top, int width, int height});
+/// A word box in pixels, measured from the upper-left of the OCR raster, and
+/// the clockwise quarter turns of its text there, 0 to 3: 1 reads downwards.
+typedef OcrWord = ({
+  String text,
+  int left,
+  int top,
+  int width,
+  int height,
+  int turns,
+});
 
 /// Zero-based page index, full OCR raster dimensions and recognised words.
 typedef OcrPage = ({int pageIndex, int width, int height, List<OcrWord> words});
