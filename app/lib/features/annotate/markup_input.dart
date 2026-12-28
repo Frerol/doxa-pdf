@@ -184,6 +184,7 @@ final class MarkupInput implements PageInput {
   final void Function(int page)? onNoText;
   final DateTime Function() _clock;
   final _warnedNoText = <int>{};
+  final _textVersions = <int, Object>{};
 
   AnnotationTool? _tool;
   ToolPreset? _preset;
@@ -285,8 +286,10 @@ final class MarkupInput implements PageInput {
       }
       return;
     }
+    final version = _textVersions[page];
     unawaited(() async {
       final text = await loading;
+      if (!identical(version, _textVersions[page])) return;
       if (text == null || !_hasText(text)) {
         _reportNoText(page);
         return;
@@ -301,6 +304,14 @@ final class MarkupInput implements PageInput {
   void cancel() {
     _clearPreview();
     _reset();
+  }
+
+  void textChanged(Set<int> pages) {
+    for (final page in pages) {
+      _textVersions[page] = Object();
+      _warnedNoText.remove(page);
+    }
+    if (!_area && pages.contains(_page)) cancel();
   }
 
   void _onPageChanged() {

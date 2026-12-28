@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import 'reader_controller.dart';
@@ -54,6 +55,7 @@ final class SearchSession {
   /// search starts it at the top.
   double resultsOffset = 0;
 
+  final _refreshes = <int, Object>{};
   final _hits = <SearchHit>[];
   final _byPage = <int, List<PdfRect>>{};
   SearchQuery? _query;
@@ -97,6 +99,7 @@ final class SearchSession {
   void start(SearchQuery query) {
     _debounce?.cancel();
     _cancel();
+    _refreshes.clear();
     _hits.clear();
     _byPage.clear();
     _query = query;
@@ -113,10 +116,15 @@ final class SearchSession {
   }
 
   void _onHit(SearchHit hit) {
-    _hits.add(hit);
+    if (_refreshes.containsKey(hit.pageIndex)) return;
+    final index = _hits.isEmpty || _hits.last.pageIndex <= hit.pageIndex
+        ? -1
+        : _hits.indexWhere((other) => other.pageIndex > hit.pageIndex);
+    _hits.insert(index < 0 ? _hits.length : index, hit);
+    if (index >= 0 && index <= _current) _current++;
     (_byPage[hit.pageIndex] ??= []).addAll(hit.rects);
     if (_current < 0 && hit.pageIndex >= _startPage) {
-      _current = _hits.length - 1;
+      _current = _hits.indexOf(hit);
       _showCurrent();
     }
     // Hits arrive in bursts: publish at most once per frame.
@@ -169,7 +177,7 @@ final class SearchSession {
   void _publish() {
     _publishTimer?.cancel();
     _publishTimer = null;
-    if (_published.length != _hits.length || _hits.isEmpty) {
+    if (!listEquals(_published, _hits)) {
       _published = List.unmodifiable(_hits);
     }
     reader.setHighlights(HighlightLayer.searchHits, Map.of(_byPage));
@@ -191,6 +199,53 @@ final class SearchSession {
     _subscription = null;
   }
 
+  /// Refreshes just the changed pages, even if the original search is
+  /// still streaming hits from the rest of the document.
+  void textChanged(Set<int> pages) {
+    _snippets.textChanged(pages);
+    final query = _query;
+    if (!_active || query == null) return;
+    final matcher = TextMatcher(query);
+    final current = currentHit;
+    _hits.removeWhere((hit) => pages.contains(hit.pageIndex));
+    _byPage.removeWhere((page, _) => pages.contains(page));
+    _current = current == null ? -1 : _hits.indexOf(current);
+    for (final page in pages) {
+      final refresh = _refreshes[page] = Object();
+      unawaited(_refreshPage(page, refresh, matcher));
+    }
+    _publish();
+  }
+
+  Future<void> _refreshPage(
+    int page,
+    Object refresh,
+    TextMatcher matcher,
+  ) async {
+    final PageText text;
+    try {
+      text = await reader.engine.pageText(reader.document, page);
+    } on PdfEngineException {
+      return;
+    }
+    if (!identical(_refreshes[page], refresh)) return;
+    final current = currentHit;
+    for (final hit in matcher.findAll(text)) {
+      _hits.add(hit);
+      (_byPage[page] ??= []).addAll(hit.rects);
+    }
+    _hits.sort((a, b) {
+      final order = a.pageIndex.compareTo(b.pageIndex);
+      return order == 0 ? a.charIndex.compareTo(b.charIndex) : order;
+    });
+    _current = current == null ? -1 : _hits.indexOf(current);
+    if (_current < 0 && _hits.isNotEmpty) {
+      _current = _hits.indexWhere((hit) => hit.pageIndex >= _startPage);
+      if (_current < 0) _current = 0;
+    }
+    _publish();
+  }
+
   /// Searches again after pages were inserted or removed: hits and
   /// snippets are kept by page.
   void pagesChanged() {
@@ -204,6 +259,7 @@ final class SearchSession {
     _publishTimer?.cancel();
     _publishTimer = null;
     _cancel();
+    _refreshes.clear();
     _hits.clear();
     _byPage.clear();
     _query = null;
@@ -216,6 +272,7 @@ final class SearchSession {
   }
 
   void dispose() {
+    _refreshes.clear();
     _debounce?.cancel();
     _publishTimer?.cancel();
     _cancel();

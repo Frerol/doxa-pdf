@@ -207,6 +207,7 @@ class _ReaderPageState extends State<ReaderPage> {
   PdfEngine? _engine;
   ReaderController? _controller;
   SearchSession? _search;
+  MarkupInput? _markup;
   TextSelectionController? _selection;
 
   /// What the active text markup tool does on the page (#180).
@@ -664,7 +665,7 @@ class _ReaderPageState extends State<ReaderPage> {
           tools: tools,
           apply: () => _recorder(controller),
         ),
-        MarkupInput(
+        _markup = MarkupInput(
           reader: controller,
           tools: tools,
           apply: () => _recorder(controller),
@@ -749,7 +750,10 @@ class _ReaderPageState extends State<ReaderPage> {
   /// Whether the session has edits that closing the document would leave
   /// only in the journal (#292).
   static bool _worthKeeping(AnnotationSession session) =>
-      session.hasUnsavedChanges || session.canUndo || session.canRedo;
+      (session.ocrJob?.isActive ?? false) ||
+      session.hasUnsavedChanges ||
+      session.canUndo ||
+      session.canRedo;
 
   Future<void> _open([String? password]) async {
     OpenResult result;
@@ -996,6 +1000,12 @@ class _ReaderPageState extends State<ReaderPage> {
         pageCount: controller.info.pageCount,
         annotations: controller.annotations,
         reloadPage: controller.reloadPage,
+        onOcrChanged: (pages) {
+          final state = host.state;
+          state?._markup?.textChanged(pages);
+          state?._selection?.textChanged(pages);
+          state?._search?.textChanged(pages);
+        },
         // Autosave waits while a stroke is drawn or the eraser erases.
         strokeInProgress: () =>
             controller.liveStroke.value != null ||
@@ -1218,6 +1228,7 @@ class _ReaderPageState extends State<ReaderPage> {
         }),
       );
     } else {
+      session?.ocrJob?.cancel();
       widget.onAnnotationSession?.call(null);
       controller?.dispose();
       unawaited(
