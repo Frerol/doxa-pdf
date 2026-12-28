@@ -506,5 +506,8 @@
   "removePagesEncrypted": "Nenhuma página removida. Este PDF é criptografado e tem numeração própria de páginas.",
   "removePagesNoSpace": "Nenhuma página removida. Não há espaço para guardar uma cópia para desfazer.",
   "removePagesFailed": "Nenhuma página removida.",
+  "rotatePages": "Girar páginas",
+  "pagesRotated": "{count, plural, =1{1 página girada} other{{count} páginas giradas}}",
+  "rotatePagesFailed": "Nenhuma página girada.",
   "undoPagesFailed": "Não foi possível desfazer a alteração nas páginas."
 }

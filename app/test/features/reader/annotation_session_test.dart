@@ -133,6 +133,16 @@ class _ObservedEngine implements PdfEngine {
   }
 
   @override
+  Future<PageDetails> pageDetails(DocumentHandle document, int index) =>
+      fake.pageDetails(document, index);
+
+  @override
+  Future<DocumentInfo> rotatePages(
+    DocumentHandle document,
+    Map<int, int> rotations,
+  ) => fake.rotatePages(document, rotations);
+
+  @override
   Future<DocumentInfo> removeOriginalPages(
     DocumentHandle document,
     Iterable<int> indexes,
@@ -370,6 +380,76 @@ void main() {
           .expand(commandSteps)
           .whereType<OriginalPageCommand>()
           .last;
+    }
+
+    Future<List<int>> rotations(AnnotationSession session) async => [
+      for (var page = 0; page < session.pageCount; page++)
+        (await session.engine.pageDetails(session.document, page)).rotation,
+    ];
+
+    test('rotation is one step to undo each time, reports the new sizes and '
+        'leaves annotations, bookmarks and outline alone', () async {
+      final row = await _record(library, _source.path);
+      final infos = <DocumentInfo>[];
+      final session = await _session(
+        library,
+        row,
+        book(),
+        path: _source.path,
+        onPagesChanged: (info, shift, removed) {
+          infos.add(info);
+          expect([for (var i = 0; i < 4; i++) shift(i)], [0, 1, 2, 3]);
+          expect(removed, isFalse);
+        },
+      );
+      await library.addBookmark(row.id, 1, name: 'turned');
+      final own = mark(1, 'own');
+      await session.apply(AddAnnotations([own]));
+      await session.loadOutline();
+      final outline = session.outline.value;
+
+      await session.rotatePages({3, 1});
+      await session.rotatePages({1});
+      expect(await rotations(session), [0, 180, 0, 90]);
+      expect(infos.last.pageSize(3).width, 792);
+      expect(infos.last.pageSize(1).width, 612);
+      expect(session.annotations.page(1)['own'], own);
+      expect(session.outline.value, outline);
+      expect(await bookmarks(row), ['turned']);
+      expect(session.canUndoPages, isTrue);
+
+      await session.undo();
+      expect(await rotations(session), [0, 90, 0, 90]);
+      await session.undo();
+      expect(await rotations(session), [0, 0, 0, 0]);
+      expect(session.canUndoPages, isFalse);
+      await session.redo();
+      expect(await rotations(session), [0, 90, 0, 90]);
+      await expectLater(session.rotatePages({4}), throwsArgumentError);
+      expect(await rotations(session), [0, 90, 0, 90]);
+    });
+
+    for (final removal in [false, true]) {
+      test('recovery turns pages back to where they were and not twice'
+          '${removal ? ', among removals' : ''}', () async {
+        final row = await _record(library, _source.path);
+        final engine = book();
+        final first = await _session(library, row, engine, path: _source.path);
+        await first.rotatePages({2, 3});
+        if (removal) await first.removeOriginalPages({0});
+        await first.rotatePages({2});
+        final before = await rotations(first);
+        await first.dispose();
+
+        final again = await _session(library, row, engine, path: _source.path);
+        // As when the save finished and the journal was not cleared.
+        await engine.rotatePages(again.document, {2: 90, 3: 90});
+        expect(await again.restore((await library.journalFor(row.id))!), 0);
+        expect(await rotations(again), before);
+        expect(again.hasUnsavedChanges, isTrue);
+        await again.undo();
+        expect(await rotations(again), [0, 0, 0, 0]);
+      });
     }
 
     test('undo restores annotated pages, including an unloaded page, and '

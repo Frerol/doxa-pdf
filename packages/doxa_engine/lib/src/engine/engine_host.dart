@@ -82,6 +82,8 @@ final class EngineHost {
               if (info.pageCount != before ||
                   edit is RestoreOriginalPagesEdit) {
                 _dropPageJobs(documentId);
+              } else if (edit is RotatePagesEdit && edit.rotations.isNotEmpty) {
+                _dropPageJobs(documentId, rotationOnly: true);
               }
               reply(ValueReply(id, info));
             },
@@ -389,12 +391,13 @@ final class EngineHost {
     });
   }
 
-  void _dropPageJobs(int documentId) {
+  void _dropPageJobs(int documentId, {bool rotationOnly = false}) {
     _queue.removeWhere((job) {
       if (job.documentId != documentId) return false;
       if (job.render != null || job.ocr == OcrOperation.render) {
         reply(SkippedReply(job.id, SkipReason.stale));
-      } else if (job.pageQuery || job.isSearch || job.onDrop != null) {
+      } else if (job.isSearch ||
+          (!rotationOnly && (job.pageQuery || job.onDrop != null))) {
         job.fail(this, EngineErrorKind.invalidPage, 'Document pages changed');
       } else {
         return false;

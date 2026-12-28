@@ -191,6 +191,8 @@ Each point below is the target for alpha 1 unless it names a feature that is not
   Back and taking away the last selected page all return to the ordinary grid.
 - **Remove** acts at once and offers **Undo** in a message while that removal is still the last step. Outside selection the grid's bar
   has **Undo**, enabled when the last step changes pages. The grid stays near the same place as pages are removed or restored.
+- **Rotate** (#430), before Remove, turns the selected pages a quarter turn clockwise, each tap one step to undo. The selection stays, so
+  tapping again turns them further.
 - Note pages are inserted from the grid ("Note pages and page flaps" below).
 
 **View options**
@@ -199,7 +201,7 @@ Each point below is the target for alpha 1 unless it names a feature that is not
 - In order: **Layout** as a row of choice tiles (single page, two pages, cover + two pages, and reflow when it exists); **Scrolling** as
   three choices: page by page, vertical or horizontal (two-page layouts are always page by page); **Page colour** as three presets
   (normal, night, sepia) and a "more" button that opens paper/text combinations and custom colours (a colour wheel and a hex code, #128);
-  **Actions** (rotate, crop) when they are built.
+  **Actions** (crop) when they are built. Rotating is in the thumbnail grid, above.
 - Choice tiles are as large as their content, and all tiles of a row share the size of the largest one.
 - Two pages pair from the first page: (1, 2), (3, 4). Cover + two pages shows page 1 alone on the right half, then (2, 3), (4, 5), and a lone last
   page on the left half. Turning moves by spread.

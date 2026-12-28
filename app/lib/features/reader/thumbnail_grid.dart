@@ -42,6 +42,7 @@ class _ThumbnailGridState extends State<ThumbnailGrid> {
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   final _selected = <int>{};
   bool _editingPages = false;
+  bool _keepSelection = false;
   _GridLayout? _layout;
   double? _pendingScrollOffset;
   int _pageEpoch = 0;
@@ -151,7 +152,7 @@ class _ThumbnailGridState extends State<ThumbnailGrid> {
     _currentPage = _currentPage.clamp(0, math.max(0, newCount - 1));
     _pageLabel = info.pageLabels.elementAtOrNull(_currentPage);
     _pageEpoch++;
-    _selected.clear();
+    if (!_keepSelection) _selected.clear();
     _highlightTimer?.cancel();
     _highlight = null;
     _revealHighlight = false;
@@ -221,6 +222,32 @@ class _ThumbnailGridState extends State<ThumbnailGrid> {
       };
       _message(message);
     } finally {
+      if (mounted) setState(() => _editingPages = false);
+    }
+  }
+
+  Future<void> _rotate() async {
+    final session = widget.session;
+    if (_busy || session == null || !_selecting) return;
+    final selection = Set<int>.of(_selected);
+    final strings = AppLocalizations.of(context);
+    _keepSelection = true;
+    setState(() => _editingPages = true);
+    _messenger.currentState?.removeCurrentSnackBar();
+    try {
+      final revision = await session.rotatePages(selection);
+      if (!mounted) return;
+      _message(
+        strings.pagesRotated(selection.length),
+        action: SnackBarAction(
+          label: strings.toolUndo,
+          onPressed: () => _undo(revision: revision),
+        ),
+      );
+    } on Object {
+      _message(strings.rotatePagesFailed);
+    } finally {
+      _keepSelection = false;
       if (mounted) setState(() => _editingPages = false);
     }
   }
@@ -384,15 +411,20 @@ class _ThumbnailGridState extends State<ThumbnailGrid> {
                   : strings.thumbnails,
             ),
             actions: [
-              if (selecting)
+              if (selecting) ...[
+                IconButton(
+                  tooltip: strings.rotatePages,
+                  onPressed: busy ? null : _rotate,
+                  icon: const Icon(TablerIcons.rotateClockwise),
+                ),
                 IconButton(
                   tooltip: strings.removePages,
                   onPressed: busy || _selected.length >= _pageCount
                       ? null
                       : _remove,
                   icon: const Icon(TablerIcons.trash),
-                )
-              else ...[
+                ),
+              ] else ...[
                 if (widget.session case final session?)
                   IconButton(
                     tooltip: strings.toolUndo,

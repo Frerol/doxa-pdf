@@ -345,7 +345,7 @@ final class AnnotationSession implements ToolHistory {
 
   bool get canUndoPages {
     final command = _history.nextUndo;
-    return command != null && movesPages(command);
+    return command != null && changesPages(command);
   }
 
   /// Notifies when [canUndo] or [canRedo] may have changed.
@@ -563,7 +563,7 @@ final class AnnotationSession implements ToolHistory {
     if (commandSteps(command).any((step) => step is OriginalPageCommand)) {
       throw ArgumentError('Use removeOriginalPages for original page edits');
     }
-    if (movesPages(command)) return _applyPages(command);
+    if (changesPages(command)) return _applyPages(command);
     if (_changingPages.value) throw StateError('Pages are changing');
     final revision = _pageRevision;
     final pages = command.pageIndexes;
@@ -646,6 +646,41 @@ final class AnnotationSession implements ToolHistory {
         );
       }, record: true);
     });
+  }
+
+  /// Turns zero-based [indexes] a quarter turn clockwise, as one undo step
+  /// (FR-UTIL-002). Returns the history revision for a matching [undoPages].
+  /// Invalid selections throw [ArgumentError]. PDF errors propagate.
+  Future<int> rotatePages(Set<int> indexes) {
+    final selection = indexes.toList()..sort();
+    final pageRevision = _pageRevision;
+    return _queuePageChange(
+      () => _changePagesNow(() async {
+        if (pageRevision != _pageRevision) {
+          throw StateError('Pages changed before the rotation');
+        }
+        if (selection.isEmpty ||
+            selection.first < 0 ||
+            selection.last >= pageCount) {
+          throw ArgumentError.value(
+            selection,
+            'indexes',
+            'Invalid page selection',
+          );
+        }
+        final before = {
+          for (final page in selection)
+            page: (await engine.pageDetails(document, page)).rotation,
+        };
+        return RotatePages(
+          before: before,
+          after: {
+            for (final MapEntry(:key, :value) in before.entries)
+              key: (value + 90) % 360,
+          },
+        );
+      }, record: true),
+    );
   }
 
   Future<void> _applyPages(AnnotationCommand command) => _queuePageChange(
@@ -731,7 +766,7 @@ final class AnnotationSession implements ToolHistory {
             }
           }
         }
-        if (movesPages(step)) {
+        if (changesPages(step)) {
           annotations.hold();
           try {
             await _sync(step);
@@ -939,7 +974,7 @@ final class AnnotationSession implements ToolHistory {
     }
     final command = step();
     if (command == null) return;
-    if (movesPages(command)) {
+    if (changesPages(command)) {
       try {
         await _changePagesNow(() async {
           Future<AnnotationCommand> bookmarks(AnnotationCommand step) async {
@@ -1171,7 +1206,7 @@ final class AnnotationSession implements ToolHistory {
     final applied = <AnnotationCommand>[];
     final journal = <AnnotationCommand>[];
     final hasOutline = commands.any((c) => _outlineSteps(c).isNotEmpty);
-    if (hasOutline || commands.any(movesPages)) await loadOutline();
+    if (hasOutline || commands.any(changesPages)) await loadOutline();
     if (hasOutline) await _canEditOutline();
     var tree = _outline.value;
     // PDFium does not report whether a source entry is expanded.
@@ -1298,7 +1333,7 @@ final class AnnotationSession implements ToolHistory {
       _recoveryBlocked = true;
     } else {
       final group = CommandGroup(applied);
-      final synced = movesPages(group);
+      final synced = changesPages(group);
       if (synced) {
         try {
           await _movePages(group);
@@ -1422,7 +1457,10 @@ final class AnnotationSession implements ToolHistory {
         after: after(b),
       ),
       // Reordering only uses Doxa ids, which already have a persistent /NM.
-      ReorderAnnotations() || InsertPages() || RemovePages() => command,
+      ReorderAnnotations() ||
+      InsertPages() ||
+      RemovePages() ||
+      RotatePages() => command,
       OriginalPageCommand() => command,
       MoveAnnotations(before: final from, after: final to) => CommandGroup([
         for (final (i, a) in from.indexed)
@@ -1527,6 +1565,9 @@ final class AnnotationSession implements ToolHistory {
       case RemovePages(:final index, :final pages):
         _newInfo = await engine.deletePages(document, index, pages.length);
         _shiftEngineState(command);
+      case RotatePages(:final after):
+        _newInfo = await engine.rotatePages(document, after);
+        _pageOutline = _outline.value;
       case AddAnnotations(:final annotations):
         await prepareTextBoxes?.call(annotations.whereType());
         await engine.addAnnotations(document, annotations);

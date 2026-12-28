@@ -5,6 +5,9 @@ import 'dart:async';
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
 import 'package:doxa_engine/testing.dart';
+import 'package:doxa_pdf/features/library/library_database.dart';
+import 'package:doxa_pdf/features/library/library_repository.dart';
+import 'package:doxa_pdf/features/reader/annotation_session.dart';
 import 'package:doxa_pdf/features/reader/reader_controller.dart';
 import 'package:doxa_pdf/features/reader/thumbnail_grid.dart';
 import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
@@ -14,11 +17,18 @@ import 'package:material_ui/material_ui.dart';
 
 import 'test_images.dart';
 
+typedef SessionForGrid = Future<AnnotationSession> Function(
+  FakePdfEngine engine,
+  DocumentOpened opened,
+  ReaderController controller,
+);
+
 Future<ReaderController> showGrid(
   WidgetTester tester, {
   Future<void> Function(int, NotePageStyle)? insert,
   Listenable? pagesChanged,
   bool showStyles = true,
+  SessionForGrid? createSession,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(360, 850);
@@ -42,11 +52,13 @@ Future<ReaderController> showGrid(
     decoder: decoder.call,
   )..resize(const Size(360, 600), 1);
   addTearDown(controller.dispose);
+  final session = await createSession?.call(engine, opened, controller);
   await tester.pumpWidget(
     MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       home: ThumbnailGrid(
         controller: controller,
+        session: session,
         onInsertNotePage: insert,
         pagesChanged: pagesChanged,
       ),
@@ -284,5 +296,158 @@ void main() {
         expect(calls, [2]);
       },
     );
+  });
+
+  group('page rotation (FR-UTIL-002)', () {
+    late LibraryDatabase db;
+    late LibraryRepository library;
+    late int documentId;
+    late ChangeNotifier pagesChanged;
+    AnnotationSession? open;
+
+    setUp(() async {
+      db = LibraryDatabase.memory();
+      library = LibraryRepository(db);
+      documentId = (await library.recordOpen(
+        identity: 'book',
+        displayName: 'book.pdf',
+      )).id;
+      pagesChanged = ChangeNotifier();
+    });
+
+    tearDown(() {
+      pagesChanged.dispose();
+      return db.close();
+    });
+
+    Future<(FakePdfEngine, AnnotationSession)> showRotating(
+      WidgetTester tester, {
+      bool failing = false,
+    }) async {
+      late FakePdfEngine engine;
+      late AnnotationSession session;
+      await showGrid(
+        tester,
+        pagesChanged: pagesChanged,
+        createSession: (gridEngine, opened, controller) async {
+          engine = gridEngine;
+          session = AnnotationSession(
+            library: library,
+            documentId: documentId,
+            location: 'file:///book.pdf',
+            displayName: 'book.pdf',
+            baseIdentity: 'book',
+            path: 'book.pdf',
+            engine: engine,
+            document: opened.handle,
+            pageCount: opened.info.pageCount,
+            annotations: controller.annotations,
+            reloadPage: (_) {},
+            onError: (_) {},
+            onPagesChanged: (_, _, _) => pagesChanged.notifyListeners(),
+            strokeInProgress: failing ? () => true : null,
+            autosave: false,
+          );
+          open = session;
+          return session;
+        },
+      );
+      return (engine, session);
+    }
+
+    void testRotation(
+      String name,
+      Future<void> Function(
+        WidgetTester tester,
+        FakePdfEngine engine,
+        AnnotationSession session,
+      )
+      body, {
+      bool failing = false,
+    }) {
+      testWidgets(name, (tester) async {
+        try {
+          final (engine, session) = await showRotating(
+            tester,
+            failing: failing,
+          );
+          await body(tester, engine, session);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          unawaited(open?.dispose());
+          open = null;
+          for (var i = 0; i < 40; i++) {
+            await tester.pump(const Duration(milliseconds: 10));
+          }
+        }
+      });
+    }
+
+    Future<void> select(WidgetTester tester, List<String> labels) async {
+      for (final label in labels) {
+        await tester.longPressAt(cell(tester, label).center);
+        await tester.pump();
+      }
+    }
+
+    Future<void> rotate(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Rotate pages'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<List<int>> rotations(
+      FakePdfEngine engine,
+      AnnotationSession session,
+    ) async => [
+      for (var page = 0; page < session.pageCount; page++)
+        (await engine.pageDetails(session.document, page)).rotation,
+    ];
+
+    testRotation(
+      'rotating the selected pages turns them and keeps the selection',
+      (tester, engine, session) async {
+        await select(tester, ['i', 'ii', 'iii']);
+        await rotate(tester);
+        expect(await rotations(engine, session), [90, 90, 90]);
+        expect(find.byTooltip('Rotate pages'), findsOneWidget);
+      },
+    );
+
+    testRotation('a second tap turns the selected pages to 180', (
+      tester,
+      engine,
+      session,
+    ) async {
+      await select(tester, ['i', 'iii']);
+      await rotate(tester);
+      await rotate(tester);
+      expect(await rotations(engine, session), [180, 0, 180]);
+    });
+
+    testRotation('Undo in the message turns them back by one step', (
+      tester,
+      engine,
+      session,
+    ) async {
+      await select(tester, ['i', 'ii']);
+      await rotate(tester);
+      await rotate(tester);
+      expect(await rotations(engine, session), [180, 180, 0]);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(await rotations(engine, session), [90, 90, 0]);
+    });
+
+    testRotation('a failed rotation shows the message and changes nothing', (
+      tester,
+      engine,
+      session,
+    ) async {
+      await select(tester, ['i']);
+      await rotate(tester);
+      expect(find.text('No pages rotated.'), findsOneWidget);
+      expect(await rotations(engine, session), [0, 0, 0]);
+      expect(find.byTooltip('Rotate pages'), findsOneWidget);
+    }, failing: true);
   });
 }

@@ -140,6 +140,13 @@ final class RestoreOriginalPagesEdit extends PageEdit {
   final String copyPath;
 }
 
+/// Sets the rotation in degrees of pages, by index.
+final class RotatePagesEdit extends PageEdit {
+  const RotatePagesEdit(this.rotations) : super(0);
+
+  final Map<int, int> rotations;
+}
+
 final class SetOutlineCommand extends EngineCommand {
   const SetOutlineCommand(super.id, this.documentId, this.entries);
   final int documentId;

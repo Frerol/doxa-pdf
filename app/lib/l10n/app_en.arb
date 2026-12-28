@@ -1826,6 +1826,23 @@
   "@removePagesFailed": {
     "description": "Generic page removal failure."
   },
+  "rotatePages": "Rotate pages",
+  "@rotatePages": {
+    "description": "Tooltip for rotating the selected pages."
+  },
+  "pagesRotated": "{count, plural, =1{1 page rotated} other{{count} pages rotated}}",
+  "@pagesRotated": {
+    "description": "Confirmation after rotating pages.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rotatePagesFailed": "No pages rotated.",
+  "@rotatePagesFailed": {
+    "description": "Generic page rotation failure."
+  },
   "undoPagesFailed": "Could not undo the page change.",
   "@undoPagesFailed": {
     "description": "Page undo failure."

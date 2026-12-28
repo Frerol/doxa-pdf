@@ -252,6 +252,12 @@ final class PdfiumEngine implements PdfEngine {
     String copyPath,
   ) => _changePages(document, RestoreOriginalPagesEdit(copyPath));
 
+  @override
+  Future<DocumentInfo> rotatePages(
+    DocumentHandle document,
+    Map<int, int> rotations,
+  ) => _changePages(document, RotatePagesEdit(rotations));
+
   Future<DocumentInfo> _changePages(
     DocumentHandle document,
     PageEdit edit,
