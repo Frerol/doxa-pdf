@@ -6,7 +6,7 @@
   <a href="https://github.com/Frerol/doxa-pdf/actions/workflows/ci.yml"><img src="https://github.com/Frerol/doxa-pdf/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-7048E8" alt="License: GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/platforms-Android%20%C2%B7%20Linux%20%C2%B7%20Windows-2BAE66" alt="Platforms: Android, Linux, Windows">
-  <img src="https://img.shields.io/badge/status-alpha%203%20in%20preparation-F08C00" alt="Status: alpha 3 in preparation">
+  <img src="https://img.shields.io/badge/status-M4%20alpha%204%20OCR%20%26%20pages-F08C00" alt="Status: M4, alpha 4 OCR and pages">
 </p>
 
 # Doxa PDF
@@ -16,9 +16,9 @@ It is built around two things: **marking up text** (highlight, underline, squigg
 the page with a pen** (low-latency, pressure-sensitive ink with palm rejection). Everything is stored as
 standard PDF annotations, so your notes open in any reader. It runs offline, has no telemetry, no ads and no paywall.
 
-> **Status: alpha 3 (notes and review) is complete and being prepared for release.** The latest public alpha, [`1.0.0-alpha.2`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.2),
-> adds text markup and the pen to the reader of [`1.0.0-alpha.1`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.1)
-> (tabs, outline, thumbnails, search, offline dictionary and page colours). Alpha 4 comes next, with OCR and page organization. The **Android MVP** continues as public alphas, then betas, on the way to 1.0.0
+> **Status: M4, building alpha 4 (OCR and page organization).** The latest public alpha, [`1.0.0-alpha.3`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.3),
+> adds notes, shapes, stamps, note pages and review tools to the text markup and pen of [`1.0.0-alpha.2`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.2)
+> and the reader of [`1.0.0-alpha.1`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.1). The **Android MVP** continues as public alphas, then betas, on the way to 1.0.0
 > ([MVP](docs/plan/11-mvp.md)). The engineering plan lives in [`docs/`](docs/README.md).
 
 ## Goals

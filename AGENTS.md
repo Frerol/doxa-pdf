@@ -40,9 +40,8 @@ Doxa PDF is a free (GPL-3.0-or-later) PDF reader **for studying** on Android, Wi
   (PR required; checks `Docs`, `Analyze & test`, `Android debug APK`, `PDFium bindings up to date`).
 - **M1 (alpha 1, Reader) is done:** `1.0.0-alpha.1` was published on GitHub Releases on 2026-11-27, signed with the maintainer's key (CI secrets `DOXA_RELEASE_*`).
 - **M2 (alpha 2, markup + pen) is done:** `1.0.0-alpha.2` was published on GitHub Releases on 2026-11-30, after the manual checklist on the reference tablet.
-- **M3 (alpha 3, notes & review): its scope is complete** (2026-12-27) and `1.0.0-alpha.3` is being prepared. What is left is the release itself
-  (`docs/plan/07-build-release.md` §4): signed draft, manual checklist on the reference tablet, publishing.
-- **Next: M4 = alpha 4, OCR & page organisation**, starting with removing pages (#397). Scope: `docs/plan/11-mvp.md` §3 Alpha 4 and `docs/plan/08-roadmap.md` M4.
+- **M3 (alpha 3, notes & review) is done:** `1.0.0-alpha.3` was published on GitHub Releases on 2026-12-28, after the manual checklist on the reference tablet.
+- **Now: M4 = alpha 4, OCR & page organisation**, starting with removing pages (#397). Scope: `docs/plan/11-mvp.md` §3 Alpha 4 and `docs/plan/08-roadmap.md` M4.
   GitHub is the source of truth for what is open: `gh issue list --repo Frerol/doxa-pdf --milestone "M4 — Alpha 4 → 1.0.0: OCR + pages" --state open`.
   Each issue lists its dependencies, tasks and acceptance criteria.
 - Update this section only when the milestone changes. Do not track individual issues here.
