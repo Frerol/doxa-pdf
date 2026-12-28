@@ -1056,7 +1056,7 @@ class _ReaderPageState extends State<ReaderPage> {
           final shift = await library.discardChanges(id);
           if (!mounted) return;
           if ((widget.initialPosition, shift) case (final saved?, final to?)) {
-            if (to(saved.page) case final page?) controller.goToPage(page);
+            controller.goToPage(nearestPage(saved.page, to));
           }
         }
       }

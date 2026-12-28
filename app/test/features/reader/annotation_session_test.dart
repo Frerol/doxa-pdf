@@ -58,8 +58,14 @@ class _Saves implements PdfSaves {
   /// Runs while the picker is open.
   Future<void> Function()? whilePicking;
 
+  /// Runs while the file's write access is looked up after that.
+  Future<void> Function()? whileChecking;
+
   @override
-  Future<bool> canWrite(String uri) async => writable;
+  Future<bool> canWrite(String uri) async {
+    await whileChecking?.call();
+    return writable;
+  }
 
   @override
   Future<String?> saveCopy(String tempPath, String displayName) async {
@@ -412,6 +418,76 @@ void main() {
       await session.discard();
       expect(session.libraryPage(2), 1);
       expect(await bookmarks(row), [1]);
+    });
+
+    test('a recovery that was undone and redone can be recovered '
+        'again', () async {
+      final row = await _record(library, _source.path);
+      final first = await _session(library, row, book(), path: _source.path);
+      await first.insertNotePages(1, [note]);
+      final late = on(2, DoxaMarker.newId());
+      await first.apply(AddAnnotations([late]));
+
+      final second = await _session(library, row, book(), path: _source.path);
+      expect(await second.restore((await library.journalFor(row.id))!), 0);
+      await second.undo();
+      await second.redo();
+
+      final third = await _session(library, row, book(), path: _source.path);
+      expect(await third.restore((await library.journalFor(row.id))!), 0);
+      expect(third.pageCount, 3);
+      expect(third.annotations.page(2).keys, [late.id]);
+    });
+
+    test('a bookmark on a note page comes back with the page', () async {
+      final row = await _record(library, _source.path);
+      final session = await _session(library, row, book(), path: _source.path);
+      await session.insertNotePages(1, [note]);
+      await library.addBookmark(row.id, 1, name: 'Sketch');
+      await session.undo();
+      expect(await bookmarks(row), isEmpty);
+      await session.redo();
+      expect(
+        (await library.watchBookmarks(row.id).first).single.name,
+        'Sketch',
+      );
+    });
+
+    test('bookmarks of a read-only PDF go by its own pages once a copy has '
+        'the new ones', () async {
+      final row = await _record(library, _source.path);
+      await library.addBookmark(row.id, 1);
+      final saves = _Saves(writable: false);
+      final session = await _session(
+        library,
+        row,
+        book(),
+        path: _source.path,
+        saf: saves,
+        cache: directory.path,
+      );
+      await session.insertNotePages(1, [note]);
+      expect(await session.saveCopy(), isNotNull);
+      expect(session.hasUnsavedChanges, isFalse);
+      expect(await bookmarks(row), [1]);
+
+      // An edit after the copy, undone: back at the copy.
+      await session.apply(AddAnnotations([on(0, DoxaMarker.newId())]));
+      expect(await bookmarks(row), [2]);
+      await session.undo();
+      expect(await library.journalFor(row.id), isNull);
+      expect(await bookmarks(row), [1]);
+      expect(session.libraryPage(2), 1);
+
+      // A page added while the copy is being settled is not in it.
+      await session.apply(AddAnnotations([on(0, DoxaMarker.newId())]));
+      saves.whileChecking = () async {
+        saves.whileChecking = null;
+        await session.insertNotePages(0, [note]);
+      };
+      expect(await session.saveCopy(), isNotNull);
+      expect(session.hasUnsavedChanges, isTrue);
+      expect(await library.journalFor(row.id), isNotNull);
     });
 
     test('a page the engine refuses changes nothing', () async {

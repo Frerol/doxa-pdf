@@ -285,7 +285,10 @@ class _ThumbnailGridState extends State<ThumbnailGrid> {
         return Ink(
           color: page == highlight ? theme.colorScheme.primaryContainer : null,
           child: InkWell(
-            onTap: () => Navigator.of(context).pop(page),
+            // Until the insertion ends, this index may be of another page.
+            onTap: _pendingInsert != null
+                ? null
+                : () => Navigator.of(context).pop(page),
             child: Column(
               children: [
                 Expanded(

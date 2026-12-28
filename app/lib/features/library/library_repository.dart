@@ -278,21 +278,51 @@ final class LibraryRepository implements PresetStore {
           await _db.batch((batch) => batch.insertAll(_db.bookmarks, moved));
         }
 
-        int newPage(int page) {
-          final moved = shift(page);
-          if (moved != null) return moved;
-          for (var previous = page - 1; previous >= 0; previous--) {
-            final earlier = shift(previous);
-            if (earlier != null) return earlier;
-          }
-          return 0;
-        }
-
-        final page = newPage(document.page);
+        final page = nearestPage(document.page, shift);
         if (page != document.page) {
           await (_db.update(_db.documents)
                 ..where((d) => d.id.equals(documentId)))
               .write(DocumentsCompanion(page: Value(page)));
+        }
+      });
+
+  /// The bookmarks on note pages that were taken away, for when a redo or a
+  /// discarded removal brings the pages back while the app runs.
+  final _removedBookmarks = <int, List<(int, List<BookmarkRow>)>>{};
+
+  /// Applies the page changes among [commands] to the bookmarks and the
+  /// reading position of [documentId].
+  Future<void> _movePages(int documentId, List<AnnotationCommand> commands) =>
+      _db.transaction(() async {
+        final removed = _removedBookmarks[documentId] ??= [];
+        for (final step in commands.expand(commandSteps)) {
+          if (!movesPages(step)) continue;
+          if (step case RemovePages(:final index, :final pages)) {
+            removed.add((
+              index,
+              await (_db.select(_db.bookmarks)..where(
+                    (b) =>
+                        b.documentId.equals(documentId) &
+                        b.pageIndex.isBetweenValues(
+                          index,
+                          index + pages.length - 1,
+                        ),
+                  ))
+                  .get(),
+            ));
+          }
+          await shiftPages(documentId, (page) => shiftPage(step, page));
+          if (step case InsertPages(:final index)
+              when removed.isNotEmpty && removed.last.$1 == index) {
+            final (_, bookmarks) = removed.removeLast();
+            await _db.batch(
+              (batch) => batch.insertAll(
+                _db.bookmarks,
+                bookmarks,
+                mode: InsertMode.insertOrIgnore,
+              ),
+            );
+          }
         }
       });
 
@@ -611,17 +641,30 @@ extension AnnotationJournalRepository on LibraryRepository {
     ];
   }
 
+  /// Logs [command]. The library describes the file with its journal, so the
+  /// bookmarks and the reading position move in the same transaction.
   Future<void> appendJournal(
     JournalSessionsCompanion session,
     AnnotationCommand command,
-  ) => _db.transaction(() => _writeJournal(session, [command]));
+  ) => _db.transaction(() async {
+    await _writeJournal(session, [command]);
+    if (movesPages(command)) {
+      await _movePages(session.documentId.value, [command]);
+    }
+  });
 
+  /// Logs [commands] instead of what was there. With [movePages], the
+  /// library did not know their page changes yet.
   Future<void> replaceJournal(
     JournalSessionsCompanion session,
-    List<AnnotationCommand> commands,
-  ) => _db.transaction(() async {
+    List<AnnotationCommand> commands, {
+    bool movePages = false,
+  }) => _db.transaction(() async {
     await discardJournal(session.documentId.value);
     await _writeJournal(session, commands);
+    if (movePages && commands.any(movesPages)) {
+      await _movePages(session.documentId.value, commands);
+    }
   });
 
   Future<void> _writeJournal(
@@ -677,7 +720,7 @@ extension AnnotationJournalRepository on LibraryRepository {
         if (undo.isEmpty) return null;
         final group = CommandGroup(undo);
         int? shift(int page) => shiftPage(group, page);
-        await shiftPages(id, shift);
+        await _movePages(id, undo);
         return shift;
       });
 

@@ -591,13 +591,8 @@ final class ReaderController {
   void changePages(DocumentInfo info, int? Function(int page) shift) {
     if (_disposed) return;
     final here = _anchor();
-    _Anchor moved(_Anchor anchor) {
-      var page = anchor.page;
-      while (page > 0 && shift(page) == null) {
-        page--;
-      }
-      return (page: shift(page) ?? 0, x: anchor.x, y: anchor.y);
-    }
+    _Anchor moved(_Anchor anchor) =>
+        (page: nearestPage(anchor.page, shift), x: anchor.x, y: anchor.y);
 
     _info = info;
     _pagesEpoch++;

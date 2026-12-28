@@ -615,7 +615,12 @@ final class AnnotationSession implements ToolHistory {
         _group != null) {
       return;
     }
-    await library.discardJournal(documentId);
+    if (_copiedInJournal) {
+      // Back at the copy: the library describes the original again.
+      await _discardChanges();
+    } else {
+      await library.discardJournal(documentId);
+    }
     _copiedInJournal = false;
     _timer?.cancel();
     _dirty = false;
@@ -628,13 +633,14 @@ final class AnnotationSession implements ToolHistory {
       if (edit.replacement case final replacement?) {
         await library.replaceJournal(_row, replacement);
       } else if (_copied case final copied? when !_copiedInJournal) {
-        await library.replaceJournal(_row, [...copied, edit.journalCommand]);
-        await _shiftLibrary([...copied, edit.command]);
+        await library.replaceJournal(_row, [
+          ...copied,
+          edit.journalCommand,
+        ], movePages: true);
         _filePage = null;
         _copiedInJournal = true;
       } else {
         await library.appendJournal(_row, edit.journalCommand);
-        await _shiftLibrary([edit.command]);
       }
       _unjournaled.removeAt(0);
       if (_syncError == null && !edit.synced) {
@@ -663,19 +669,7 @@ final class AnnotationSession implements ToolHistory {
   /// were given up, or went only to a copy.
   int libraryPage(int page) {
     final shift = _filePage;
-    if (shift == null) return page;
-    for (var at = page; at >= 0; at--) {
-      if (shift(at) case final found?) return found;
-    }
-    return 0;
-  }
-
-  /// The library's bookmarks and reading position are for the file with its
-  /// journal (ADR-0019).
-  Future<void> _shiftLibrary(List<AnnotationCommand> commands) async {
-    final group = CommandGroup(commands);
-    if (!movesPages(group)) return;
-    await library.shiftPages(documentId, (page) => shiftPage(group, page));
+    return shift == null ? page : nearestPage(page, shift);
   }
 
   void _schedule() {
@@ -792,34 +786,41 @@ final class AnnotationSession implements ToolHistory {
     for (final command in commands) {
       final previous = tree;
       try {
-        if (command.pageIndexes.any((p) => p < 0 || p >= count)) {
-          throw StateError('Journal page is missing');
-        }
-        switch (command) {
-          case InsertPages(:final index) when index > count:
+        // A redone recovery is a group whose steps count pages in turn.
+        var pagesNow = count;
+        final moved = [...moves];
+        for (final step in commandSteps(command)) {
+          if (step.pageIndexes.any((p) => p < 0 || p >= pagesNow)) {
             throw StateError('Journal page is missing');
-          // In a file that changed, these could be pages of its own.
-          case RemovePages(:final index, :final pages)
-              when index + pages.length > count ||
+          }
+          switch (step) {
+            case InsertPages(:final index, :final pages):
+              if (index > pagesNow) {
+                throw StateError('Journal page is missing');
+              }
+              pagesNow += pages.length;
+              moved.add(step);
+            case RemovePages(:final index, :final pages):
+              // In a file that changed, these could be pages of its own.
+              if (index + pages.length > pagesNow ||
                   (changed &&
                       Iterable<int>.generate(pages.length)
-                          .any((i) => inFile(index + i, moves) != null)):
-            throw StateError('Journal page is not a note page');
-          default:
+                          .any((i) => inFile(index + i, moved) != null))) {
+                throw StateError('Journal page is not a note page');
+              }
+              pagesNow -= pages.length;
+              moved.add(step);
+            default:
+          }
         }
         final rebased = rebase(command);
         candidate.apply(rebased);
         applied.add(rebased);
         journal.add(command);
-        switch (command) {
-          case InsertPages(:final pages):
-            moves.add(command);
-            count += pages.length;
-          case RemovePages(:final pages):
-            moves.add(command);
-            count -= pages.length;
-          default:
-        }
+        moves
+          ..clear()
+          ..addAll(moved);
+        count = pagesNow;
       } on StateError {
         tree = previous;
         if (!changed &&
@@ -1278,18 +1279,23 @@ final class AnnotationSession implements ToolHistory {
       final uri = await platform.saveCopy(copy, displayName);
       if (uri != null &&
           commands != null &&
+          await _cannotSaveOriginal() &&
+          // Asked last: nothing may change between this and the marks below.
           _dirty &&
           edits == _edits &&
-          _group == null &&
-          await _cannotSaveOriginal()) {
-        // The library describes the original again, which has no change.
-        await _discardChanges();
+          !_changingPages.value &&
+          _group == null) {
         _copied = commands;
         _copiedInJournal = false;
         _history.markSaved();
         _settledOutline = _engineOutline;
         _dirty = false;
         _saveChanges.notify();
+        // The library describes the original again, which has no change.
+        // Edits made from here on are logged after this.
+        final discarding = _pending.then((_) => _discardChanges());
+        _pending = discarding.catchError((Object _) {});
+        await discarding;
       }
       return uri;
     } finally {

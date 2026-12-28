@@ -242,6 +242,15 @@ List<Annotation> lockedEdits(AnnotationCommand command) => switch (command) {
   RemovePages() => const [],
 };
 
+/// Where a reader of [page] is after [shift]: on that page, or on the
+/// nearest one before it that is still there, or on the first.
+int nearestPage(int page, int? Function(int page) shift) {
+  for (var at = page; at >= 0; at--) {
+    if (shift(at) case final found?) return found;
+  }
+  return 0;
+}
+
 /// The commands of [command] that are not groups, in order.
 Iterable<AnnotationCommand> commandSteps(AnnotationCommand command) =>
     switch (command) {
