@@ -40,6 +40,10 @@ final class TextBoxFonts extends ChangeNotifier {
   /// Lays [box] out with the fonts that are ready, or null without any. The
   /// runs' font indexes are those of [orderFor].
   TextBoxLayout? layout(TextBoxAnnotation box) {
+    // Asked for while painting: it repaints once the font is read.
+    if (!_loading.containsKey(box.fontFamily)) {
+      unawaited(load([box.fontFamily]));
+    }
     final order = orderFor(box.fontFamily);
     if (order.isEmpty) return null;
     return layoutTextBox(

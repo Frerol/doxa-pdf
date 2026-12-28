@@ -34,6 +34,7 @@ final class AnnotationSession implements ToolHistory {
     required this.onError,
     this.saf,
     this.cacheDirectory,
+    this.prepareTextBoxes,
     this.autosave = true,
     this.startTimer = Timer.new,
     this.strokeInProgress,
@@ -61,6 +62,11 @@ final class AnnotationSession implements ToolHistory {
   final void Function(Object) onError;
   final PdfSaves? saf;
   final Future<String> Function()? cacheDirectory;
+
+  /// Gives the engine the fonts of text boxes before they are written
+  /// (ADR-0023).
+  final Future<void> Function(Iterable<TextBoxAnnotation> boxes)?
+  prepareTextBoxes;
   final Timer Function(Duration, void Function()) startTimer;
   final bool Function()? strokeInProgress;
 
@@ -682,8 +688,10 @@ final class AnnotationSession implements ToolHistory {
   Future<void> _sync(AnnotationCommand command) async {
     switch (command) {
       case AddAnnotations(:final annotations):
+        await prepareTextBoxes?.call(annotations.whereType());
         await engine.addAnnotations(document, annotations);
       case UpdateAnnotation(:final after):
+        if (after is TextBoxAnnotation) await prepareTextBoxes?.call([after]);
         final written = await engine.updateAnnotation(
           document,
           _withId(after, _engineIds),

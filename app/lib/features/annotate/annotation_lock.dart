@@ -57,7 +57,10 @@ AnnotationCommand? lockCommand(
 /// Whether a tap on [a], once locked, opens [LockedAnnotationMenu]: ink,
 /// stamps and shapes, which the lasso would otherwise select.
 bool lockedMenuFor(Annotation a) =>
-    a is InkAnnotation || a is StampAnnotation || a is ShapeAnnotation;
+    a is InkAnnotation ||
+    a is StampAnnotation ||
+    a is ShapeAnnotation ||
+    a is TextBoxAnnotation;
 
 class LockedAnnotationMenu extends StatelessWidget {
   const LockedAnnotationMenu({

@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../annotate/text_box_fonts.dart';
 import 'annotation_layer.dart';
 import 'annotation_session.dart';
 import 'reader_geometry.dart';
@@ -98,6 +99,8 @@ final class ReaderController {
 
   /// Bumped whenever the picture changes.
   final repaint = ValueNotifier<int>(0);
+
+  TextBoxFonts? textBoxFonts;
 
   /// Coordinates durable edits for a library document.
   AnnotationSession? annotationSession;

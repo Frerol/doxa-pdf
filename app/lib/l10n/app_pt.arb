@@ -441,6 +441,8 @@
   "settingsNotePenHandwritingHint": "A caneta escreve à mão no texto da nota. Desligado, a caneta não escreve no campo e um toque com o dedo abre o teclado",
   "noteTapToType": "Toque com o dedo para digitar",
   "toolTextBox": "Caixa de texto",
+  "textBoxEdit": "Editar texto",
+  "textBoxDelete": "Apagar caixa de texto",
   "toolStamp": "Carimbo",
   "toolStyleStamp": "Carimbo",
   "toolShape": "Formas",

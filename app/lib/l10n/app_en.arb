@@ -1577,6 +1577,14 @@
   "@toolTextBox": {
     "description": "Annotation tool (FR-NOTE-003)."
   },
+  "textBoxEdit": "Edit text",
+  "@textBoxEdit": {
+    "description": "Menu of a selected text box (FR-NOTE-003)."
+  },
+  "textBoxDelete": "Delete text box",
+  "@textBoxDelete": {
+    "description": "Menu of a selected text box (FR-NOTE-003)."
+  },
   "toolStamp": "Stamp",
   "@toolStamp": {
     "description": "The stamp tool in the annotation toolbar (FR-NOTE-006)."
