@@ -25,7 +25,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 OcrWord _word(String text) =>
-    (text: text, left: 1, top: 1, width: 25, height: 15);
+    (text: text, left: 1, top: 1, width: 25, height: 15, turns: 0);
 
 /// The test can hold or fail a particular call, and stop settles it early.
 final class _Recogniser implements OcrRecogniser {
@@ -621,7 +621,7 @@ void main() {
       expect(search.hits, isEmpty);
       final recogniser = _Recogniser()
         ..word = (text) =>
-            (text: text, left: 150, top: 120, width: 120, height: 40);
+            (text: text, left: 150, top: 120, width: 120, height: 40, turns: 0);
       expect((await first.classifyOcrPage(0)).text, OcrTextKind.none);
       final job = first.startOcr(recogniser, page: 0);
       await job.completed;

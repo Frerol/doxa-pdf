@@ -67,7 +67,14 @@ Uint8List _pdf(
 const _art = '0 g 45 90 30 20 re f';
 const _foreign = 'BT /F 12 Tf 3 Tr 75 100 Td (Foreign) Tj ET';
 const _visible = 'BT /F 12 Tf 0 Tr 75 60 Td (Visible) Tj ET';
-const _word = (text: 'açã≤o', left: 150, top: 120, width: 80, height: 40);
+const _word = (
+  text: 'açã≤o',
+  left: 150,
+  top: 120,
+  width: 80,
+  height: 40,
+  turns: 0,
+);
 
 void main() {
   schedulingTests();
@@ -108,6 +115,7 @@ void main() {
             top: _word.top,
             width: _word.width,
             height: _word.height,
+            turns: 0,
           ),
       ],
     );
@@ -249,6 +257,58 @@ void main() {
     expect(await engine.removeOcr(doc), 1);
     expect((await engine.pageText(doc, 1)).text, isEmpty);
   });
+
+  test(
+    'FR-UTIL-001 the text of a turned word runs the way it is read',
+    () async {
+      // Unrotated and rotated pages: the turns count from the raster.
+      final doc = await open(MemorySource(_pdf([(0, _art), (90, _art)])));
+      for (var page = 0; page < 2; page++) {
+        final image = await raster(doc, page);
+        await engine.writeOcr(doc, [
+          (
+            pageIndex: page,
+            width: image.width,
+            height: image.height,
+            words: [
+              for (var turns = 0; turns < 4; turns++)
+                (
+                  text: 'abcd',
+                  left: 100,
+                  top: 100 + 180 * turns,
+                  width: turns.isEven ? 160 : 40,
+                  height: turns.isEven ? 40 : 160,
+                  turns: turns,
+                ),
+            ],
+          ),
+        ], font);
+        final transform = (await engine.pageDetails(doc, page)).transform();
+        final text = await engine.pageText(doc, page);
+        final directions = <(int, int)>{};
+        for (final match in 'abcd'.allMatches(text.text)) {
+          (double, double) centre(int unit) {
+            final box = text.charIndexOfUnit[unit] * 4;
+            return transform.toView(
+              PdfPoint(
+                (text.charBoxes[box] + text.charBoxes[box + 2]) / 2,
+                (text.charBoxes[box + 1] + text.charBoxes[box + 3]) / 2,
+              ),
+            );
+          }
+
+          final (ax, ay) = centre(match.start);
+          final (dx, dy) = centre(match.start + 3);
+          directions.add(
+            (dx - ax).abs() > (dy - ay).abs()
+                ? ((dx - ax).sign.toInt(), 0)
+                : (0, (dy - ay).sign.toInt()),
+          );
+        }
+        expect(directions, {(1, 0), (0, 1), (-1, 0), (0, -1)});
+      }
+    },
+  );
 
   test('FR-UTIL-001 removes only marked text after reopen', () async {
     final path = '${dir.path}/output.pdf';

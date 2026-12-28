@@ -261,9 +261,17 @@ final class OcrText {
           ),
         );
         if (text.trim().isEmpty) continue;
-        final base = point(word.left, word.top + word.height);
-        final right = point(word.left + word.width, word.top + word.height);
-        final up = point(word.left, word.top);
+        final (x, y) = (word.left, word.top);
+        // Clockwise from where upright text starts.
+        final corners = [
+          point(x, y + word.height),
+          point(x, y),
+          point(x + word.width, y),
+          point(x + word.width, y + word.height),
+        ];
+        final base = corners[word.turns % 4];
+        final up = corners[(word.turns + 1) % 4];
+        final right = corners[(word.turns + 3) % 4];
         changed =
             _insert(doc, page, font, text, 12, (object, scratch) {
               final edges = scratch<Float>(4);

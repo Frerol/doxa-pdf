@@ -389,6 +389,7 @@ Every answer to #228's questionnaire was its recommended option, except where th
 - A thin strip in the reader shows the progress ("Recognising 12 of 80") and **Cancel**. Reading and annotating go on. The job pauses while
   the app is not on the screen. Cancel keeps the batches of 20 pages already written.
 - Pages with text are skipped. On a single page with only invisible text, Doxa asks before recognising it again.
+- A page scanned upside down or on its side is recognised too, and its text runs the way it is read (#414).
 - It is not an undo step: "⋮ › Remove recognised text" takes out what Doxa wrote, after a confirmation.
 
 **Note pages and page flaps (FR-NOTE-005, FR-NOTE-012)**
