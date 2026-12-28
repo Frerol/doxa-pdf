@@ -37,6 +37,8 @@ flutter:
   assets:
     - assets/brand/doxa-glyph.png
     - assets/fonts/Manrope-OFL.txt
+    - assets/fonts/NotoSerif-OFL.txt
+    - assets/fonts/JetBrainsMono-OFL.txt
     - assets/licenses/tabler.txt
     # Links to the license directory populated by tools/fetch_pdfium.sh.
     - assets/pdfium-licenses/
@@ -46,6 +48,17 @@ flutter:
     - family: Manrope
       fonts:
         - asset: assets/fonts/Manrope-Variable.ttf
+    # The fonts of text boxes (ADR-0023); lib/features/annotate/text_font.dart
+    # also reads the files, to write the letters into the PDF.
+    - family: Manrope Text
+      fonts:
+        - asset: assets/fonts/Manrope-Regular.ttf
+    - family: Noto Serif
+      fonts:
+        - asset: assets/fonts/NotoSerif-Regular.ttf
+    - family: JetBrains Mono NL
+      fonts:
+        - asset: assets/fonts/JetBrainsMonoNL-Regular.ttf
     # Tabler Icons (MIT), bundled by tools/update_tabler_icons.py (ADR-0014).
     - family: TablerIcons
       fonts:

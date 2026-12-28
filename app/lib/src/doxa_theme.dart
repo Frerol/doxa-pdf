@@ -195,12 +195,18 @@ ButtonStyle iconToggleStyle(BuildContext context) {
   );
 }
 
-/// Shows the bundled Manrope and Tabler Icons font notices on the licences
-/// page (ADR-0014).
+/// Shows the notices of the bundled fonts on the licences page (ADR-0014,
+/// ADR-0023).
 void registerFontLicenses() {
   LicenseRegistry.addLicense(() async* {
-    final text = await rootBundle.loadString('assets/fonts/Manrope-OFL.txt');
-    yield LicenseEntryWithLineBreaks(const ['Manrope'], text);
+    for (final (name, file) in const [
+      ('Manrope', 'Manrope-OFL.txt'),
+      ('Noto Serif', 'NotoSerif-OFL.txt'),
+      ('JetBrains Mono', 'JetBrainsMono-OFL.txt'),
+    ]) {
+      final text = await rootBundle.loadString('assets/fonts/$file');
+      yield LicenseEntryWithLineBreaks([name], text);
+    }
     final tabler = await rootBundle.loadString('assets/licenses/tabler.txt');
     yield LicenseEntryWithLineBreaks(const ['Tabler Icons'], tabler);
   });
