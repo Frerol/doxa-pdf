@@ -61,6 +61,9 @@ abstract final class DoxaMarker {
   /// (FR-NOTE-006): `symbol:<name>` or `text:<the text>`.
   static const stampKey = 'DoxaStamp';
 
+  /// The private key with [StampAnnotation.rotation], when it is not 0.
+  static const stampRotationKey = 'DoxaStampRotation';
+
   /// The start of a [stampKey] value for a [StampSymbol].
   static const stampSymbolPrefix = 'symbol:';
 
@@ -299,6 +302,7 @@ Annotation onPage(Annotation a, int pageIndex) {
       rect: a.rect,
       symbol: a.symbol,
       text: a.text,
+      rotation: a.rotation,
       color: a.color,
       opacity: a.opacity,
       author: a.author,
@@ -1006,6 +1010,7 @@ final class StampAnnotation extends Annotation {
     required super.rect,
     this.symbol,
     String? text,
+    this.rotation = 0,
     super.color,
     super.opacity,
     super.author,
@@ -1021,6 +1026,7 @@ final class StampAnnotation extends Annotation {
          text == null || text.trim().isNotEmpty,
          'A stamp text is not blank',
        ),
+       assert(rotation >= 0 && rotation <= 3, 'Quarter turns'),
        text = text?.trim();
 
   /// The symbol drawn in the stamp, or null for a text stamp.
@@ -1028,6 +1034,24 @@ final class StampAnnotation extends Annotation {
 
   /// The text of a text stamp, trimmed, or null for a symbol stamp.
   final String? text;
+
+  /// Counterclockwise quarter turns in PDF user space, so a stamp stands
+  /// upright on a page shown rotated.
+  final int rotation;
+
+  /// Where the stamp is drawn before [rotation] turns it around the centre
+  /// of [rect]: its sides swap for an odd number of turns.
+  PdfRect get uprightRect {
+    final r = rect.normalized();
+    if (rotation.isEven) return r;
+    final cx = (r.left + r.right) / 2, cy = (r.bottom + r.top) / 2;
+    return PdfRect(
+      cx - r.height / 2,
+      cy - r.width / 2,
+      cx + r.height / 2,
+      cy + r.width / 2,
+    );
+  }
 
   @override
   String get subtype => 'Stamp';
@@ -1066,6 +1090,7 @@ final class StampAnnotation extends Annotation {
     rect: rect ?? this.rect,
     symbol: symbol,
     text: text,
+    rotation: rotation,
     color: color ?? this.color,
     opacity: opacity ?? this.opacity,
     author: author ?? this.author,
@@ -1080,10 +1105,11 @@ final class StampAnnotation extends Annotation {
       other is StampAnnotation &&
       _sameBase(other) &&
       symbol == other.symbol &&
-      text == other.text;
+      text == other.text &&
+      rotation == other.rotation;
 
   @override
-  int get hashCode => Object.hash(_baseHash, symbol, text);
+  int get hashCode => Object.hash(_baseHash, symbol, text, rotation);
 }
 
 /// A FreeText annotation whose appearance is drawn from font outlines.

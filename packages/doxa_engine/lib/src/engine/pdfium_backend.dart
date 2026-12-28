@@ -35,7 +35,12 @@ typedef _PagePtr = Pointer<fpdf_page_t__>;
 /// `FPDF_ANNOT` and is the only one ever saved (ADR-0008).
 final class PdfiumBackend implements EngineBackend {
   PdfiumBackend(this._pdf) : _annotations = AnnotationReader(_pdf) {
-    _writer = AnnotationWriter(_pdf, _annotations);
+    _writer = AnnotationWriter(_pdf, _annotations)
+      ..onAreaAppearance = (doc) {
+        for (final document in _docs.values) {
+          if (document.edit?.doc == doc) document.areaWritten = true;
+        }
+      };
     saver = DocumentSaver(_pdf, _annotations);
     final config = calloc<FPDF_LIBRARY_CONFIG_>()..ref.version = 2;
     _pdf.FPDF_InitLibraryWithConfig(config);
@@ -638,8 +643,9 @@ final class PdfiumBackend implements EngineBackend {
     final snapshot = _snapshot(document);
     final pending = document.pendingOutline;
     final labels = document.pagesChanged ? document.labels : null;
-    final copy = pending != null || labels != null
-        ? _loadWithNavigation(snapshot, pending, labels)
+    final areas = document.areaPages;
+    final copy = pending != null || labels != null || areas.isNotEmpty
+        ? _loadWithNavigation(snapshot, pending, labels, areas)
         : snapshot == null
         ? null
         : _load(MemorySource(snapshot), document.password);
@@ -662,20 +668,22 @@ final class PdfiumBackend implements EngineBackend {
     editInstance(documentId);
     final edit = document.edit!;
     final pending = document.pendingOutline;
-    final snapshot = pending != null || document.removedSinceLoad
+    final areas = document.areaPages;
+    final snapshot =
+        pending != null || areas.isNotEmpty || document.removedSinceLoad
         ? saver.snapshot(edit.doc)
         : null;
     final labels = document.pagesChanged ? document.labels : null;
     var outline = OutlineSave.none;
     ({_DocPtr doc, _Buffer? buffer})? candidate;
     try {
-      if (pending != null || labels != null) {
-        candidate = _loadWithNavigation(snapshot, pending, labels);
+      if (pending != null || labels != null || areas.isNotEmpty) {
+        candidate = _loadWithNavigation(snapshot, pending, labels, areas);
         if (pending != null) {
           if (candidate == null) {
             outline = OutlineSave.refused;
-            if (labels != null) {
-              candidate = _loadWithNavigation(snapshot, null, labels);
+            if (labels != null || areas.isNotEmpty) {
+              candidate = _loadWithNavigation(snapshot, null, labels, areas);
             }
           } else {
             outline = OutlineSave.written;
@@ -739,6 +747,7 @@ final class PdfiumBackend implements EngineBackend {
       }
       document.pendingOutline = null;
       document.pagesChanged = false;
+      document.areaWritten = false;
       document.changedPages.clear();
       final source = document.source;
       if (source is FileSource &&
@@ -758,6 +767,7 @@ final class PdfiumBackend implements EngineBackend {
     Uint8List? snapshot,
     List<OutlineEntry>? outline,
     List<PageLabel>? labels,
+    Set<int> areaPages,
   ) {
     if (snapshot == null) return null;
     final Uint8List updated;
@@ -766,6 +776,7 @@ final class PdfiumBackend implements EngineBackend {
         snapshot,
         outline: outline,
         pageLabels: labels == null ? null : writePageLabels(labels),
+        areaPages: areaPages,
       );
     } on PdfStructureException {
       return null;
@@ -1044,6 +1055,11 @@ final class _Document {
 
   /// Pages whose annotations changed since the last save.
   final changedPages = <int>{};
+
+  /// Whether an area highlight was written since the last save, so the next
+  /// one gives it its blend mode (ADR-0024).
+  bool areaWritten = false;
+  Set<int> get areaPages => areaWritten ? changedPages : const {};
 
   /// Whether an annotation was removed or rebuilt in the editing instance
   /// since it was loaded: PDFium still writes the removed objects of an

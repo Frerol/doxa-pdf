@@ -121,7 +121,7 @@ final class AnnotationReader {
       _pdf.FPDFAnnot_GetAP(annot, mode, buffer.cast(), bytes);
       return buffer.cast<Utf16>().toDartString(length: bytes ~/ 2 - 1);
     });
-    if (!stream.startsWith(textBoxStreamStart)) return null;
+    if (!textBoxPlacement.hasMatch(stream)) return null;
     return (defaultAppearance: defaultAppearance, stream: stream);
   }
 
@@ -351,6 +351,10 @@ final class AnnotationReader {
         rect: rect,
         symbol: decoded.symbol,
         text: decoded.text,
+        rotation:
+            int.tryParse(_string(annot, DoxaMarker.stampRotationKey) ?? '')
+                ?.clamp(0, 3) ??
+            0,
         color: _hex(annot, DoxaMarker.colorKey) ?? color,
         opacity: opacity,
         author: author,

@@ -48,6 +48,10 @@ final class AnnotationWriter {
     if (appearance != null) _keptTextBoxes.keep(annotation, appearance);
   }
 
+  /// Called with the document when an area highlight's appearance was
+  /// written: a save must complete it ([areaAppearanceState], ADR-0024).
+  void Function(Pointer<fpdf_document_t__> doc)? onAreaAppearance;
+
   /// The clock for `/M` and `/CreationDate` when an annotation has none.
   DateTime Function() now = DateTime.now;
 
@@ -385,7 +389,7 @@ final class AnnotationWriter {
   ) {
     switch (annotation) {
       case TextMarkup():
-        _createMarkup(page, annotation);
+        _createMarkup(page, annotation, doc);
       case InkAnnotation():
         _createInk(page, annotation);
       case TextNote():
@@ -404,7 +408,11 @@ final class AnnotationWriter {
     }
   }
 
-  void _createMarkup(_Page page, TextMarkup markup) {
+  void _createMarkup(
+    _Page page,
+    TextMarkup markup,
+    Pointer<fpdf_document_t__> doc,
+  ) {
     final annot = _pdf.FPDFPage_CreateAnnot(page, _markupSubtype(markup.kind));
     _check(annot != nullptr, 'CreateAnnot');
     try {
@@ -446,8 +454,14 @@ final class AnnotationWriter {
       }
       if (markup.area) {
         _setString(annot, DoxaMarker.areaKey, '1');
-        // Last: SetColor fails once an appearance exists (ADR-0008).
-        _setAreaAppearance(annot, markup);
+        // An encrypted file cannot be completed after the save, so its
+        // area highlights have no appearance: some readers round their
+        // ends, but the text under them stays readable (ADR-0024).
+        if (_pdf.FPDF_GetSecurityHandlerRevision(doc) == -1) {
+          // Last: SetColor fails once an appearance exists (ADR-0008).
+          _setAreaAppearance(annot, markup);
+          onAreaAppearance?.call(doc);
+        }
       }
     } finally {
       _pdf.FPDFPage_CloseAnnot(annot);
@@ -457,10 +471,9 @@ final class AnnotationWriter {
   /// The appearance of an area highlight: its quads filled in its colour,
   /// with square corners in every reader (ADR-0016). Readers that draw a
   /// Highlight without `/AP` round its ends by the quad's height, which
-  /// turns a tall rectangle into a pill. Since the annotation has `/CA`,
-  /// PDFium gives the stream an ExtGState `/GS` with that opacity and the
-  /// Normal blend mode; readers do not apply `/CA` to an appearance
-  /// themselves, so the stream sets `/GS`. It cannot Multiply.
+  /// turns a tall rectangle into a pill. The save gives the stream its
+  /// `/GS`, with the opacity and the Multiply blend mode, which PDFium
+  /// cannot write (ADR-0024).
   void _setAreaAppearance(_Annot annot, TextMarkup markup) {
     final colour = markup.color ?? 0xFFFF00;
     String channel(int shift) =>
@@ -695,7 +708,10 @@ final class AnnotationWriter {
       _setCommon(annot, note);
       _setString(annot, DoxaMarker.colorKey, _hexOf(color));
       // Last: SetColor fails once an appearance exists (ADR-0008).
-      _setAppearance(annot, _noteIcon(note.rect.normalized(), color));
+      _setAppearance(
+        annot,
+        _noteIcon(note.rect.normalized(), color, note.opacity),
+      );
     } finally {
       _pdf.FPDFPage_CloseAnnot(annot);
     }
@@ -792,6 +808,9 @@ final class AnnotationWriter {
       _setCommon(annot, stamp);
       _setString(annot, DoxaMarker.colorKey, _hexOf(color));
       _setString(annot, DoxaMarker.stampKey, stamp.stampMarker);
+      if (stamp.rotation != 0) {
+        _setString(annot, DoxaMarker.stampRotationKey, '${stamp.rotation}');
+      }
       switch (stamp.symbol) {
         case final symbol?:
           _setStampSymbol(annot, stamp, symbol, color);
@@ -813,7 +832,7 @@ final class AnnotationWriter {
     StampSymbol symbol,
     int color,
   ) {
-    final square = stampSymbolSquare(stamp.rect);
+    final square = stampSymbolSquare(stamp.uprightRect);
     final side = square.width;
     if (!(side > 0)) return;
     PdfPoint p(double fx, double fy) =>
@@ -838,6 +857,7 @@ final class AnnotationWriter {
               _bezierTo(path, p(x1, y1), p(x2, y2), p(step.x, step.y));
           }
         }
+        _turn(path, stamp);
       },
     );
     for (final dot in shape.dots) {
@@ -847,6 +867,7 @@ final class AnnotationWriter {
         stampDotRadius * side,
         color,
         alpha,
+        stamp,
       );
     }
   }
@@ -859,7 +880,7 @@ final class AnnotationWriter {
     Pointer<fpdf_document_t__> doc,
     int color,
   ) {
-    final layout = StampTextLayout.of(stamp.rect);
+    final layout = StampTextLayout.of(stamp.uprightRect);
     if (layout == null) return;
     final alpha = _alpha(stamp.opacity);
     final frame = layout.frame;
@@ -871,6 +892,7 @@ final class AnnotationWriter {
         color,
         alpha,
         layout.stroke,
+        stamp,
       );
     }
     final area = layout.textArea;
@@ -878,8 +900,7 @@ final class AnnotationWriter {
     _appendStampTextObject(
       annot,
       doc,
-      stamp.text!,
-      stamp.rect.normalized(),
+      stamp,
       area.width,
       area.height,
       color,
@@ -895,6 +916,7 @@ final class AnnotationWriter {
     int color,
     int alpha,
     double width,
+    StampAnnotation stamp,
   ) {
     final l = frame.left, b = frame.bottom;
     final right = frame.right, t = frame.top;
@@ -932,21 +954,44 @@ final class AnnotationWriter {
         PdfPoint(lr, t),
       );
       _check(_pdf.FPDFPath_Close(path) != 0, 'Path_Close');
+      _turn(path, stamp);
     });
   }
 
-  /// [text] in Helvetica-Bold, scaled to the largest size that fits inside
-  /// [rect] with the given padding, centred, in [color].
+  /// Turns [object], drawn upright, by the stamp's quarter turns.
+  void _turn(Pointer<fpdf_pageobject_t__> object, StampAnnotation stamp) {
+    if (stamp.rotation == 0) return;
+    final (a, b) = const [
+      (1.0, 0.0),
+      (0.0, 1.0),
+      (-1.0, 0.0),
+      (0.0, -1.0),
+    ][stamp.rotation];
+    final r = stamp.rect.normalized();
+    final cx = (r.left + r.right) / 2, cy = (r.bottom + r.top) / 2;
+    _pdf.FPDFPageObj_Transform(
+      object,
+      a,
+      b,
+      -b,
+      a,
+      cx - a * cx + b * cy,
+      cy - b * cx - a * cy,
+    );
+  }
+
+  /// The text of [stamp] in Helvetica-Bold, scaled to the largest size that
+  /// fits the available space, centred, in [color].
   void _appendStampTextObject(
     _Annot annot,
     Pointer<fpdf_document_t__> doc,
-    String text,
-    PdfRect rect,
+    StampAnnotation stamp,
     double availableWidth,
     double availableHeight,
     int color,
     int alpha,
   ) {
+    final rect = stamp.uprightRect;
     final name = 'Helvetica-Bold'.toNativeUtf8().cast<Char>();
     Pointer<fpdf_font_t__> font = nullptr;
     try {
@@ -957,7 +1002,7 @@ final class AnnotationWriter {
       _check(object != nullptr, 'CreateTextObj');
       var appended = false;
       try {
-        final utf16 = text.toNativeUtf16().cast<UnsignedShort>();
+        final utf16 = stamp.text!.toNativeUtf16().cast<UnsignedShort>();
         try {
           _check(_pdf.FPDFText_SetText(object, utf16) != 0, 'Text_SetText');
         } finally {
@@ -988,6 +1033,7 @@ final class AnnotationWriter {
               (rect.left + rect.right) / 2 - scale * cx,
               (rect.bottom + rect.top) / 2 - scale * cy,
             );
+            _turn(object, stamp);
           }
         } finally {
           calloc
@@ -1107,6 +1153,7 @@ final class AnnotationWriter {
     double radius,
     int color,
     int alpha,
+    StampAnnotation stamp,
   ) {
     final path = _newPath(PdfPoint(center.x + radius, center.y));
     var appended = false;
@@ -1153,6 +1200,7 @@ final class AnnotationWriter {
             0,
         'PageObj_SetFillColor',
       );
+      _turn(path, stamp);
       appended = _pdf.FPDFAnnot_AppendObject(annot, path) != 0;
       _check(appended, 'AppendObject');
     } finally {
@@ -1212,7 +1260,7 @@ final class AnnotationWriter {
 
   /// A speech bubble filling [r]: a rounded body with a tail at its
   /// bottom left, in [color] with a dark outline, and three text lines.
-  static String _noteIcon(PdfRect r, int color) {
+  static String _noteIcon(PdfRect r, int color, double opacity) {
     final w = r.right - r.left, h = r.top - r.bottom;
     String p(double fx, double fy) =>
         '${_num(r.left + fx * w)} ${_num(r.bottom + fy * h)}';
@@ -1230,7 +1278,7 @@ final class AnnotationWriter {
     for (final fy in [0.78, 0.63, 0.48]) {
       lines.write(' ${p(0.22, fy)} m ${p(0.78, fy)} l');
     }
-    return '/GS gs ${_channels(color)} rg 0.35 0.37 0.42 RG '
+    return '${appearanceState(opacity)}${_channels(color)} rg 0.35 0.37 0.42 RG '
         '${_num(w * 0.05)} w 1 j$body B'
         ' ${_num(w * 0.05)} w 1 J$lines S';
   }
@@ -1242,7 +1290,8 @@ final class AnnotationWriter {
     final left = r.left + inset, right = r.right - inset;
     final bottom = r.bottom + inset, top = r.top - inset;
     final out = StringBuffer(
-      '/GS gs ${_channels(color)} RG ${_num(shape.width)} w',
+      '${appearanceState(shape.opacity)}'
+      '${_channels(color)} RG ${_num(shape.width)} w',
     );
     if (shape.fill case final fill?) out.write(' ${_channels(fill)} rg');
     switch (shape.lineStyle) {

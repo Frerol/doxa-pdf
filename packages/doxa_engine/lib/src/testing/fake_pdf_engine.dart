@@ -375,6 +375,7 @@ final class FakePdfEngine implements PdfEngine {
         rect: annotation.rect,
         symbol: a.symbol,
         text: a.text,
+        rotation: a.rotation,
         color: annotation.color,
         opacity: annotation.opacity,
         author: annotation.author,

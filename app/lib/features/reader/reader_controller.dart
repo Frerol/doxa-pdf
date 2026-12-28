@@ -1029,6 +1029,17 @@ final class ReaderController {
     );
   }
 
+  /// The counterclockwise quarter turns, in PDF user space, of something
+  /// that stands upright on [page] as shown; null until its details load.
+  int? uprightTurn(int page) {
+    final sheet = _layout?.pageRect(page);
+    if (sheet == null) return null;
+    final a = userPoint(page, sheet.topLeft);
+    final b = userPoint(page, sheet.topRight);
+    if (a == null || b == null) return null;
+    return (math.atan2(b.y - a.y, b.x - a.x) / (math.pi / 2)).round() % 4;
+  }
+
   /// Rectangles of [layer] on [page], in PDF user space.
   List<PdfRect> highlights(HighlightLayer layer, int page) =>
       _layers[layer]?[page] ?? const [];

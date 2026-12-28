@@ -54,6 +54,28 @@ StampAnnotation _symbol(StampSymbol symbol, {int color = 0x2F9E44}) =>
     );
 
 void main() {
+  testWidgets('FR-NOTE-006 a turned stamp is drawn turned counterclockwise in '
+      'user space, as its PDF appearance is', (tester) async {
+    final upright = await _paint(tester, _symbol(StampSymbol.check));
+    final turned = await _paint(
+      tester,
+      StampAnnotation(
+        id: 'turned',
+        pageIndex: 0,
+        rect: const PdfRect(10, 10, 90, 90),
+        symbol: StampSymbol.check,
+        rotation: 1,
+        color: 0x2F9E44,
+        byDoxa: true,
+      ),
+    );
+    // The check's corner, at (0.40, 0.26) of its square, turns to
+    // (0.74, 0.40).
+    expect(_at(upright, 42, 30.8).a, 1);
+    expect(_at(turned, 42, 30.8).a, 0);
+    expect(_at(turned, 69.2, 42).a, 1);
+  });
+
   testWidgets('FR-NOTE-006 a symbol is drawn along its shared shape, in the '
       "stamp's colour, and nowhere else", (tester) async {
     final bytes = await _paint(tester, _symbol(StampSymbol.check));

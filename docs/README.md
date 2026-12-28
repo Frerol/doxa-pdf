@@ -60,6 +60,7 @@ The short form of both, and the rules for coding agents, are in [AGENTS.md](../A
 | [0021](adr/0021-polygons-and-polylines.md) | Polygons, clouds and polylines as ink | Accepted |
 | [0022](adr/0022-arrow-tips.md) | Arrow tips | Accepted |
 | [0023](adr/0023-text-boxes.md) | Text boxes as FreeText with outlined letters | Accepted |
+| [0024](adr/0024-area-highlight-multiply.md) | Area highlights multiply with the page | Proposed |
 
 New ADRs start from [the template](adr/0000-template.md).
 

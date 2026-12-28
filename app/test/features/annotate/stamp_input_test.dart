@@ -6,6 +6,7 @@ import 'package:doxa_pdf/features/annotate/annotation_tools.dart';
 import 'package:doxa_pdf/features/annotate/stamp_input.dart';
 import 'package:doxa_pdf/features/reader/stamp_painter.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'markup_input_test.dart' show sampleAt, screenOf;
@@ -13,8 +14,11 @@ import 'pen_input_test.dart' show PenHarness, penHarness;
 
 typedef _Stamps = ({PenHarness h, StampInput input});
 
-Future<_Stamps> _setUp(WidgetTester tester) async {
-  final h = await penHarness(tester, const FakePage(width: 400, height: 600));
+Future<_Stamps> _setUp(WidgetTester tester, {int rotation = 0}) async {
+  final h = await penHarness(
+    tester,
+    FakePage(width: 400, height: 600, rotation: rotation),
+  );
   h.tools.select(AnnotationTool.stamp);
   final input = StampInput(
     reader: h.reader,
@@ -111,6 +115,38 @@ void main() {
     expect(important.rect.width, greaterThan(review.rect.width));
     expect(important.rect.width, greaterThan(important.rect.height));
   });
+
+  for (final (rotation, turn) in [(90, 1), (180, 2), (270, 3)]) {
+    testWidgets('FR-NOTE-006 a stamp stands upright on a page shown turned by '
+        '$rotation°', (tester) async {
+      final s = await _setUp(tester, rotation: rotation);
+      const at = PdfPoint(200, 300);
+      s.h.tools.updatePreset(
+        AnnotationTool.stamp,
+        0,
+        s.h.tools
+            .presets(AnnotationTool.stamp)[0]
+            .copyWith(stamp: StampChoice.important),
+      );
+      await _tap(tester, s, at);
+      final stamp = _placed(s);
+      expect(stamp.rotation, turn);
+      final corner = screenOf(
+        s.h.reader,
+        PdfPoint(stamp.rect.left, stamp.rect.bottom),
+      );
+      final opposite = screenOf(
+        s.h.reader,
+        PdfPoint(stamp.rect.right, stamp.rect.top),
+      );
+      final shown = Rect.fromPoints(corner, opposite);
+      expect(shown.width, greaterThan(shown.height));
+      expect(
+        (shown.center - screenOf(s.h.reader, at)).distance,
+        lessThan(1e-3),
+      );
+    });
+  }
 
   testWidgets('FR-NOTE-006 a preset of a deleted custom stamp still places '
       'its text (#346)', (tester) async {

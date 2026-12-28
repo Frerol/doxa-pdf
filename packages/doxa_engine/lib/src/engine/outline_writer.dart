@@ -3,6 +3,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:doxa_core/doxa_core.dart' show DoxaMarker;
+
 import '../api/types.dart';
 import 'pdf_objects.dart';
 
@@ -14,11 +16,17 @@ import 'pdf_objects.dart';
 Uint8List writeOutline(Uint8List saved, List<OutlineEntry> entries) =>
     writeNavigation(saved, outline: entries);
 
+/// Appends what PDFium cannot write: the [outline], the [pageLabels]
+/// (ADR-0019), and the blend mode of the area highlights on [areaPages]
+/// (ADR-0024).
 Uint8List writeNavigation(
   Uint8List saved, {
   List<OutlineEntry>? outline,
   String? pageLabels,
-}) => _OutlineWriter(PdfObjects(saved)).write(saved, outline, pageLabels);
+  Iterable<int> areaPages = const [],
+}) =>
+    _OutlineWriter(PdfObjects(saved))
+        .write(saved, outline, pageLabels, areaPages);
 
 typedef _Source = ({PdfReference reference, PdfDictionary dictionary});
 typedef _Update = (Map<String, String>, PdfDictionary?);
@@ -29,6 +37,7 @@ final class _OutlineWriter {
   final PdfObjects pdf;
   int _size;
   final _updates = <PdfReference, _Update>{};
+  final _streams = <PdfReference, Uint8List>{};
   final _sources = <String, _Source>{};
   final _seen = <PdfReference>{};
   final _used = <PdfReference>{};
@@ -47,12 +56,56 @@ final class _OutlineWriter {
     Uint8List saved,
     List<OutlineEntry>? entries,
     String? pageLabels,
+    Iterable<int> areaPages,
   ) {
     final catalog = _copy(_catalog);
     if (entries != null) _writeOutline(catalog, entries);
     if (pageLabels != null) catalog['PageLabels'] = pageLabels;
+    for (final page in areaPages) {
+      if (page >= 0 && page < _pages.length) _blendAreas(_pages[page]);
+    }
     _updates[_catalogRef] = (catalog, _catalog);
     return _append(saved);
+  }
+
+  /// Gives the appearances of Doxa's area highlights on [page] the `/GS`
+  /// they name, with the Multiply blend mode, so the text under them stays
+  /// readable in every reader. One laid out in another way is left alone.
+  void _blendAreas(PdfReference page) {
+    final List<PdfValue> annotations;
+    try {
+      final value = _dictionary(pdf.read(page))['Annots'];
+      if (value == null) return;
+      annotations = pdf.resolve(value).require<List<PdfValue>>();
+    } on PdfStructureException {
+      return;
+    }
+    for (final value in annotations) {
+      try {
+        final annotation = _dictionary(value);
+        if (annotation['Subtype']?.value != 'Highlight' ||
+            !annotation.containsKey(DoxaMarker.areaKey)) {
+          continue;
+        }
+        final appearance = _optionalDictionary(annotation['AP'])?['N']?.value;
+        if (appearance is! PdfReference) continue;
+        final (:dictionary, :data) = pdf.readStream(appearance);
+        final opacity = switch (annotation['CA']) {
+          final ca? => pdf.resolve(ca).require<num>().toDouble(),
+          null => 1.0,
+        };
+        final alpha = _coordinate(opacity);
+        final fields = _copy(dictionary)
+          ..['Length'] = '${data.length}'
+          ..['Resources'] =
+              '<< /ExtGState << /GS << /Type /ExtGState /BM /Multiply '
+              '/CA $alpha /ca $alpha /AIS false >> >> >>';
+        _updates[appearance] = (fields, dictionary);
+        _streams[appearance] = data;
+      } on PdfStructureException {
+        continue;
+      }
+    }
   }
 
   void _writeOutline(Map<String, String> catalog, List<OutlineEntry> entries) {
@@ -254,7 +307,13 @@ final class _OutlineWriter {
         final key = original?[field.key]?.keyToken ?? '/${field.key}';
         add('\n$key ${field.value}');
       }
-      add('\n>>\nendobj\n');
+      add('\n>>');
+      if (_streams[reference] case final data?) {
+        add('\nstream\n');
+        out.add(data);
+        add('\nendstream');
+      }
+      add('\nendobj\n');
     }
     final xref = out.length;
     add('xref\n');

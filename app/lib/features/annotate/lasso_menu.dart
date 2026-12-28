@@ -331,6 +331,7 @@ class PasteMenu extends StatelessWidget {
             rect: a.rect,
             symbol: a.symbol,
             text: a.text,
+            rotation: a.rotation,
             color: a.color,
             opacity: a.opacity,
             contents: a.contents,

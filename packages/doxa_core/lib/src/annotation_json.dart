@@ -73,9 +73,10 @@ abstract final class AnnotationJson {
         'fill': ?fill,
         if (lineStyle != InkLineStyle.solid) 'lineStyle': lineStyle.name,
       },
-      StampAnnotation(:final symbol, :final text) => {
+      StampAnnotation(:final symbol, :final text, :final rotation) => {
         if (symbol != null) 'symbol': symbol.name,
         'text': ?text,
+        if (rotation != 0) 'rotation': rotation,
       },
       TextBoxAnnotation a => {
         'text': a.text,
@@ -260,12 +261,17 @@ abstract final class AnnotationJson {
           (text != null && text.trim().isEmpty)) {
         throw const FormatException('A stamp has a symbol or a text');
       }
+      final rotation = _optional<int>(map, 'rotation') ?? 0;
+      if (rotation < 0 || rotation > 3) {
+        throw const FormatException('Invalid stamp rotation');
+      }
       return StampAnnotation(
         id: id,
         pageIndex: pageIndex,
         rect: rect,
         symbol: symbol,
         text: text,
+        rotation: rotation,
         color: color,
         opacity: opacity,
         author: author,
