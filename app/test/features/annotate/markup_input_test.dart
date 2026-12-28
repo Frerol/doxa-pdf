@@ -490,6 +490,19 @@ void main() {
 
 final class _ThrowingTextEngine implements PdfEngine {
   @override
+  Future<DocumentInfo> removeOriginalPages(
+    DocumentHandle document,
+    Iterable<int> indexes,
+    String copyPath,
+  ) => throw UnsupportedError('Original page editing');
+
+  @override
+  Future<DocumentInfo> restoreOriginalPages(
+    DocumentHandle document,
+    String copyPath,
+  ) => throw UnsupportedError('Original page editing');
+
+  @override
   Future<DocumentInfo> insertPages(
     DocumentHandle document,
     int index,

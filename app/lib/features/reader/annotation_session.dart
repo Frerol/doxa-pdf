@@ -909,6 +909,7 @@ final class AnnotationSession implements ToolHistory {
       ),
       // Reordering only uses Doxa ids, which already have a persistent /NM.
       ReorderAnnotations() || InsertPages() || RemovePages() => command,
+      OriginalPageCommand() => throw UnsupportedError('Original page editing'),
       MoveAnnotations(before: final from, after: final to) => CommandGroup([
         for (final (i, a) in from.indexed)
           UpdateAnnotation(before: before(a), after: after(to[i])),
@@ -934,6 +935,8 @@ final class AnnotationSession implements ToolHistory {
 
   Future<void> _sync(AnnotationCommand command) async {
     switch (command) {
+      case OriginalPageCommand():
+        throw UnsupportedError('Original page editing');
       case InsertPages(:final index, :final pages):
         _newInfo = await engine.insertPages(document, index, pages);
         _shiftEngineState(command);

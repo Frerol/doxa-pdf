@@ -24,6 +24,12 @@ final class AnnotationStore {
 
   final Map<int, Map<String, Annotation>> _pages = {};
 
+  final _removed = <String, Map<int, Map<String, Annotation>>>{};
+
+  /// Releases annotations retained for a copy that has left undo history
+  /// and is no longer needed for restoration.
+  void forgetRemovedPages(String copyId) => _removed.remove(copyId);
+
   /// The annotations of page [pageIndex] by id; empty for a page without
   /// any. The map is read-only.
   Map<String, Annotation> page(int pageIndex) =>
@@ -50,12 +56,18 @@ final class AnnotationStore {
           for (final page in all ? _pages.keys : command.pageIndexes)
             page: _pages[page] == null ? null : {..._pages[page]!},
         };
+        final removed = all ? {..._removed} : null;
         try {
           for (final c in commands) {
             apply(c);
           }
         } catch (_) {
-          if (all) _pages.clear();
+          if (removed != null) {
+            _pages.clear();
+            _removed
+              ..clear()
+              ..addAll(removed);
+          }
           for (final MapEntry(:key, :value) in before.entries) {
             if (value == null) {
               _pages.remove(key);
@@ -92,6 +104,19 @@ final class AnnotationStore {
           }
         }
         _shiftPages(command.shiftPage);
+      case RemoveOriginalPages():
+        final removed = {
+          for (final page in command.indexes) page: ?_pages[page],
+        };
+        _shiftPages(command.shiftPage);
+        _removed[command.copyId] = removed;
+      case RestoreOriginalPages():
+        _shiftPages(command.shiftPage);
+        if (_removed.remove(command.copyId) case final removed?) {
+          for (final MapEntry(:key, :value) in removed.entries) {
+            _pages[key] = {...value};
+          }
+        }
       case _ChangeCommand():
         _applyChanges(command._changes);
     }
@@ -104,7 +129,9 @@ final class AnnotationStore {
       if (newPage == null || annotations.isEmpty) continue;
       final target = moved.putIfAbsent(newPage, () => {});
       for (final annotation in annotations.values) {
-        final shifted = onPage(annotation, newPage);
+        final shifted = page == newPage
+            ? annotation
+            : onPage(annotation, newPage);
         if (target.containsKey(shifted.id)) {
           throw StateError('Duplicate annotation id ${shifted.id}');
         }
@@ -212,6 +239,11 @@ sealed class AnnotationCommand {
           index: jsonField<int>(map, 'index'),
           pages: _pagesFromJson(map, 'pages'),
         ),
+        RemoveOriginalPages._type ||
+        RestoreOriginalPages._type => _originalPagesFromJson(
+          map,
+          restore: type == RestoreOriginalPages._type,
+        ),
         CommandGroup._type => CommandGroup([
           for (final c in jsonField<List<Object?>>(map, 'commands'))
             fromJson(c),
@@ -239,7 +271,8 @@ List<Annotation> lockedEdits(AnnotationCommand command) => switch (command) {
   ReorderAnnotations() ||
   SetOutline() ||
   InsertPages() ||
-  RemovePages() => const [],
+  RemovePages() ||
+  OriginalPageCommand() => const [],
 };
 
 /// Where a reader of [page] is after [shift]: on that page, or on the
@@ -260,8 +293,9 @@ Iterable<AnnotationCommand> commandSteps(AnnotationCommand command) =>
 
 /// Whether [command] inserts or removes pages, so that page indexes differ
 /// before and after it.
-bool movesPages(AnnotationCommand command) =>
-    commandSteps(command).any((c) => c is InsertPages || c is RemovePages);
+bool movesPages(AnnotationCommand command) => commandSteps(
+  command,
+).any((c) => c is InsertPages || c is RemovePages || c is OriginalPageCommand);
 
 /// Where the old page [page] is after [command], or null if it is removed.
 int? shiftPage(AnnotationCommand command, int page) {
@@ -271,6 +305,7 @@ int? shiftPage(AnnotationCommand command, int page) {
     at = switch (step) {
       InsertPages() => step.shiftPage(at),
       RemovePages() => step.shiftPage(at),
+      OriginalPageCommand() => step.shiftPage(at),
       _ => at,
     };
   }
@@ -547,6 +582,147 @@ final class RemovePages extends AnnotationCommand {
     'pages': [for (final page in pages) _pageToJson(page)],
   };
 }
+
+/// A bookmark belonging to a removed page, in the original numbering.
+typedef RemovedPageBookmark = ({int pageIndex, String? name, DateTime created});
+
+/// Removes or restores original pages using a full document copy (ADR-0026).
+sealed class OriginalPageCommand extends AnnotationCommand {
+  OriginalPageCommand({
+    required Iterable<int> indexes,
+    required this.copyId,
+    required Iterable<RemovedPageBookmark> bookmarks,
+  }) : indexes = List.unmodifiable(indexes.toSet().toList()..sort()),
+       bookmarks = List.unmodifiable(bookmarks) {
+    if (this.indexes.isEmpty ||
+        this.indexes.first < 0 ||
+        copyId.isEmpty ||
+        this.bookmarks.any((b) => !this.indexes.contains(b.pageIndex))) {
+      throw ArgumentError('Invalid original pages, copy id or bookmarks');
+    }
+  }
+
+  final List<int> indexes;
+  final String copyId;
+  final List<RemovedPageBookmark> bookmarks;
+
+  @override
+  Set<int> get pageIndexes => indexes.toSet();
+
+  int? shiftPage(int page);
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': this is RemoveOriginalPages
+        ? RemoveOriginalPages._type
+        : RestoreOriginalPages._type,
+    'indexes': indexes,
+    'copyId': copyId,
+    'bookmarks': [
+      for (final bookmark in bookmarks)
+        {
+          'pageIndex': bookmark.pageIndex,
+          'name': bookmark.name,
+          'created': bookmark.created.toIso8601String(),
+        },
+    ],
+  };
+}
+
+final class RemoveOriginalPages extends OriginalPageCommand {
+  RemoveOriginalPages({
+    required super.indexes,
+    required super.copyId,
+    super.bookmarks = const [],
+  });
+
+  static const _type = 'removeOriginalPages';
+
+  @override
+  int? shiftPage(int page) {
+    var low = 0;
+    var high = indexes.length;
+    while (low < high) {
+      final middle = low + (high - low) ~/ 2;
+      final removed = indexes[middle];
+      if (removed == page) return null;
+      if (removed < page) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return page - low;
+  }
+
+  @override
+  RestoreOriginalPages inverse() => RestoreOriginalPages(
+    indexes: indexes,
+    copyId: copyId,
+    bookmarks: bookmarks,
+  );
+}
+
+final class RestoreOriginalPages extends OriginalPageCommand {
+  RestoreOriginalPages({
+    required super.indexes,
+    required super.copyId,
+    super.bookmarks = const [],
+  });
+
+  static const _type = 'restoreOriginalPages';
+
+  @override
+  int shiftPage(int page) {
+    for (final restored in indexes) {
+      if (restored > page) break;
+      page++;
+    }
+    return page;
+  }
+
+  @override
+  RemoveOriginalPages inverse() => RemoveOriginalPages(
+    indexes: indexes,
+    copyId: copyId,
+    bookmarks: bookmarks,
+  );
+}
+
+OriginalPageCommand _originalPagesFromJson(
+  Map<String, Object?> map, {
+  required bool restore,
+}) {
+  final copyId = jsonField<String>(map, 'copyId');
+  final indexes = [
+    for (final index in jsonField<List<Object?>>(map, 'indexes'))
+      if (index is int)
+        index
+      else
+        throw FormatException('Invalid page index', index),
+  ];
+  final bookmarks = [
+    for (final value in jsonField<List<Object?>>(map, 'bookmarks'))
+      _removedBookmarkFromJson(jsonMap(value, 'bookmark')),
+  ];
+  return restore
+      ? RestoreOriginalPages(
+          indexes: indexes,
+          copyId: copyId,
+          bookmarks: bookmarks,
+        )
+      : RemoveOriginalPages(
+          indexes: indexes,
+          copyId: copyId,
+          bookmarks: bookmarks,
+        );
+}
+
+RemovedPageBookmark _removedBookmarkFromJson(Map<String, Object?> map) => (
+  pageIndex: jsonField<int>(map, 'pageIndex'),
+  name: jsonField<String?>(map, 'name'),
+  created: DateTime.parse(jsonField<String>(map, 'created')),
+);
 
 /// Moves each selected block one step towards the top of [order].
 List<String> bringAnnotationsForward(List<String> order, Set<String> selected) {

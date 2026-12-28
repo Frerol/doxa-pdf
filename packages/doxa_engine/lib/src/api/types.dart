@@ -229,6 +229,7 @@ final class OutlineEntry {
     this.source,
     this.title,
     this.destination,
+    this.clearDestination = false,
     this.open,
     this.children = const [],
   });
@@ -243,6 +244,9 @@ final class OutlineEntry {
 
   /// Replaces the source's `/Dest` or `/A`; null keeps them.
   final PdfDestination? destination;
+
+  /// Removes the source action or destination when [destination] is null.
+  final bool clearDestination;
 
   /// Null keeps the source's state; a new entry starts closed.
   final bool? open;

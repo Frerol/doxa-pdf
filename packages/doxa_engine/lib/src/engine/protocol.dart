@@ -104,6 +104,21 @@ final class DeletePagesEdit extends PageEdit {
   final int count;
 }
 
+final class RemoveOriginalPagesEdit extends PageEdit {
+  RemoveOriginalPagesEdit(Iterable<int> indexes, this.copyPath)
+    : indexes = indexes.toSet().toList()..sort(),
+      super(0);
+
+  final List<int> indexes;
+  final String copyPath;
+}
+
+final class RestoreOriginalPagesEdit extends PageEdit {
+  const RestoreOriginalPagesEdit(this.copyPath) : super(0);
+
+  final String copyPath;
+}
+
 final class SetOutlineCommand extends EngineCommand {
   const SetOutlineCommand(super.id, this.documentId, this.entries);
   final int documentId;

@@ -12,8 +12,15 @@ import 'protocol.dart';
 final class PageSplice {
   PageSplice(PageEdit edit, int count)
     : index = edit.index,
-      removed = edit is DeletePagesEdit ? edit.count : 0,
-      added = edit is InsertPagesEdit ? edit.pages.length : 0 {
+      removed = switch (edit) {
+        DeletePagesEdit(:final count) => count,
+        RemoveOriginalPagesEdit(:final indexes) => indexes.length,
+        _ => 0,
+      },
+      added = edit is InsertPagesEdit ? edit.pages.length : 0,
+      original = edit is RemoveOriginalPagesEdit
+          ? _originalRemoval(edit, count)
+          : null {
     if (index < 0 ||
         index > count ||
         removed < 0 ||
@@ -28,7 +35,11 @@ final class PageSplice {
 
   final int index, removed, added;
 
-  int? move(int page) => page < index
+  final RemoveOriginalPages? original;
+
+  int? move(int page) => original != null
+      ? original!.shiftPage(page)
+      : page < index
       ? page
       : page < index + removed
       ? null
@@ -52,9 +63,30 @@ final class PageSplice {
     destination: entry.destination == null
         ? null
         : destination(entry.destination!),
+    clearDestination: entry.clearDestination,
     open: entry.open,
     children: entry.children.map(outlineEntry).toList(),
   );
+}
+
+RemoveOriginalPages _originalRemoval(RemoveOriginalPagesEdit edit, int count) {
+  if (edit.copyPath.isEmpty) {
+    throw const PdfEngineException(
+      EngineErrorKind.documentError,
+      'Missing undo copy path',
+    );
+  }
+  final indexes = edit.indexes;
+  if (indexes.isEmpty ||
+      indexes.first < 0 ||
+      indexes.last >= count ||
+      indexes.length == count) {
+    throw const PdfEngineException(
+      EngineErrorKind.invalidPage,
+      'Invalid pages to remove',
+    );
+  }
+  return RemoveOriginalPages(indexes: indexes, copyId: edit.copyPath);
 }
 
 void applyPageEdit(
@@ -75,6 +107,12 @@ void applyPageEdit(
           pdf.FPDF_ClosePage(page);
         }
       }
+    case RemoveOriginalPagesEdit(:final indexes):
+      for (final index in indexes.reversed) {
+        pdf.FPDFPage_Delete(doc, index);
+      }
+    case RestoreOriginalPagesEdit():
+      throw StateError('Restoration replaces both instances');
     case DeletePagesEdit(:final index, :final count):
       for (var i = count - 1; i >= 0; i--) {
         pdf.FPDFPage_Delete(doc, index + i);
@@ -176,3 +214,127 @@ Never _failed() => throw const PdfEngineException(
   EngineErrorKind.documentError,
   'Could not write a note page',
 );
+
+/// Resolves the editable fields against the tree in the editing instance.
+List<OutlineNode> resolveOutline(
+  List<OutlineNode> source,
+  List<OutlineEntry> entries,
+) => _resolveEntries(
+  source,
+  entries,
+  (entry, node, children) => OutlineNode(
+    title: entry.title ?? node?.title ?? '',
+    target: switch (entry.destination) {
+      final destination? => GoToTarget(destination),
+      null when entry.clearDestination => null,
+      null => node?.target,
+    },
+    children: children,
+  ),
+);
+
+List<T> _resolveEntries<T>(
+  List<OutlineNode> source,
+  List<OutlineEntry> entries,
+  T Function(OutlineEntry entry, OutlineNode? source, List<T> children) build,
+) {
+  OutlineNode? at(List<int>? path) {
+    if (path == null) return null;
+    var siblings = source;
+    OutlineNode? result;
+    for (final index in path) {
+      if (index < 0 || index >= siblings.length) return null;
+      result = siblings[index];
+      siblings = result.children;
+    }
+    return result;
+  }
+
+  return [
+    for (final entry in entries)
+      build(
+        entry,
+        at(entry.source),
+        _resolveEntries(source, entry.children, build),
+      ),
+  ];
+}
+
+List<OutlineEntry> _outlineSources(
+  List<OutlineNode> nodes, [
+  List<int> parent = const [],
+]) => [
+  for (final (index, node) in nodes.indexed)
+    OutlineEntry(
+      source: [...parent, index],
+      children: _outlineSources(node.children, [...parent, index]),
+    ),
+];
+
+/// Applies ADR-0026 while retaining the paths the writer uses to copy
+/// existing dictionaries, including actions on entries without page targets.
+List<OutlineEntry> removeOutlinePages(
+  List<OutlineNode> source,
+  List<OutlineEntry>? pending,
+  int count,
+  PageSplice splice,
+) {
+  final originals = <String, (OutlineEntry, PdfDestination?)>{};
+  final items = _resolveEntries(source, pending ?? _outlineSources(source), (
+    OutlineEntry entry,
+    OutlineNode? node,
+    List<OutlineItem> children,
+  ) {
+    final sourceTarget = node?.target;
+    final destination =
+        entry.destination ??
+        (!entry.clearDestination && sourceTarget is GoToTarget
+            ? sourceTarget.destination
+            : null);
+    final id = '${originals.length}';
+    originals[id] = (entry, destination);
+    return OutlineItem(
+      id: id,
+      title: entry.title ?? node?.title ?? '',
+      target: destination == null
+          ? null
+          : (page: destination.pageIndex, x: destination.x, y: destination.y),
+      open: entry.open,
+      children: children,
+    );
+  });
+
+  OutlineEntry toEntry(OutlineItem item) {
+    final (entry, destination) = originals[item.id]!;
+    final target = item.target;
+    final moved = destination == null ? null : splice.destination(destination);
+    return OutlineEntry(
+      source: entry.source,
+      title: entry.title,
+      open: entry.open,
+      clearDestination:
+          entry.clearDestination || (target == null && destination != null),
+      destination: switch (target) {
+        null => null,
+        (page: final page, :final x, :final y)
+            when moved != null &&
+                page == moved.pageIndex &&
+                x == moved.x &&
+                y == moved.y =>
+          entry.destination == null ? null : moved,
+        (page: final page, :final x, :final y) => PdfDestination(
+          page,
+          x: x,
+          y: y,
+        ),
+      },
+      children: item.children.map(toEntry).toList(),
+    );
+  }
+
+  return outlineAfterPageRemoval(
+    items,
+    count,
+    splice.move,
+  ).map(toEntry).toList();
+}

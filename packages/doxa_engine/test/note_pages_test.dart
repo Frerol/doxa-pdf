@@ -299,6 +299,43 @@ void main() {
     },
   );
 
+  test(
+    'FR-UTIL-002 refuses removal from an encrypted labelled document',
+    () async {
+      final opened = await corpus('encrypted', password: 'study');
+      await engine.insertPages(opened.handle, 0, [ruled]);
+      final unlabelled = '${dir.path}/unlabelled.pdf';
+      expect(await engine.save(opened.handle, unlabelled), isA<Saved>());
+      final labelled = File('${dir.path}/labelled.pdf')
+        ..writeAsBytesSync(
+          _addLabelTree(
+            File(unlabelled).readAsBytesSync(),
+            '<< /Nums [0 << /S /R >>] >>',
+          ),
+        );
+      final document = await open(labelled.path, password: 'study');
+      expect(document.info.pageLabels, ['I', 'II']);
+      final undo = File('${dir.path}/undo.pdf');
+      await expectLater(
+        engine.removeOriginalPages(document.handle, [0], undo.path),
+        throwsA(
+          isA<PdfEngineException>().having(
+            (e) => e.kind,
+            'kind',
+            EngineErrorKind.unsupportedEdit,
+          ),
+        ),
+      );
+      expect(undo.existsSync(), isFalse);
+      final after = '${dir.path}/after.pdf';
+      expect(await engine.save(document.handle, after), isA<Saved>());
+      expect(
+        (await open(after, password: 'study')).info.pageLabels,
+        document.info.pageLabels,
+      );
+    },
+  );
+
   test('FR-NOTE-005 preserves encryption on an unlabelled file', () async {
     final opened = await corpus('encrypted', password: 'study');
     final info = await engine.insertPages(opened.handle, 0, [ruled]);
