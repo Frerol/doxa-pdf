@@ -1277,10 +1277,6 @@ class _ReaderPageState extends State<ReaderPage> {
         _exportAnnotations(session);
       case ReaderSaveAction.print:
         await _print(session);
-      case ReaderSaveAction.insertNotePage:
-        if (_controller case final controller?) {
-          await _openThumbnails(controller, insertingNotePages: true);
-        }
     }
   }
 
@@ -1484,10 +1480,7 @@ class _ReaderPageState extends State<ReaderPage> {
     );
   }
 
-  Future<void> _openThumbnails(
-    ReaderController controller, {
-    bool insertingNotePages = false,
-  }) async {
+  Future<void> _openThumbnails(ReaderController controller) async {
     final session = controller.annotationSession;
     await _finishInput();
     if (!mounted) return;
@@ -1495,7 +1488,6 @@ class _ReaderPageState extends State<ReaderPage> {
       MaterialPageRoute(
         builder: (context) => ThumbnailGrid(
           controller: controller,
-          insertingNotePages: insertingNotePages,
           pagesChanged: controller.pagesChanged,
           onInsertNotePage: session == null
               ? null

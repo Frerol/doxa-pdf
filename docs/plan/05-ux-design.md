@@ -379,10 +379,11 @@ Every answer to #228's questionnaire was its recommended option, except where th
 - **Print (FR-SAVE-007):** "⋮ › Print" asks "With annotations" or "Without annotations", then opens the system print dialog.
 
 **Note pages and page flaps (FR-NOTE-005, FR-NOTE-012)**
+- **Pages are inserted and removed only from the thumbnail grid** (maintainer, 2026-12-28): the reader's ⋮ menu has no page actions.
 - **A note page is a real page** of the PDF, its pattern drawn as page content (question 19; ADR-0019).
-- **Inserting one (question 18, maintainer's own answer):** the thumbnail grid opens with the page styles (blank, ruled, grid, dotted) as
-  new pages to **drag into place** between the thumbnails. "⋮ › Insert note page" opens the grid that way, and a button in the grid's bar
-  shows or hides the styles. A tap on a style adds the page after the current one, for those who cannot drag. Undo takes the page away again.
+- **Inserting one (question 18, maintainer's own answer):** the thumbnail grid offers the page styles (blank, ruled, grid, dotted) as
+  new pages to **drag into place** between the thumbnails. A button in the grid's bar shows or hides the styles.
+  A tap on a style adds the page after the current one, for those who cannot drag. Undo takes the page away again.
 - **A flap (maintainer's idea, 2026-12-01):** an existing page can get a **flap**, more room to write beside it: the page grows on one side
   and keeps its content where it was (#275, in a beta). The user **chooses the side** (right, left or bottom) and the **pattern** (blank or
   the note page styles), and **resizes the flap by dragging its edge**. How it is added and removed is detailed in #275.
