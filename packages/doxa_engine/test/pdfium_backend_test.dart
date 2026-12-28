@@ -39,6 +39,40 @@ void main() {
     expect(() => backend.editInstance(7), throwsA(isA<PdfEngineException>()));
   });
 
+  test('FR-UTIL-002 a failed page load leaves both instances unrotated', () {
+    final pdf = openPdfium();
+    backend.open(1, const FileSource('../../test_corpus/navigation.pdf'), null);
+    final render = backend.renderInstance(1);
+    final edit = backend.editInstance(1);
+
+    int rotation(Pointer<fpdf_document_t__> doc) {
+      final page = pdf.FPDF_LoadPage(doc, 0);
+      try {
+        return pdf.FPDFPage_GetRotation(page);
+      } finally {
+        pdf.FPDF_ClosePage(page);
+      }
+    }
+
+    final before = rotation(render);
+    expect(rotation(edit), before);
+    // Simulate an editor load failure after one complete pair has loaded.
+    final last = backend.pageCount(1) - 1;
+    pdf.FPDFPage_Delete(edit, last);
+    expect(
+      () => backend.changePages(1, RotatePagesEdit({0: 90, last: 180})),
+      throwsA(
+        isA<PdfEngineException>().having(
+          (e) => e.kind,
+          'kind',
+          EngineErrorKind.documentError,
+        ),
+      ),
+    );
+    expect(rotation(render), before);
+    expect(rotation(edit), before);
+  });
+
   test('caches a bounded number of pages and text layers', () {
     backend.open(1, MemorySource(buildMinimalPdf()), null);
     final first = backend.pageText(1, 0);

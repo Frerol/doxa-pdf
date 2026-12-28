@@ -52,6 +52,23 @@ final class FakePage {
 
   /// Returned by `annotations`, as they are.
   final List<Annotation> annotations;
+
+  FakePage _turned(int to) {
+    final sideways = (to - rotation) % 180 != 0;
+    return FakePage(
+      width: sideways ? height : width,
+      height: sideways ? width : height,
+      rotation: to,
+      cropOrigin: cropOrigin,
+      text: text,
+      invisibleText: invisibleText,
+      textInForm: textInForm,
+      charBoxes: charBoxes,
+      label: label,
+      links: links,
+      annotations: annotations,
+    );
+  }
 }
 
 /// A document served by [FakePdfEngine].
@@ -479,6 +496,27 @@ final class FakePdfEngine implements PdfEngine {
     _noteBases[document.id] = {...bases};
     _pendingOutlines.remove(document.id);
     return _info(restored);
+  }
+
+  @override
+  Future<DocumentInfo> rotatePages(
+    DocumentHandle document,
+    Map<int, int> rotations,
+  ) async {
+    final before = _document(document);
+    validatePageRotations(rotations, before.pages.length);
+    final after = FakeDocument(
+      pages: [
+        for (final (i, page) in before.pages.indexed)
+          page._turned(rotations[i] ?? page.rotation),
+      ],
+      password: before.password,
+      outline: before.outline,
+      metadata: before.metadata,
+      signatureCount: before.signatureCount,
+    );
+    _open[document.id] = after;
+    return _info(after);
   }
 
   DocumentInfo _changePages(DocumentHandle handle, PageEdit edit) {

@@ -463,6 +463,29 @@ void main() {
     },
   );
 
+  test('FR-UTIL-002 a page turned before its words are written is read '
+      'again, and a written one is not', () async {
+    final session = await fake(pages: 2);
+    final recogniser = _Recogniser()..holdAt = 2;
+    final job = session.startOcr(recogniser);
+    await recogniser.held.future;
+    // The first page waits for its batch, the second is being read.
+    await session.rotatePages({0, 1});
+    recogniser.release();
+    await job.completed;
+    expect(job.state, OcrJobState.finished, reason: '${job.failure}');
+    final written = engine.ocrWriteLog.single.$2;
+    expect(written.map((page) => page.pageIndex), unorderedEquals([0, 1]));
+    expect(
+      written.map((page) => page.words.single.text),
+      unorderedEquals(['word3', 'word4']),
+    );
+
+    final single = session.startOcr(_Recogniser(), page: 0);
+    await single.completed;
+    expect(single.pagesSkipped, 1);
+  });
+
   test(
     'OCR keeps undo and redo and stays dirty after undo to disk state',
     () async {

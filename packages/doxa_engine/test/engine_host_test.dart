@@ -87,6 +87,7 @@ final class RecordingBackend implements EngineBackend {
       InsertPagesEdit(:final pages) => pages.length,
       DeletePagesEdit(:final count) => -count,
       RemoveOriginalPagesEdit(:final indexes) => -indexes.length,
+      RotatePagesEdit() => 0,
       RestoreOriginalPagesEdit() => throw UnsupportedError('Undo copies'),
     };
     return DocumentInfo(

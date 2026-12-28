@@ -486,6 +486,24 @@ void main() {
     },
   );
 
+  test(
+    'FR-UTIL-002 rotated OCR stays searchable, verifiable and removable',
+    () async {
+      final doc = await open(MemorySource(_pdf([(0, _art)])));
+      expect(await engine.writeOcr(doc, [await batch(doc, 0)], font), 1);
+      final before = await raster(doc, 0);
+      await engine.rotatePages(doc, {0: 90});
+      final after = await raster(doc, 0);
+      expect((after.width, after.height), (before.height, before.width));
+      final path = '${dir.path}/rotated-ocr.pdf';
+      expect(await engine.save(doc, path), isA<Saved>());
+      final reopened = await open(FileSource(path));
+      expect((await engine.pageText(reopened, 0)).text, 'ação');
+      expect(await engine.removeOcr(reopened), 1);
+      expect((await engine.pageText(reopened, 0)).text, isEmpty);
+    },
+  );
+
   test('FR-UTIL-001 retains encryption through write and removal', () async {
     final doc = await open(
       const FileSource('../../test_corpus/encrypted.pdf'),

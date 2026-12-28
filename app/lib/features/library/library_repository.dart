@@ -865,7 +865,7 @@ extension AnnotationJournalRepository on LibraryRepository {
         .insert(session, mode: InsertMode.insertOrIgnore);
     if (commands
         .expand(commandSteps)
-        .any((step) => step is OriginalPageCommand)) {
+        .any((step) => step is OriginalPageCommand || step is RotatePages)) {
       await (_db.update(_db.journalSessions)
             ..where((s) => s.documentId.equals(id)))
           .write(const JournalSessionsCompanion(format: Value(2)));

@@ -127,9 +127,13 @@ final class PdfiumBackend implements EngineBackend {
         final code => OpenFailed(OpenFailure.unknown, 'PDFium error $code'),
       };
 
-  DocumentInfo _info(_DocPtr doc, {List<String?>? pageLabels}) {
+  DocumentInfo _info(
+    _DocPtr doc, {
+    List<String?>? pageLabels,
+    Float64List? pageSizes,
+  }) {
     final count = _pdf.FPDF_GetPageCount(doc);
-    final sizes = Float64List(count * 2);
+    final sizes = pageSizes ?? Float64List(count * 2);
     final labels = List<String?>.filled(count, null);
     final size = calloc<FS_SIZEF_>();
     try {
@@ -503,6 +507,9 @@ final class PdfiumBackend implements EngineBackend {
     if (edit case RestoreOriginalPagesEdit(:final copyPath)) {
       return _restorePages(document, copyPath);
     }
+    if (edit is RotatePagesEdit) {
+      return _rotatePages(documentId, document, edit.rotations);
+    }
     final count = pageCount(documentId);
     final splice = PageSplice(edit, count);
     if (splice.added == 0 && splice.removed == 0) {
@@ -550,6 +557,10 @@ final class PdfiumBackend implements EngineBackend {
     final changedPages = [
       for (final page in document.changedPages) ?splice.move(page),
     ];
+    final rotations = {
+      for (final entry in document.rotations.entries)
+        ?splice.move(entry.key): entry.value,
+    };
     final ocrPages = [
       for (final page in document.ocrChangedPages) ?splice.move(page),
     ];
@@ -617,6 +628,7 @@ final class PdfiumBackend implements EngineBackend {
         ..pagesChanged = true
         ..removedSinceLoad = true
         ..pendingOutline = pending
+        ..rotations = rotations
         ..ocrFontPage = fontPage == null ? null : splice.move(fontPage)
         ..ocrChangedPages.clear()
         ..ocrChangedPages.addAll(ocrPages)
@@ -636,6 +648,69 @@ final class PdfiumBackend implements EngineBackend {
       if (!committed) {
         _closeInstance(stagedEdit);
         if (stagedRender != null) _closeInstance(stagedRender);
+      }
+    }
+  }
+
+  DocumentInfo _rotatePages(
+    int documentId,
+    _Document document,
+    Map<int, int> rotations,
+  ) {
+    final count = pageCount(documentId);
+    validatePageRotations(rotations, count);
+    final sizes = Float64List(count * 2);
+    final info = _info(
+      document.render,
+      pageSizes: sizes,
+      pageLabels: document.labels?.map((p) => p.text).toList(),
+    );
+    if (rotations.isEmpty) return info;
+
+    final edit = editInstance(documentId);
+    final pages = <({int index, _PagePtr render, _PagePtr edit})>[];
+    _PagePtr load(_DocPtr doc, int index) {
+      final page = _pdf.FPDF_LoadPage(doc, index);
+      if (page == nullptr) {
+        throw PdfEngineException(
+          EngineErrorKind.documentError,
+          'Cannot load page $index for rotation',
+        );
+      }
+      return page;
+    }
+
+    try {
+      for (final index in rotations.keys) {
+        final render = load(document.render, index);
+        try {
+          pages.add((index: index, render: render, edit: load(edit, index)));
+        } catch (_) {
+          _pdf.FPDF_ClosePage(render);
+          rethrow;
+        }
+      }
+      // The native setter has no failure result for a loaded page and a
+      // valid quarter turn. Finish all fallible page loads before setting
+      // /Rotate on either document. This runs in one engine isolate job.
+      for (final page in pages) {
+        final rotation = rotations[page.index]!;
+        _pdf.FPDFPage_SetRotation(page.edit, rotation ~/ 90);
+        _pdf.FPDFPage_SetRotation(page.render, rotation ~/ 90);
+        sizes[page.index * 2] = _pdf.FPDF_GetPageWidthF(page.render);
+        sizes[page.index * 2 + 1] = _pdf.FPDF_GetPageHeightF(page.render);
+        // A loaded page has its own size and display matrix. Reload it
+        // on demand, hiding Doxa annotations through the normal path.
+        final cached = document.pages.remove(page.index);
+        if (cached != null) _pdf.FPDF_ClosePage(cached);
+        document.texts.remove(page.index);
+      }
+      document.rotations.addAll(rotations);
+      return info;
+    } finally {
+      for (final page in pages) {
+        _pdf.FPDF_ClosePage(page.render);
+        _pdf.FPDF_ClosePage(page.edit);
       }
     }
   }
@@ -688,6 +763,7 @@ final class PdfiumBackend implements EngineBackend {
         password: document.password,
         changedPages: document.changedPages,
         expectedPageCount: count,
+        expectedRotations: document.rotations,
         finishWrite: (file) => writeOcrCopyMapping(file, removedIndexes),
         verifyOutline: (copy) {
           final actual = _outlineDestinations(_readOutline(copy)).toList();
@@ -747,6 +823,7 @@ final class PdfiumBackend implements EngineBackend {
       // Future splices read its label ranges on demand.
       document
         ..labels = null
+        ..rotations.clear()
         ..pagesChanged = true
         ..removedSinceLoad = changed.isNotEmpty
         ..ocrFontPage = null
@@ -992,6 +1069,7 @@ final class PdfiumBackend implements EngineBackend {
         password: document.password,
         changedPages: document.changedPages,
         expectedPageCount: pageCount(documentId),
+        expectedRotations: document.rotations,
         verifyOcr: document.ocrChangedPages.isEmpty
             ? null
             : (copy) {
@@ -1043,6 +1121,7 @@ final class PdfiumBackend implements EngineBackend {
       document.areaWritten = false;
       document.changedPages.clear();
       document.ocrChangedPages.clear();
+      document.rotations.clear();
       final source = document.source;
       if (source is FileSource &&
           File(source.path).absolute.path == File(path).absolute.path) {
@@ -1658,6 +1737,7 @@ final class _Document {
   List<OutlineEntry>? pendingOutline;
   List<PageLabel>? labels;
   bool pagesChanged = false;
+  Map<int, int> rotations = {};
 
   /// Pages whose annotations changed since the last save.
   final changedPages = <int>{};

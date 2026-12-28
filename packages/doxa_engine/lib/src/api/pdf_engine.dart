@@ -81,6 +81,14 @@ abstract interface class PdfEngine {
     String copyPath,
   );
 
+  /// Sets the clockwise rotation in degrees (0, 90, 180 or 270) of the
+  /// given zero-based pages in both instances (FR-UTIL-002). It is absolute,
+  /// not added to the current one. Everything on the page turns with it.
+  Future<DocumentInfo> rotatePages(
+    DocumentHandle document,
+    Map<int, int> rotations,
+  );
+
   /// Replaces the whole pending outline (FR-BOOK-003). An empty list
   /// removes all entries on save; null cancels the pending edit.
   /// A list is unsupported on encrypted documents.

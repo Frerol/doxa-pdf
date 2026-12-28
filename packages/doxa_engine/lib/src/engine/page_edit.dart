@@ -89,6 +89,23 @@ RemoveOriginalPages _originalRemoval(RemoveOriginalPagesEdit edit, int count) {
   return RemoveOriginalPages(indexes: indexes, copyId: edit.copyPath);
 }
 
+void validatePageRotations(Map<int, int> rotations, int pageCount) {
+  if (rotations.keys.any((index) => index < 0 || index >= pageCount)) {
+    throw const PdfEngineException(
+      EngineErrorKind.invalidPage,
+      'Invalid page range',
+    );
+  }
+  if (rotations.values.any(
+    (degrees) => degrees < 0 || degrees > 270 || degrees % 90 != 0,
+  )) {
+    throw const PdfEngineException(
+      EngineErrorKind.unsupportedEdit,
+      'Page rotation must be 0, 90, 180 or 270 degrees',
+    );
+  }
+}
+
 void applyPageEdit(
   PdfiumBindings pdf,
   Pointer<fpdf_document_t__> doc,
@@ -111,6 +128,8 @@ void applyPageEdit(
       for (final index in indexes.reversed) {
         pdf.FPDFPage_Delete(doc, index);
       }
+    case RotatePagesEdit():
+      throw StateError('Rotation updates both live instances');
     case RestoreOriginalPagesEdit():
       throw StateError('Restoration replaces both instances');
     case DeletePagesEdit(:final index, :final count):

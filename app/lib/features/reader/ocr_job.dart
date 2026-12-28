@@ -34,7 +34,7 @@ final class OcrJob extends ChangeNotifier with WidgetsBindingObserver {
   final bool _wholeDocument;
   final bool _replaceInvisible;
   late List<Object> _pages;
-  late final Object _preferred;
+  late Object _preferred;
   Object? _singlePage;
   String? _singlePageCopy;
   int? _singlePageRemovedIndex;
@@ -155,12 +155,33 @@ final class OcrJob extends ChangeNotifier with WidgetsBindingObserver {
       }
       if (index != null) _singlePage = _pages[index];
     }
+    _readTurnedAgain(command);
     final remaining = _pages.toSet();
     _batch.removeWhere((page, _) => !remaining.contains(page));
     _done.retainAll(remaining);
     _skipped.retainAll(remaining);
     _failed.retainAll(remaining);
     notifyListeners();
+  }
+
+  /// Words not written yet were measured on the page as it was, so a turned
+  /// page gets a new identity, which also drops a reading under way.
+  void _readTurnedAgain(AnnotationCommand command) {
+    var turned = <int>{};
+    for (final step in commandSteps(command)) {
+      turned = {
+        for (final page in turned) ?shiftPage(step, page),
+        if (step is RotatePages) ...step.pageIndexes,
+      };
+    }
+    for (final index in turned) {
+      final page = _pages[index];
+      final settled = _done.contains(page) || _skipped.contains(page);
+      if (settled && !_batch.containsKey(page)) continue;
+      final fresh = _pages[index] = Object();
+      if (page == _singlePage) _singlePage = fresh;
+      if (page == _preferred) _preferred = fresh;
+    }
   }
 
   bool _pending(Object page) =>

@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
-import 'package:doxa_engine/src/engine/pdf_objects.dart';
 import 'package:test/test.dart';
+
+import 'page_label_fixture.dart';
 
 void main() {
   late PdfiumEngine engine;
@@ -233,9 +232,8 @@ void main() {
       // The existing encrypted corpus file plus a numeric label range. No
       // strings or streams are added, so the fixture retains its encryption.
       final path = '${dir.path}/encrypted-labelled.pdf';
-      File(
-        path,
-      ).writeAsBytesSync(_addLabelTree(input, '<< /Nums [0 << /S /R >>] >>'));
+      File(path)
+          .writeAsBytesSync(addLabelTree(input, '<< /Nums [0 << /S /R >>] >>'));
       final opened = await open(path, password: 'study');
       final doc = opened.handle;
       expect(opened.info.pageLabels, ['I']);
@@ -263,7 +261,7 @@ void main() {
       final input = File('../../test_corpus/navigation.pdf').readAsBytesSync();
       final path = '${dir.path}/label-tree.pdf';
       File(path).writeAsBytesSync(
-        _addLabelTree(input, '''
+        addLabelTree(input, '''
       << /Kids [
         << /Limits [0 0] /Nums [0 << /S /r /St 3 >>] >>
         << /Limits [3 3] /Nums [3 << /P (App-) /S /D /St 7 >>] >>
@@ -308,7 +306,7 @@ void main() {
       expect(await engine.save(opened.handle, unlabelled), isA<Saved>());
       final labelled = File('${dir.path}/labelled.pdf')
         ..writeAsBytesSync(
-          _addLabelTree(
+          addLabelTree(
             File(unlabelled).readAsBytesSync(),
             '<< /Nums [0 << /S /R >>] >>',
           ),
@@ -348,33 +346,4 @@ void main() {
       info.pageCount,
     );
   });
-}
-
-/// Generates variations of the repository's synthetic classic-xref fixtures.
-Uint8List _addLabelTree(Uint8List input, String tree) {
-  final pdf = PdfObjects(input, allowEncrypted: true);
-  final root = pdf.trailer['Root']!.require<PdfReference>();
-  final catalog = pdf.read(root).require<PdfDictionary>();
-  String token(PdfValue value) => latin1.decode(value.bytes);
-  final out = BytesBuilder(copy: false)..add(input);
-  void add(String syntax) => out.add(latin1.encode(syntax));
-  add('\n');
-  final objectOffset = out.length;
-  add('${root.number} ${root.generation} obj\n<< /PageLabels $tree\n');
-  for (final entry in catalog.entries) {
-    if (entry.key != 'PageLabels') add('/${entry.key} ${token(entry.value)}\n');
-  }
-  add('>>\nendobj\n');
-  final xref = out.length;
-  add(
-    'xref\n${root.number} 1\n'
-    '${objectOffset.toString().padLeft(10, '0')} '
-    '${root.generation.toString().padLeft(5, '0')} n \n'
-    'trailer\n<< /Prev ${pdf.startXref} ',
-  );
-  for (final entry in pdf.trailer.entries) {
-    add('/${entry.key} ${token(entry.value)} ');
-  }
-  add('>>\nstartxref\n$xref\n%%EOF\n');
-  return out.takeBytes();
 }

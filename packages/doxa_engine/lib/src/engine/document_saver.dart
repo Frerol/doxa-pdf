@@ -41,6 +41,7 @@ final class DocumentSaver {
     int Function(File)? finishWrite,
     bool Function(Pointer<fpdf_document_t__>)? verifyOcr,
     int? expectedPageCount,
+    Map<int, int> expectedRotations = const {},
     bool Function(Pointer<fpdf_document_t__>)? verifyLabels,
   }) {
     final target = File(path).absolute;
@@ -74,6 +75,7 @@ final class DocumentSaver {
           expectedPageCount,
           verifyLabels,
           verifyOcr,
+          expectedRotations,
         );
         if (problem != null) {
           return SaveFailed(SaveFailure.verifyFailed, problem);
@@ -164,6 +166,7 @@ final class DocumentSaver {
     int? expectedPageCount,
     bool Function(Pointer<fpdf_document_t__>)? verifyLabels,
     bool Function(Pointer<fpdf_document_t__>)? verifyOcr,
+    Map<int, int> expectedRotations,
   ) {
     final nativePath = path.toNativeUtf8().cast<Char>();
     final pass = password?.toNativeUtf8().cast<Char>() ?? nullptr.cast<Char>();
@@ -183,6 +186,19 @@ final class DocumentSaver {
       if (_pdf.FPDF_GetPageCount(copy) != pages) {
         return 'The saved file has ${_pdf.FPDF_GetPageCount(copy)} pages, '
             'not $pages';
+      }
+      for (final entry in expectedRotations.entries) {
+        final page = _pdf.FPDF_LoadPage(copy, entry.key);
+        if (page == nullptr) {
+          return 'Cannot verify rotation of page ${entry.key}';
+        }
+        try {
+          if (_pdf.FPDFPage_GetRotation(page) * 90 != entry.value) {
+            return 'Page ${entry.key} of the saved file has a different rotation';
+          }
+        } finally {
+          _pdf.FPDF_ClosePage(page);
+        }
       }
       for (final page in changedPages) {
         if (page < 0 || page >= pages) continue;

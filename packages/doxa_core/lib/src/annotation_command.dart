@@ -47,7 +47,7 @@ final class AnnotationStore {
   /// the store holds, a [StateError] is thrown and the store is unchanged.
   void apply(AnnotationCommand command) {
     switch (command) {
-      case SetOutline():
+      case SetOutline() || RotatePages():
         break;
       case CommandGroup(:final commands):
         // A page command moves the annotations of any page.
@@ -239,6 +239,10 @@ sealed class AnnotationCommand {
           index: jsonField<int>(map, 'index'),
           pages: _pagesFromJson(map, 'pages'),
         ),
+        RotatePages._type => RotatePages(
+          before: _rotationsFromJson(map, 'before'),
+          after: _rotationsFromJson(map, 'after'),
+        ),
         RemoveOriginalPages._type ||
         RestoreOriginalPages._type => _originalPagesFromJson(
           map,
@@ -272,6 +276,7 @@ List<Annotation> lockedEdits(AnnotationCommand command) => switch (command) {
   SetOutline() ||
   InsertPages() ||
   RemovePages() ||
+  RotatePages() ||
   OriginalPageCommand() => const [],
 };
 
@@ -296,6 +301,11 @@ Iterable<AnnotationCommand> commandSteps(AnnotationCommand command) =>
 bool movesPages(AnnotationCommand command) => commandSteps(
   command,
 ).any((c) => c is InsertPages || c is RemovePages || c is OriginalPageCommand);
+
+/// Whether [command] changes the pages themselves: their number, order or
+/// rotation. What is kept of how pages look is stale after it.
+bool changesPages(AnnotationCommand command) =>
+    movesPages(command) || commandSteps(command).any((c) => c is RotatePages);
 
 /// Where the old page [page] is after [command], or null if it is removed.
 int? shiftPage(AnnotationCommand command, int page) {
@@ -581,6 +591,60 @@ final class RemovePages extends AnnotationCommand {
     'index': index,
     'pages': [for (final page in pages) _pageToJson(page)],
   };
+}
+
+/// Turns pages (FR-UTIL-002). [before] and [after] give the clockwise
+/// rotation in degrees of the same pages, by index. They are absolute, so
+/// that applying a command again from the journal turns nothing twice.
+final class RotatePages extends AnnotationCommand {
+  RotatePages({required Map<int, int> before, required Map<int, int> after})
+    : before = Map.unmodifiable(before),
+      after = Map.unmodifiable(after) {
+    if (before.isEmpty ||
+        before.length != after.length ||
+        !before.keys.every(after.containsKey) ||
+        before.keys.any((page) => page < 0) ||
+        before.values.followedBy(after.values).any((r) => !_isRotation(r))) {
+      throw ArgumentError('Invalid pages or rotations');
+    }
+  }
+
+  static const _type = 'rotatePages';
+
+  static bool _isRotation(int degrees) =>
+      degrees >= 0 && degrees < 360 && degrees % 90 == 0;
+
+  final Map<int, int> before;
+  final Map<int, int> after;
+
+  @override
+  Set<int> get pageIndexes => after.keys.toSet();
+
+  @override
+  RotatePages inverse() => RotatePages(before: after, after: before);
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': _type,
+    'before': _rotationsToJson(before),
+    'after': _rotationsToJson(after),
+  };
+}
+
+List<List<int>> _rotationsToJson(Map<int, int> rotations) => [
+  for (final MapEntry(:key, :value) in rotations.entries) [key, value],
+];
+
+Map<int, int> _rotationsFromJson(Map<String, Object?> map, String key) {
+  final rotations = <int, int>{};
+  for (final entry in jsonField<List<Object?>>(map, key)) {
+    if (entry case [final int page, final int degrees]) {
+      rotations[page] = degrees;
+    } else {
+      throw FormatException('Invalid page rotation', entry);
+    }
+  }
+  return rotations;
 }
 
 /// A bookmark belonging to a removed page, in the original numbering.
