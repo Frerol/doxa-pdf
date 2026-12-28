@@ -600,6 +600,8 @@ interface DoxaPlatformPluginApi {
   fun savePdfCopy(tempPath: String, displayName: String, callback: (Result<String?>) -> Unit)
   /** Opens the system share sheet for a readable PDF content URI. */
   fun sharePdf(uri: String)
+  /** Opens the system print dialog and transfers ownership of the PDF. */
+  fun printPdf(path: String, jobName: String)
   /**
    * Creates and verifies a file of [mimeType] with the contents of
    * [tempPath] through the system picker, as [savePdfCopy] does for a PDF
@@ -1017,6 +1019,25 @@ interface DoxaPlatformPluginApi {
             val uriArg = args[0] as String
             val wrapped: List<Any?> = try {
               api.sharePdf(uriArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.doxa_platform.DoxaPlatformPluginApi.printPdf$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val pathArg = args[0] as String
+            val jobNameArg = args[1] as String
+            val wrapped: List<Any?> = try {
+              api.printPdf(pathArg, jobNameArg)
               listOf(null)
             } catch (exception: Throwable) {
               MessagesPigeonUtils.wrapError(exception)

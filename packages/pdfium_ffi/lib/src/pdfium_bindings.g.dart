@@ -5551,6 +5551,21 @@ class PdfiumBindings {
         void Function(ffi.Pointer<fpdf_document_t__>, int)
       >();
 
+  int FPDFPage_Flatten(ffi.Pointer<fpdf_page_t__> page, int nFlag) {
+    return _FPDFPage_Flatten(page, nFlag);
+  }
+
+  late final _FPDFPage_FlattenPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<fpdf_page_t__>, ffi.Int)
+        >
+      >('FPDFPage_Flatten');
+  late final _FPDFPage_Flatten =
+      _FPDFPage_FlattenPtr.asFunction<
+        int Function(ffi.Pointer<fpdf_page_t__>, int)
+      >();
+
   int FPDFPage_FormFieldZOrderAtPoint(
     ffi.Pointer<fpdf_form_handle_t__> hHandle,
     ffi.Pointer<fpdf_page_t__> page,
@@ -9461,6 +9476,16 @@ class PdfiumBindings {
         int Function(ffi.Pointer<UNSUPPORT_INFO>)
       >();
 }
+
+const int FLATTEN_FAIL = 0;
+
+const int FLATTEN_NOTHINGTODO = 2;
+
+const int FLATTEN_SUCCESS = 1;
+
+const int FLAT_NORMALDISPLAY = 0;
+
+const int FLAT_PRINT = 1;
 
 const int FORMTYPE_ACRO_FORM = 1;
 

@@ -11,6 +11,7 @@ import 'download_conditions.dart';
 import 'doxa_platform_platform_interface.dart';
 import 'library_folders.dart';
 import 'pdf_documents.dart';
+import 'pdf_printing.dart';
 import 'pdf_saves.dart';
 import 'src/messages.g.dart';
 
@@ -25,6 +26,9 @@ class PigeonDoxaPlatform extends DoxaPlatformPlatform {
 
   @override
   late final PdfDocuments pdfDocuments = _PigeonPdfDocuments(_hostApi);
+
+  @override
+  late final PdfPrinting pdfPrinting = _PigeonPdfPrinting(_hostApi);
 
   @override
   late final PdfSaves pdfSaves = _PigeonPdfSaves(_hostApi);
@@ -284,4 +288,14 @@ Future<T> _pdfAccess<T>(Future<T> Function() action) async {
       _ => throw error,
     });
   }
+}
+
+class _PigeonPdfPrinting implements PdfPrinting {
+  _PigeonPdfPrinting(this._hostApi);
+
+  final DoxaPlatformPluginApi _hostApi;
+
+  @override
+  Future<void> printPdf(String path, String jobName) =>
+      _hostApi.printPdf(path, jobName);
 }

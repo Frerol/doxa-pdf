@@ -82,6 +82,20 @@ final class SetOutlineCommand extends EngineCommand {
   final List<OutlineEntry>? entries;
 }
 
+/// Writes a flattened copy to [path] for printing (FR-SAVE-007).
+final class PrintCopyCommand extends EngineCommand {
+  const PrintCopyCommand(
+    super.id,
+    this.documentId,
+    this.path,
+    this.annotations,
+  );
+
+  final int documentId;
+  final String path;
+  final bool annotations;
+}
+
 /// Saves the editing instance to [path] (ADR-0008).
 final class SaveCommand extends EngineCommand {
   const SaveCommand(super.id, this.documentId, this.path);

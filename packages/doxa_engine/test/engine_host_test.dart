@@ -21,6 +21,7 @@ final class RecordingBackend implements EngineBackend {
   final failingPages = <int>{};
   final openIds = <int>{};
   var disposed = false;
+  PrintCopy? printCopy;
 
   @override
   OpenResult open(int documentId, DocumentSource source, String? password) {
@@ -64,6 +65,10 @@ final class RecordingBackend implements EngineBackend {
   void setOutline(int documentId, List<OutlineEntry>? entries) {}
 
   @override
+  PrintCopy startPrintCopy(int documentId, String path, bool annotations) =>
+      printCopy!;
+
+  @override
   SaveResult save(int documentId, String path) => const Saved(0);
 
   @override
@@ -99,6 +104,24 @@ final class RecordingBackend implements EngineBackend {
 
   @override
   void dispose() => disposed = true;
+}
+
+final class _PrintCopy implements PrintCopy {
+  _PrintCopy(this.onFirstPage);
+
+  final void Function() onFirstPage;
+  var pages = 0;
+  var closed = false;
+
+  @override
+  SaveResult? step() {
+    if (pages++ != 0) return const Saved(1);
+    onFirstPage();
+    return null;
+  }
+
+  @override
+  void close() => closed = true;
 }
 
 void main() {
@@ -176,6 +199,40 @@ void main() {
     await settle();
     expect(backend.rendered.map((r) => r.x), [6, 5, 7, 4, 3, 2, 1]);
   });
+
+  test(
+    'a visible render arriving between print pages completes first',
+    () async {
+      final doc = await openDocument();
+      late int tile;
+      final copy = _PrintCopy(() => tile = render(doc));
+      backend.printCopy = copy;
+      host.handle(PrintCopyCommand(2, doc.id, 'print.pdf', true));
+      await settle();
+      expect(replies.map((reply) => reply.id), [tile, 2]);
+      expect(copy.closed, isTrue);
+    },
+  );
+
+  test(
+    'closing a document between print pages releases the snapshot',
+    () async {
+      final doc = await openDocument();
+      final copy = _PrintCopy(() {
+        // Deliver the close after the host enqueues the next page.
+        Future<void>.delayed(
+          Duration.zero,
+          () => host.handle(CloseCommand(3, doc.id)),
+        );
+      });
+      backend.printCopy = copy;
+      host.handle(PrintCopyCommand(2, doc.id, 'print.pdf', true));
+      await settle();
+      expect(outcomes()[2], EngineErrorKind.unknownDocument);
+      expect(copy.pages, 1);
+      expect(copy.closed, isTrue);
+    },
+  );
 
   test('runs the newest generation first within a priority', () async {
     final doc = await openDocument();

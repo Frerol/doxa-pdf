@@ -143,6 +143,19 @@ final class PdfiumEngine implements PdfEngine {
   }
 
   @override
+  Future<SaveResult> writePrintCopy(
+    DocumentHandle document,
+    String path, {
+    required bool annotations,
+  }) async {
+    final id = _nextId++;
+    return await _request(
+      id,
+      PrintCopyCommand(id, document.id, path, annotations),
+    ) as SaveResult;
+  }
+
+  @override
   Future<SaveResult> save(DocumentHandle document, String path) async {
     final id = _nextId++;
     return await _request(id, SaveCommand(id, document.id, path)) as SaveResult;

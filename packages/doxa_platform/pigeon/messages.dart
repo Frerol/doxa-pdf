@@ -191,6 +191,9 @@ abstract class DoxaPlatformPluginApi {
   /// Opens the system share sheet for a readable PDF content URI.
   void sharePdf(String uri);
 
+  /// Opens the system print dialog and transfers ownership of the PDF.
+  void printPdf(String path, String jobName);
+
   /// Creates and verifies a file of [mimeType] with the contents of
   /// [tempPath] through the system picker, as [savePdfCopy] does for a PDF
   /// (FR-ANNO-005: exported highlights and notes). Null on cancellation.

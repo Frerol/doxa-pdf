@@ -63,6 +63,22 @@ final class EngineHost {
             reply(ValueReply(id, null));
           }, documentId: documentId),
         );
+      case PrintCopyCommand(
+        :final id,
+        :final documentId,
+        :final path,
+        :final annotations,
+      ):
+        _enqueue(
+          _Job(id, _Rank.control, () {
+            _checkOpen(documentId);
+            _enqueuePrintPage(
+              id,
+              documentId,
+              backend.startPrintCopy(documentId, path, annotations),
+            );
+          }, documentId: documentId),
+        );
       case SaveCommand(:final id, :final documentId, :final path):
         _enqueue(
           _Job(id, _Rank.control, () {
@@ -196,6 +212,7 @@ final class EngineHost {
   void _cancel(int id) {
     _queue.removeWhere((job) {
       if (job.id != id) return false;
+      if (job.onDrop != null) return false;
       if (job.render != null) reply(SkippedReply(id, SkipReason.cancelled));
       return true;
     });
@@ -246,6 +263,26 @@ final class EngineHost {
         },
         documentId: doc,
         isSearch: true,
+      ),
+    );
+  }
+
+  void _enqueuePrintPage(int id, int doc, PrintCopy copy) {
+    _enqueue(
+      _Job(
+        id,
+        _Rank.search,
+        () {
+          final result = copy.step();
+          if (result == null) {
+            _enqueuePrintPage(id, doc, copy);
+          } else {
+            copy.close();
+            reply(ValueReply(id, result));
+          }
+        },
+        documentId: doc,
+        onDrop: copy.close,
       ),
     );
   }
@@ -308,6 +345,7 @@ final class _Job {
     this.documentId,
     this.render,
     this.isSearch = false,
+    this.onDrop,
   });
 
   final int id;
@@ -316,6 +354,7 @@ final class _Job {
   final int? documentId;
   final RenderRequest? render;
   final bool isSearch;
+  final void Function()? onDrop;
   int sequence = 0;
 
   /// Same rank: newer render generation first, then oldest request first.
@@ -326,13 +365,16 @@ final class _Job {
     return sequence < other.sequence;
   }
 
-  void fail(EngineHost host, EngineErrorKind kind, String message) =>
-      host.reply(ErrorReply(id, kind, message));
+  void fail(EngineHost host, EngineErrorKind kind, String message) {
+    onDrop?.call();
+    host.reply(ErrorReply(id, kind, message));
+  }
 
   /// Answers a job dropped because its document closed or the engine
   /// stopped. An interrupted search ends with an error, so it never looks
   /// complete.
   void dropForClose(EngineHost host, {bool shutdown = false}) {
+    onDrop?.call();
     if (render != null) {
       host.reply(SkippedReply(id, SkipReason.closed));
     } else if (shutdown) {

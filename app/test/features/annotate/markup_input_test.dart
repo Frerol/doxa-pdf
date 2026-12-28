@@ -563,6 +563,13 @@ final class _ThrowingTextEngine implements PdfEngine {
   ) => _inner.deleteAnnotations(document, pageIndex, ids);
 
   @override
+  Future<SaveResult> writePrintCopy(
+    DocumentHandle document,
+    String path, {
+    required bool annotations,
+  }) => _inner.writePrintCopy(document, path, annotations: annotations);
+
+  @override
   Future<SaveResult> save(DocumentHandle document, String path) =>
       _inner.save(document, path);
 

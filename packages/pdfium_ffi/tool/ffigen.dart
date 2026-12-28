@@ -18,6 +18,7 @@ const headers = [
   'fpdf_doc.h',
   'fpdf_edit.h',
   'fpdf_ext.h',
+  'fpdf_flatten.h',
   'fpdf_formfill.h',
   'fpdf_ppo.h',
   'fpdf_progressive.h',

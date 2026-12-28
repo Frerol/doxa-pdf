@@ -36,10 +36,18 @@ abstract interface class EngineBackend {
   /// the saved file.
   SaveResult save(int documentId, String path);
 
+  PrintCopy startPrintCopy(int documentId, String path, bool annotations);
+
   /// The number of digital signatures in the document.
   int signatureCount(int documentId);
   RenderedPixels render(RenderRequest request);
 
   /// Closes every document and releases the library.
   void dispose();
+}
+
+/// Advances one page per turn so visible renders can run between pages.
+abstract interface class PrintCopy {
+  SaveResult? step();
+  void close();
 }
