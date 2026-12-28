@@ -221,6 +221,137 @@ sealed class Annotation {
   );
 }
 
+/// [a] on [pageIndex], every other field unchanged. A positional id made
+/// from [a]'s page, `page<old page>-annot<digits>`, follows to the new page;
+/// any other id, including a real `/NM` that looks similar, stays.
+Annotation onPage(Annotation a, int pageIndex) {
+  final id = _idOnPage(a.id, a.pageIndex, pageIndex);
+  return switch (a) {
+    TextMarkup a => TextMarkup(
+      id: id,
+      pageIndex: pageIndex,
+      kind: a.kind,
+      quads: a.quads,
+      rect: a.rect,
+      text: a.text,
+      area: a.area,
+      lineStyle: a.lineStyle,
+      lineWeight: a.lineWeight,
+      color: a.color,
+      opacity: a.opacity,
+      author: a.author,
+      contents: a.contents,
+      modified: a.modified,
+      flags: a.flags,
+      byDoxa: a.byDoxa,
+    ),
+    InkAnnotation a => InkAnnotation(
+      id: id,
+      pageIndex: pageIndex,
+      rect: a.rect,
+      strokes: a.strokes,
+      width: a.width,
+      tool: a.tool,
+      lineStyle: a.lineStyle,
+      shape: a.shape,
+      arrowTip: a.arrowTip,
+      bothEnds: a.bothEnds,
+      fill: a.fill,
+      color: a.color,
+      opacity: a.opacity,
+      author: a.author,
+      contents: a.contents,
+      modified: a.modified,
+      flags: a.flags,
+      byDoxa: a.byDoxa,
+    ),
+    TextNote a => TextNote.fromRect(
+      id: id,
+      pageIndex: pageIndex,
+      rect: a.rect,
+      color: a.color,
+      opacity: a.opacity,
+      author: a.author,
+      contents: a.contents,
+      modified: a.modified,
+      flags: a.flags,
+      byDoxa: a.byDoxa,
+    ),
+    ShapeAnnotation a => ShapeAnnotation(
+      id: id,
+      pageIndex: pageIndex,
+      kind: a.kind,
+      rect: a.rect,
+      width: a.width,
+      fill: a.fill,
+      lineStyle: a.lineStyle,
+      color: a.color,
+      opacity: a.opacity,
+      author: a.author,
+      contents: a.contents,
+      modified: a.modified,
+      flags: a.flags,
+      byDoxa: a.byDoxa,
+    ),
+    StampAnnotation a => StampAnnotation(
+      id: id,
+      pageIndex: pageIndex,
+      rect: a.rect,
+      symbol: a.symbol,
+      text: a.text,
+      color: a.color,
+      opacity: a.opacity,
+      author: a.author,
+      contents: a.contents,
+      modified: a.modified,
+      flags: a.flags,
+      byDoxa: a.byDoxa,
+    ),
+    TextBoxAnnotation a => TextBoxAnnotation(
+      id: id,
+      pageIndex: pageIndex,
+      rect: a.rect,
+      text: a.text,
+      fontFamily: a.fontFamily,
+      fontSize: a.fontSize,
+      backgroundColor: a.backgroundColor,
+      boxWidth: a.boxWidth,
+      rotation: a.rotation,
+      fallbackFonts: a.fallbackFonts,
+      color: a.color,
+      opacity: a.opacity,
+      author: a.author,
+      modified: a.modified,
+      flags: a.flags,
+      byDoxa: a.byDoxa,
+    ),
+    OtherAnnotation a => OtherAnnotation(
+      id: id,
+      pageIndex: pageIndex,
+      rect: a.rect,
+      subtype: a.subtype,
+      color: a.color,
+      opacity: a.opacity,
+      author: a.author,
+      contents: a.contents,
+      modified: a.modified,
+      flags: a.flags,
+      byDoxa: a.byDoxa,
+    ),
+  };
+}
+
+String _idOnPage(String id, int fromPage, int toPage) {
+  if (fromPage == toPage) return id;
+  final prefix = 'page$fromPage-annot';
+  if (!id.startsWith(prefix)) return id;
+  final index = id.substring(prefix.length);
+  if (index.isEmpty || !index.codeUnits.every((c) => c >= 0x30 && c <= 0x39)) {
+    return id;
+  }
+  return 'page$toPage-annot$index';
+}
+
 /// A highlight, underline, squiggly or strikeout (FR-MARK-001).
 final class TextMarkup extends Annotation {
   /// A markup whose `/Rect` is the bounding box of [quads].

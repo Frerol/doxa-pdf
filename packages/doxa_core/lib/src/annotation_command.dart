@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'annotation.dart';
 import 'annotation_json.dart';
 import 'geometry.dart';
+import 'note_page.dart';
 import 'outline_item.dart';
 
 /// The annotations of one document in memory, one `Map<id, Annotation>`
@@ -43,8 +44,10 @@ final class AnnotationStore {
       case SetOutline():
         break;
       case CommandGroup(:final commands):
+        // A page command moves the annotations of any page.
+        final all = _hasPageCommand(command);
         final before = {
-          for (final page in command.pageIndexes)
+          for (final page in all ? _pages.keys : command.pageIndexes)
             page: _pages[page] == null ? null : {..._pages[page]!},
         };
         try {
@@ -52,6 +55,7 @@ final class AnnotationStore {
             apply(c);
           }
         } catch (_) {
+          if (all) _pages.clear();
           for (final MapEntry(:key, :value) in before.entries) {
             if (value == null) {
               _pages.remove(key);
@@ -78,9 +82,38 @@ final class AnnotationStore {
             if (!a.byDoxa) a.id: a,
           for (final id in after) id: page[id]!,
         };
+      case InsertPages():
+        _shiftPages(command.shiftPage);
+      case RemovePages():
+        final end = command.index + command.pages.length;
+        for (final page in _pages.keys) {
+          if (page >= command.index && page < end && _pages[page]!.isNotEmpty) {
+            throw StateError('Page $page still has annotations');
+          }
+        }
+        _shiftPages(command.shiftPage);
       case _ChangeCommand():
         _applyChanges(command._changes);
     }
+  }
+
+  void _shiftPages(int? Function(int page) shift) {
+    final moved = <int, Map<String, Annotation>>{};
+    for (final MapEntry(key: page, value: annotations) in _pages.entries) {
+      final newPage = shift(page);
+      if (newPage == null || annotations.isEmpty) continue;
+      final target = moved.putIfAbsent(newPage, () => {});
+      for (final annotation in annotations.values) {
+        final shifted = onPage(annotation, newPage);
+        if (target.containsKey(shifted.id)) {
+          throw StateError('Duplicate annotation id ${shifted.id}');
+        }
+        target[shifted.id] = shifted;
+      }
+    }
+    _pages
+      ..clear()
+      ..addAll(moved);
   }
 
   void _applyChanges(List<_Change> changes) {
@@ -171,6 +204,14 @@ sealed class AnnotationCommand {
           before: _decodeOutline(map, 'before'),
           after: _decodeOutline(map, 'after'),
         ),
+        InsertPages._type => InsertPages(
+          index: jsonField<int>(map, 'index'),
+          pages: _pagesFromJson(map, 'pages'),
+        ),
+        RemovePages._type => RemovePages(
+          index: jsonField<int>(map, 'index'),
+          pages: _pagesFromJson(map, 'pages'),
+        ),
         CommandGroup._type => CommandGroup([
           for (final c in jsonField<List<Object?>>(map, 'commands'))
             fromJson(c),
@@ -183,7 +224,6 @@ sealed class AnnotationCommand {
   }
 }
 
-/// One annotation as it is before and after a command; null means absent.
 /// The locked annotations [command] would change other than by their
 /// flags (FR-ANNO-008): moved, resized, restyled, erased or deleted. Empty
 /// when the command may run. Changing only the flags (unlocking) is
@@ -196,7 +236,16 @@ List<Annotation> lockedEdits(AnnotationCommand command) => switch (command) {
         before,
   ],
   CommandGroup g => [for (final c in g.commands) ...lockedEdits(c)],
-  ReorderAnnotations() || SetOutline() => const [],
+  ReorderAnnotations() ||
+  SetOutline() ||
+  InsertPages() ||
+  RemovePages() => const [],
+};
+
+bool _hasPageCommand(AnnotationCommand command) => switch (command) {
+  InsertPages() || RemovePages() => true,
+  CommandGroup(:final commands) => commands.any(_hasPageCommand),
+  ReorderAnnotations() || SetOutline() || _ChangeCommand() => false,
 };
 
 /// Whether [after] is [before] with other flags (and a new date).
@@ -208,6 +257,7 @@ bool _onlyFlags(Annotation before, Annotation? after) {
   return jsonEncode(bare(before)) == jsonEncode(bare(after));
 }
 
+/// One annotation as it is before and after a command; null means absent.
 final class _Change {
   _Change(this.before, this.after)
     : assert(before != null || after != null, 'A change changes something'),
@@ -371,6 +421,103 @@ List<String> _orderFromJson(Map<String, Object?> map, String key) => [
     else
       throw FormatException('Invalid annotation id', id),
 ];
+
+List<NotePage> _pagesFromJson(Map<String, Object?> map, String key) => [
+  for (final page in jsonField<List<Object?>>(map, key))
+    _pageFromJson(jsonMap(page, 'note page')),
+];
+
+Map<String, Object?> _pageToJson(NotePage page) => {
+  'width': page.width,
+  'height': page.height,
+  'style': page.style.name,
+};
+
+NotePage _pageFromJson(Map<String, Object?> map) {
+  final styleName = jsonField<String>(map, 'style');
+  final style = NotePageStyle.values.asNameMap()[styleName];
+  if (style == null) {
+    throw FormatException('Unknown note page style', styleName);
+  }
+  return NotePage(
+    width: jsonNumber(map['width'], 'width'),
+    height: jsonNumber(map['height'], 'height'),
+    style: style,
+  );
+}
+
+/// Inserts [pages] before the page that had [index]; the first new page
+/// gets [index]. It changes no annotations directly, so its [pageIndexes]
+/// is empty.
+final class InsertPages extends AnnotationCommand {
+  InsertPages({required this.index, required List<NotePage> pages})
+    : pages = List.unmodifiable(pages) {
+    if (index < 0) {
+      throw ArgumentError.value(index, 'index', 'Must not be negative');
+    }
+    _requireNotEmpty(pages, 'pages');
+  }
+
+  static const _type = 'insertPages';
+
+  final int index;
+  final List<NotePage> pages;
+
+  @override
+  Set<int> get pageIndexes => const {};
+
+  /// Where the old page [page] is after this insertion, or null if this
+  /// removes it (never for an insertion).
+  int? shiftPage(int page) => page >= index ? page + pages.length : page;
+
+  @override
+  RemovePages inverse() => RemovePages(index: index, pages: pages);
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': _type,
+    'index': index,
+    'pages': [for (final page in pages) _pageToJson(page)],
+  };
+}
+
+/// Removes [pages] starting at [index]; its inverse inserts them again.
+/// It changes no annotations directly, so its [pageIndexes] is empty.
+final class RemovePages extends AnnotationCommand {
+  RemovePages({required this.index, required List<NotePage> pages})
+    : pages = List.unmodifiable(pages) {
+    if (index < 0) {
+      throw ArgumentError.value(index, 'index', 'Must not be negative');
+    }
+    _requireNotEmpty(pages, 'pages');
+  }
+
+  static const _type = 'removePages';
+
+  final int index;
+  final List<NotePage> pages;
+
+  @override
+  Set<int> get pageIndexes => const {};
+
+  /// Where the old page [page] is after this removal, or null if this
+  /// removes it.
+  int? shiftPage(int page) {
+    if (page < index) return page;
+    if (page < index + pages.length) return null;
+    return page - pages.length;
+  }
+
+  @override
+  InsertPages inverse() => InsertPages(index: index, pages: pages);
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': _type,
+    'index': index,
+    'pages': [for (final page in pages) _pageToJson(page)],
+  };
+}
 
 /// Moves each selected block one step towards the top of [order].
 List<String> bringAnnotationsForward(List<String> order, Set<String> selected) {

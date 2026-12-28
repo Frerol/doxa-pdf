@@ -98,6 +98,30 @@ Map<String, String> savedOutlineIds(List<OutlineItem> tree) {
   return paths;
 }
 
+/// [items] with every destination page shifted by [shift], at every depth.
+/// An entry whose page [shift] removes keeps its title and has no target.
+List<OutlineItem> shiftOutline(
+  List<OutlineItem> items,
+  int? Function(int page) shift,
+) {
+  OutlineTarget? target(OutlineTarget? old) {
+    if (old == null) return null;
+    final page = shift(old.page);
+    return page == null ? null : (page: page, x: old.x, y: old.y);
+  }
+
+  return [
+    for (final item in items)
+      OutlineItem(
+        id: item.id,
+        title: item.title,
+        target: target(item.target),
+        open: item.open,
+        children: shiftOutline(item.children, shift),
+      ),
+  ];
+}
+
 /// Rewrites session ids for replay against a saved file. Share [freshId]
 /// across snapshots that must agree on the ids of entries absent on disk.
 List<OutlineItem> rewriteOutlineIds(
