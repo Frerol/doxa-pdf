@@ -781,6 +781,31 @@ class _ReaderPageState extends State<ReaderPage> {
     return true;
   }
 
+  void _showOutlineRefused() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(AppLocalizations.of(context).outlineNotSaved)),
+    );
+  }
+
+  /// The selected text on one line, and its top, for a new entry of the
+  /// contents (FR-BOOK-003).
+  ({String text, OutlineTarget target})? _outlineSelection() {
+    final selection = _selection;
+    final range = selection?.selection.value;
+    if (selection == null || range == null) return null;
+    final text = selection.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (text.isEmpty) return null;
+    return (
+      text: text,
+      target: (
+        page: range.page,
+        x: null,
+        y: selection.pageText?.charBox(range.first)?.top,
+      ),
+    );
+  }
+
   void _showSaveFailed() {
     if (!mounted) return;
     final l10n = AppLocalizations.of(context);
@@ -914,6 +939,7 @@ class _ReaderPageState extends State<ReaderPage> {
         onError: (_) => host.state?._showSaveFailed(),
         onSaveRefused: (refusal) =>
             host.state?._onSaveRefused(refusal) ?? false,
+        onOutlineRefused: () => host.state?._showOutlineRefused(),
       );
       if (journal != null) {
         final l10n = AppLocalizations.of(context);
@@ -1252,6 +1278,8 @@ class _ReaderPageState extends State<ReaderPage> {
               onFollow: (target) => Navigator.of(context).pop(target),
               onShowAnnotation: (a) => Navigator.of(context).pop(a),
               applyAnnotations: _panelRecorder(controller),
+              session: controller.annotationSession,
+              outlineSelection: _outlineSelection,
               exportAnnotations: _selectionExport(),
               colourLabels: widget.tools?.colourLabels,
               search: _searchOpen ? _search : null,
@@ -1378,6 +1406,8 @@ class _ReaderPageState extends State<ReaderPage> {
                     onShowAnnotation: (a) =>
                         unawaited(_showAnnotation(controller, a)),
                     applyAnnotations: _panelRecorder(controller),
+                    session: controller.annotationSession,
+                    outlineSelection: _outlineSelection,
                     exportAnnotations: _selectionExport(),
                     colourLabels: widget.tools?.colourLabels,
                     search: _searchOpen ? _search : null,

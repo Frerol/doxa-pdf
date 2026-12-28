@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import 'package:doxa_core/doxa_core.dart' show Annotation, AnnotationCommand;
+import 'package:doxa_core/doxa_core.dart'
+    show Annotation, AnnotationCommand, OutlineTarget;
 import 'package:doxa_engine/doxa_engine.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +11,8 @@ import '../../src/icons/tabler_icons.g.dart';
 import '../annotate/annotation_tools.dart' show StudyColourLabels;
 import '../library/library_database.dart';
 import 'annotation_review_panel.dart';
+import 'annotation_session.dart';
+import 'outline_contents.dart';
 import 'reader_bookmarks.dart';
 import 'reader_controller.dart';
 import 'search_results_list.dart';
@@ -26,6 +29,8 @@ class ReaderSidePanel extends StatefulWidget {
     this.bookmarks,
     this.onShowAnnotation,
     this.applyAnnotations,
+    this.session,
+    this.outlineSelection,
     this.exportAnnotations,
     this.colourLabels,
     this.search,
@@ -45,6 +50,13 @@ class ReaderSidePanel extends StatefulWidget {
   /// Records the Annotations tab's edits of its selection; null when the
   /// document takes none.
   final Future<void> Function(AnnotationCommand)? applyAnnotations;
+
+  /// Records edits of the contents (FR-BOOK-003); null when the document
+  /// takes none.
+  final AnnotationSession? session;
+
+  /// The selected text and where it starts, for a new contents entry.
+  final ({String text, OutlineTarget target})? Function()? outlineSelection;
 
   /// Exports the review panel's selection (FR-ANNO-005).
   final ValueChanged<List<Annotation>>? exportAnnotations;
@@ -76,14 +88,10 @@ enum _BookmarkAction { rename, delete }
 enum _PanelTab { search, bookmarks, contents, annotations }
 
 class _ReaderSidePanelState extends State<ReaderSidePanel> {
-  late final Future<List<OutlineNode>> _outline = widget.controller.engine
-      .outline(widget.controller.document);
-  final _expanded = <OutlineNode>{};
+  final _outline = OutlineViewState();
   late _PanelTab _tab = widget.search != null
       ? _PanelTab.search
       : _PanelTab.contents;
-  bool _searching = false;
-  String _query = '';
 
   @override
   void didUpdateWidget(ReaderSidePanel oldWidget) {
@@ -92,25 +100,6 @@ class _ReaderSidePanelState extends State<ReaderSidePanel> {
         (oldWidget.search == null ||
             widget.searchTabRequest != oldWidget.searchTabRequest)) {
       _tab = _PanelTab.search;
-    }
-  }
-
-  Iterable<OutlineNode> _descendants(List<OutlineNode> nodes) sync* {
-    for (final node in nodes) {
-      yield node;
-      yield* _descendants(node.children);
-    }
-  }
-
-  Iterable<({OutlineNode node, int depth})> _visible(
-    List<OutlineNode> nodes,
-    int depth,
-  ) sync* {
-    for (final node in nodes) {
-      yield (node: node, depth: depth);
-      if (_expanded.contains(node)) {
-        yield* _visible(node.children, depth + 1);
-      }
     }
   }
 
@@ -182,7 +171,13 @@ class _ReaderSidePanelState extends State<ReaderSidePanel> {
                 onSelected: widget.onSearchResult,
               ),
               _PanelTab.bookmarks => _bookmarkList(l10n, bookmarks!),
-              _PanelTab.contents => _contents(l10n),
+              _PanelTab.contents => OutlineContents(
+                controller: widget.controller,
+                view: _outline,
+                onFollow: widget.onFollow,
+                session: widget.session,
+                selection: widget.outlineSelection,
+              ),
               _PanelTab.annotations => switch (widget.colourLabels) {
                 final labels? => ValueListenableBuilder(
                   valueListenable: labels,
@@ -271,161 +266,4 @@ class _ReaderSidePanelState extends State<ReaderSidePanel> {
       child: Text(message, textAlign: TextAlign.center),
     ),
   );
-
-  Widget _contents(AppLocalizations l10n) => FutureBuilder(
-    future: _outline,
-    builder: (context, snapshot) {
-      if (snapshot.connectionState != ConnectionState.done) {
-        return const Center(child: CircularProgressIndicator());
-      }
-      final nodes = snapshot.data ?? const <OutlineNode>[];
-      if (nodes.isEmpty) {
-        return _panelMessage(l10n.outlineEmpty);
-      }
-      final all = _descendants(nodes).toList();
-      final branches = all.where((node) => node.children.isNotEmpty);
-      final allExpanded = branches.every(_expanded.contains);
-      final rows = _query.isEmpty
-          ? _visible(nodes, 0).toList()
-          : [
-              for (final node in all)
-                if (node.title.toLowerCase().contains(_query))
-                  (node: node, depth: 0),
-            ];
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              IconButton(
-                icon: Icon(
-                  _searching ? TablerIcons.searchOff : TablerIcons.search,
-                ),
-                tooltip: _searching
-                    ? MaterialLocalizations.of(context).closeButtonTooltip
-                    : l10n.outlineSearch,
-                isSelected: _searching,
-                onPressed: () => setState(() {
-                  _searching = !_searching;
-                  _query = '';
-                }),
-              ),
-              if (branches.isNotEmpty)
-                IconButton(
-                  icon: Icon(
-                    allExpanded ? TablerIcons.fold : TablerIcons.selector,
-                  ),
-                  tooltip: allExpanded
-                      ? l10n.outlineCollapseAll
-                      : l10n.outlineExpandAll,
-                  onPressed: _query.isNotEmpty
-                      ? null
-                      : () => setState(() {
-                          if (allExpanded) {
-                            _expanded.clear();
-                          } else {
-                            _expanded.addAll(branches);
-                          }
-                        }),
-                ),
-            ],
-          ),
-          if (_searching)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: TextField(
-                autofocus: true,
-                decoration: InputDecoration(hintText: l10n.outlineSearch),
-                onChanged: (text) =>
-                    setState(() => _query = text.trim().toLowerCase()),
-              ),
-            ),
-          const Divider(height: 1),
-          Expanded(
-            child: rows.isEmpty
-                ? Center(
-                    child: Text(
-                      l10n.outlineNoMatches,
-                      textAlign: TextAlign.center,
-                    ),
-                  )
-                : ListView.builder(
-                    itemCount: rows.length,
-                    itemBuilder: (context, index) {
-                      final row = rows[index];
-                      return _entry(row.node, row.depth);
-                    },
-                  ),
-          ),
-        ],
-      );
-    },
-  );
-
-  Widget _entry(OutlineNode node, int depth) {
-    final target = node.target;
-    final page = switch (target) {
-      GoToTarget(:final destination) => widget.controller.pageLabel(
-        destination.pageIndex,
-      ),
-      _ => null,
-    };
-    final expanded = _expanded.contains(node);
-    final l10n = AppLocalizations.of(context);
-    return LayoutBuilder(
-      builder: (context, constraints) => Padding(
-        padding: EdgeInsetsDirectional.only(
-          start: (depth * 16.0).clamp(0.0, constraints.maxWidth / 4),
-        ),
-        child: Row(
-          children: [
-            if (node.children.isNotEmpty && _query.isEmpty)
-              IconButton(
-                icon: Icon(
-                  expanded ? TablerIcons.chevronUp : TablerIcons.chevronDown,
-                ),
-                tooltip: expanded
-                    ? l10n.outlineCollapseEntry
-                    : l10n.outlineExpandEntry,
-                onPressed: () => setState(() {
-                  if (expanded) {
-                    _expanded.remove(node);
-                  } else {
-                    _expanded.add(node);
-                  }
-                }),
-              ),
-            Expanded(
-              child: ListTile(
-                contentPadding: const EdgeInsetsDirectional.only(
-                  start: 8,
-                  end: 12,
-                ),
-                title: Text(
-                  node.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: page == null
-                    ? null
-                    : ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: constraints.maxWidth / 4,
-                        ),
-                        child: Text(
-                          page,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                enabled: target != null,
-                onTap: target == null ? null : () => widget.onFollow(target),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }

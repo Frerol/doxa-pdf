@@ -172,6 +172,12 @@ Each point below is the target for alpha 1 unless it names a feature that is not
 - Three icon tabs switch its content, in this order: **Bookmarks**, **Contents**, **Annotations**. The header shows the section name and a close
   button, plus the section's own tools (search, and expand/collapse all for contents; sort and filter for annotations).
 - Contents rows show the title on the left and the **page label** on the right; nested entries are indented under a chevron that expands them.
+- **Editing the contents (FR-BOOK-003, maintainer decision 2026-12-27):** a pencil in the section's tools turns the edit mode on, so that
+  reading never changes anything by accident.
+  - A tap on an entry offers Rename, Set to current page and Delete. Deleting takes the entries below it too, and a message offers to undo.
+  - A handle beside each entry drags it: on the edge of another entry to change the order, on its middle to put it inside.
+  - "Add entry" makes one for the current page, with the selected text as its title when there is any.
+  - A phone shows the same mode in its full-screen panel. Undo and redo of the tool row work on these edits too.
 - Tapping an entry jumps there and **keeps the panel open** on tablets (it closes on phones). A tap on the page toggles the bars and leaves
   the panel open; when the bars hide, the panel takes the full height.
 
