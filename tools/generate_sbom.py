@@ -8,7 +8,8 @@ Components (docs/plan/07-build-release.md §4):
   `flutter pub deps --json` run in app/ (workspace packages are Doxa itself);
 - the Android release runtime graph, from tools/gradle_license_report.init.gradle
   run with -PlicenseReportConfigurations=releaseRuntimeClasspath;
-- the pinned PDFium binaries, from tools/pdfium.lock.
+- the pinned PDFium binaries, from tools/pdfium.lock;
+- Tesseract, built from the source pinned in tools/tesseract.lock.
 
 Licenses come from tools/check_dependency_licenses.py, so the SBOM names only
 licenses that check has reviewed; anything else stops the script.
@@ -33,6 +34,7 @@ from check_dependency_licenses import (
 
 APP = "doxa_pdf"
 PDFIUM_LOCK = ROOT / "tools/pdfium.lock"
+TESSERACT_LOCK = ROOT / "tools/tesseract.lock"
 
 
 def shipped_pub_packages(deps):
@@ -59,14 +61,25 @@ def shipped_pub_packages(deps):
     return shipped
 
 
-def pdfium_pin(path=PDFIUM_LOCK):
-    """Returns (release, version) of the pinned PDFium binaries."""
+def _pins(path):
     fields = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         if line and not line.startswith("#"):
             key, value = line.split(maxsplit=1)
             fields[key] = value
+    return fields
+
+
+def pdfium_pin(path=PDFIUM_LOCK):
+    """Returns (release, version) of the pinned PDFium binaries."""
+    fields = _pins(path)
     return fields["release"], fields["version"]
+
+
+def tesseract_pin(path=TESSERACT_LOCK):
+    """Returns (commit, version, models version) of the pinned Tesseract."""
+    fields = _pins(path)
+    return fields["commit"], fields["tesseract"], fields["tessdata"]
 
 
 def _license(label):
@@ -76,7 +89,7 @@ def _license(label):
     return [{"license": {"id": label}}]
 
 
-def sbom(version, pub_deps, pub_license_labels, gradle_license_labels, pdfium, flutter_version):
+def sbom(version, pub_deps, pub_license_labels, gradle_license_labels, pdfium, tesseract, flutter_version):
     """Returns the CycloneDX document; raises ValueError on an unreviewed license."""
     problems = []
     components = []
@@ -136,6 +149,22 @@ def sbom(version, pub_deps, pub_license_labels, gradle_license_labels, pdfium, f
         }],
     })
 
+    commit, tesseract_version, models = tesseract
+    components.append({
+        "type": "library",
+        "bom-ref": "tesseract",
+        "name": "tesseract",
+        "version": tesseract_version,
+        "description": "Built from the Tesseract4Android source with Leptonica, libjpeg, "
+        "libpng, libc++ and cpufeatures, whose license texts are in the app's licenses "
+        f"screen; includes the tessdata_fast {models} models for Portuguese and English.",
+        "licenses": _license("Apache-2.0"),
+        "externalReferences": [{
+            "type": "vcs",
+            "url": f"https://github.com/adaptech-cz/Tesseract4Android/tree/{commit}",
+        }],
+    })
+
     if problems:
         raise ValueError("\n".join(problems))
     return {
@@ -178,6 +207,7 @@ def main():
             pub_licenses(),
             gradle_licenses(args.gradle_report, file_path(config["flutterRoot"])),
             pdfium_pin(),
+            tesseract_pin(),
             flutter_version,
         )
     except ValueError as error:

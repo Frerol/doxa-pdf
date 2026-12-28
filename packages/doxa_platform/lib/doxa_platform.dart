@@ -8,6 +8,7 @@ import 'library_folders.dart';
 import 'pdf_documents.dart';
 import 'pdf_printing.dart';
 import 'pdf_saves.dart';
+import 'text_recognition.dart';
 
 export 'dictionary_imports.dart';
 export 'document_files.dart';
@@ -16,6 +17,7 @@ export 'library_folders.dart';
 export 'pdf_documents.dart';
 export 'pdf_printing.dart';
 export 'pdf_saves.dart';
+export 'text_recognition.dart';
 
 class DoxaPlatform {
   PdfDocuments get pdfDocuments => DoxaPlatformPlatform.instance.pdfDocuments;
@@ -35,6 +37,9 @@ class DoxaPlatform {
 
   DownloadConditions get downloadConditions =>
       DoxaPlatformPlatform.instance.downloadConditions;
+
+  TextRecognition get textRecognition =>
+      DoxaPlatformPlatform.instance.textRecognition;
 
   Future<String?> getPlatformVersion() {
     return DoxaPlatformPlatform.instance.getPlatformVersion();

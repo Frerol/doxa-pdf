@@ -15,6 +15,7 @@ import 'package:doxa_pdf/features/settings/settings_page.dart';
 import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
 import 'package:doxa_pdf/src/app_version.dart';
 import 'package:doxa_pdf/src/doxa_app.dart';
+import 'package:doxa_pdf/src/doxa_theme.dart' show registerTesseractLicenses;
 import 'package:doxa_pdf/src/icons/tabler_icons.g.dart';
 import 'package:doxa_pdf/src/pdfium_licenses.dart';
 import 'package:flutter/foundation.dart';
@@ -265,6 +266,20 @@ void main() {
       await tester.pumpAndSettle();
       return settings;
     }
+
+    testWidgets('every Tesseract notice in the app is shown (ADR-0007)', (
+      tester,
+    ) async {
+      LicenseRegistry.reset();
+      addTearDown(LicenseRegistry.reset);
+      registerTesseractLicenses();
+      final entries = await tester.runAsync(
+        () => LicenseRegistry.licenses.toList(),
+      );
+      final files = Directory('assets/licenses/tesseract').listSync();
+      expect(files, isNotEmpty);
+      expect(entries, hasLength(files.length));
+    });
 
     testWidgets('About opens the bundled PDFium licenses (#55)', (
       tester,

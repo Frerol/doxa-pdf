@@ -55,8 +55,8 @@ Doxa PDF is a free (GPL-3.0-or-later) PDF reader **for studying** on Android, Wi
 | `packages/doxa_ink` | Pure Dart ink: pressure curve, arc smoothing, resampling, hit testing, lasso, partial erase, shape recognition | `dart test` |
 | `packages/doxa_engine` | `PdfEngine` on PDFium: engine isolate, priority queue with generation cancellation, render/edit instances, annotations, outline, note pages, saving, print copies, text, search; `FakePdfEngine` in `testing.dart` | `dart test` (needs PDFium) |
 | `packages/pdfium_ffi` | ffigen-generated PDFium bindings + `openPdfium()` loader | `dart test` (needs PDFium) |
-| `packages/doxa_platform` | Android plugin (pigeon): opening and saving through SAF, library folders, "Open with", printing, dictionary imports | `flutter test` |
-| `tools/` | `check.sh`, `fetch_pdfium.sh`, `pdfium.lock`, `fetch_corpus.sh`, `generate_corpus.py`, `build_dictionary.py` (dictionary packs), `build_dictionary_catalog.py` (their in-app catalogue), dependency license checks | `python3 -m unittest` |
+| `packages/doxa_platform` | Android plugin (pigeon): opening and saving through SAF, library folders, "Open with", printing, dictionary imports, text recognition with Tesseract | `flutter test` |
+| `tools/` | `check.sh`, `fetch_pdfium.sh`, `pdfium.lock`, `build_tesseract.sh`, `tesseract.lock`, `fetch_corpus.sh`, `generate_corpus.py`, `build_dictionary.py` (dictionary packs), `build_dictionary_catalog.py` (their in-app catalogue), dependency license checks | `python3 -m unittest` |
 | `test_corpus/` | Small license-cleared PDF fixtures, `MANIFEST` (source + license per file); large files fetched into git-ignored `external/` | used by `pdfium_ffi` tests |
 | `spike/*` branches | Throwaway prototypes (`ink_lab`, `annot_write`, `saf_lab`, `render_probe`, `render_lab`). **Reuse their code as a reference; never merge them** | — |
 
@@ -64,6 +64,8 @@ Doxa PDF is a free (GPL-3.0-or-later) PDF reader **for studying** on Android, Wi
 - Flutter via FVM (version pinned in `.fvmrc`): `export PATH="$HOME/fvm/default/bin:$PATH"` (or `.fvm/flutter_sdk/bin`). JDK 17: `export JAVA_HOME=$HOME/.local/share/jdk/17`.
   Android SDK: `export ANDROID_HOME=$HOME/Android/Sdk`, `adb` at `$ANDROID_HOME/platform-tools/adb`.
 - PDFium binaries are git-ignored: run `tools/fetch_pdfium.sh` (all), or `linux`/`android` only. The Android build fails early with a clear message if they are missing.
+- Tesseract is built from pinned source, for Android only: `tools/build_tesseract.sh arm64-v8a` for the tablet, or no argument for every ABI. Needs the NDK and
+  CMake (`sdkmanager 'cmake;3.22.1'`). Also git-ignored, with the same early failure.
 - **Reference device:** Galaxy Tab S10 FE (SM-X520), Android 16, 90 Hz, S Pen, usually on USB as serial `RXGL20545MJ`. Install and run with
   `cd app && flutter run --profile -d RXGL20545MJ` (use **profile** builds for any performance measurement, never debug). Read logs with `adb logcat -s flutter`.
   You cannot see the screen. Ask the maintainer to try things and describe what they see. Never take screenshots without asking.
@@ -112,7 +114,7 @@ cd packages/doxa_platform && dart run pigeon --input pigeon/messages.dart && dar
 - You MUST NOT name the commercial PDF reader that inspired Doxa anywhere (code, docs, commits, issues, PRs). Write "a commercial PDF reader" (checked by `tools/check_repo_rules.py`).
   The UI SHOULD resemble the leading commercial mobile readers in **layout and flows**, with an original identity (`docs/plan/05-ux-design.md` §8).
 - Significant decisions need an ADR (`docs/adr/0000-template.md`). Take the next free number in `docs/adr/`.
-- Do not edit generated files by hand (`pdfium_bindings.g.dart`, `messages.g.*`, `app/lib/l10n/gen/`), `tools/pdfium.lock`, accepted ADRs, or `LICENSE`.
+- Do not edit generated files by hand (`pdfium_bindings.g.dart`, `messages.g.*`, `app/lib/l10n/gen/`), `tools/pdfium.lock`, `tools/tesseract.lock`, accepted ADRs, or `LICENSE`.
 
 **Flutter 3.50**
 - Import `package:material_ui/material_ui.dart`, **not** `package:flutter/material.dart` (deprecated) (checked by `tools/check_repo_rules.py`).

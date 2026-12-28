@@ -240,6 +240,46 @@ abstract class DoxaPlatformPluginApi {
   bool isNetworkMetered();
 }
 
+/// A recognised word and its box, in pixels from the top left of the image.
+class PlatformOcrWord {
+  PlatformOcrWord(
+    this.text,
+    this.confidence,
+    this.left,
+    this.top,
+    this.width,
+    this.height,
+  );
+
+  String text;
+
+  /// From 0 to 100.
+  double confidence;
+  int left;
+  int top;
+  int width;
+  int height;
+}
+
+@HostApi()
+abstract class OcrApi {
+  /// Recognises Portuguese and English text in a packed 8-bit grayscale
+  /// image (FR-UTIL-001). [id] is higher in each call. Fails with `stopped`
+  /// or `failed`.
+  @asyncCallback
+  @TaskQueue(type: TaskQueueType.serialBackgroundThread)
+  List<PlatformOcrWord> recognise(
+    int id,
+    Uint8List pixels,
+    int width,
+    int height,
+  );
+
+  /// Ends the recognition [id], and any before it, even if it has not
+  /// started yet.
+  void stop(int id);
+}
+
 @FlutterApi()
 abstract class PdfIntentApi {
   @asyncCallback
