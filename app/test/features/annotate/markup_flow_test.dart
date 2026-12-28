@@ -1470,7 +1470,8 @@ void main() {
     // leaves no mark.
     await tapWith(tester, onScreen(400, 500), kind: PointerDeviceKind.stylus);
     expect(lassoMenu, findsNothing);
-    await dragOnView(tester, onScreen(60, 730), onScreen(260, 775));
+    // Downwards, so that the page, already at its top, stays in place.
+    await dragOnView(tester, onScreen(260, 775), onScreen(60, 730));
     expect(lassoMenu, findsNothing);
     expect(session.annotations.page(0), hasLength(1));
 
@@ -1479,6 +1480,35 @@ void main() {
     expect(lassoMenu, findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('tool-lasso')));
     await tester.pumpAndSettle();
+    expect(lassoMenu, findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('#424 with the select tool, a pen drag moves the page with the '
+      'pen and keeps the selection', (tester) async {
+    final (:session, :tools, :onScreen) = await openWithInk(tester);
+    tools.select(AnnotationTool.select);
+    await tester.pumpAndSettle();
+    await tapWith(
+      tester,
+      onScreen(150, 750) + const Offset(0, 6),
+      kind: PointerDeviceKind.stylus,
+    );
+    final lassoMenu = find.byKey(const ValueKey('lasso-menu'));
+    expect(lassoMenu, findsOneWidget);
+
+    final at = onScreen(300, 500);
+    final pen = await tester.startGesture(at, kind: PointerDeviceKind.stylus);
+    for (var i = 1; i <= 10; i++) {
+      await pen.moveBy(const Offset(0, -10));
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    // What was under the pen still is.
+    expect(onScreen(300, 500).dy, closeTo(at.dy - 100, 0.5));
+    await tester.pump(const Duration(seconds: 1));
+    await pen.up();
+    await tester.pumpAndSettle();
+    expect(session.annotations.page(0), hasLength(1));
     expect(lassoMenu, findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });

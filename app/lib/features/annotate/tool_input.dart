@@ -7,7 +7,7 @@ import '../reader/reader_view.dart';
 /// Sends the pointers on the page to the first of [inputs] that takes
 /// them: each tool kind has its own input (markup, pens…). A press on what
 /// a [GrabbingInput] has on the page goes to it first, whatever the tool.
-final class ToolInput implements GrabbingInput {
+final class ToolInput implements GrabbingInput, PanningInput {
   ToolInput(this.inputs);
 
   final List<PageInput> inputs;
@@ -21,6 +21,12 @@ final class ToolInput implements GrabbingInput {
   @override
   bool grabs(Offset position, PointerDeviceKind kind) =>
       _grabbing.any((i) => i.grabs(position, kind));
+
+  @override
+  bool get panning => switch (_current) {
+    final PanningInput input => input.panning,
+    _ => false,
+  };
 
   @override
   void letGo() {

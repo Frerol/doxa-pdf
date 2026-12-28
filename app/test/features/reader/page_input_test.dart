@@ -3,6 +3,7 @@
 import 'package:doxa_engine/doxa_engine.dart';
 import 'package:doxa_engine/testing.dart';
 import 'package:doxa_pdf/features/reader/reader_controller.dart';
+import 'package:doxa_pdf/features/reader/reader_geometry.dart';
 import 'package:doxa_pdf/features/reader/reader_view.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -88,6 +89,14 @@ Future<void> _drag(
   await _settle(tester);
 }
 
+/// Its press moves the page, as the select tool's drag does.
+final class _PanningInput extends _Input implements PanningInput {
+  _PanningInput() : super({PointerDeviceKind.stylus});
+
+  @override
+  bool get panning => true;
+}
+
 void main() {
   testWidgets('ADR-0006 a stylus that annotates never pans', (tester) async {
     final input = _Input({PointerDeviceKind.stylus});
@@ -96,6 +105,42 @@ void main() {
     await _drag(tester, PointerDeviceKind.stylus);
     expect(controller.offset, offset);
     expect(input.events, ['start stylus', 'update', 'end']);
+  });
+
+  testWidgets('#424 a stylus that moves the page turns pages as a finger does, '
+      'and never leaves the view between two', (tester) async {
+    final controller = await _show(tester, _PanningInput());
+    controller
+      ..setOptions(const ReaderOptions(mode: ReaderMode.singlePage))
+      ..fitPage();
+    await _settle(tester);
+    final start = controller.offset;
+
+    // Slow and short: back to the same page.
+    final slow = await tester.startGesture(
+      const Offset(200, 300),
+      kind: PointerDeviceKind.stylus,
+    );
+    await slow.moveBy(const Offset(-40, 0));
+    expect(controller.offset, isNot(start));
+    await slow.cancel();
+    await tester.pumpAndSettle();
+    expect(controller.offset, offsetMoreOrLessEquals(start, epsilon: 0.5));
+
+    // Quick: the next page, from less than half of the way.
+    final quick = await tester.startGesture(
+      const Offset(300, 300),
+      kind: PointerDeviceKind.stylus,
+    );
+    for (var i = 1; i <= 8; i++) {
+      await quick.moveBy(
+        const Offset(-15, 0),
+        timeStamp: Duration(milliseconds: 10 * i),
+      );
+    }
+    await quick.up(timeStamp: const Duration(milliseconds: 81));
+    await tester.pumpAndSettle();
+    expect(controller.currentPage, 1);
   });
 
   testWidgets('FR-INK-006 with stylus only, a finger pans and marks nothing', (
