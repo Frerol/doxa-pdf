@@ -225,7 +225,7 @@ sealed class Annotation {
 /// from [a]'s page, `page<old page>-annot<digits>`, follows to the new page;
 /// any other id, including a real `/NM` that looks similar, stays.
 Annotation onPage(Annotation a, int pageIndex) {
-  final id = _idOnPage(a.id, a.pageIndex, pageIndex);
+  final id = annotationIdOnPage(a.id, a.pageIndex, pageIndex);
   return switch (a) {
     TextMarkup a => TextMarkup(
       id: id,
@@ -341,7 +341,9 @@ Annotation onPage(Annotation a, int pageIndex) {
   };
 }
 
-String _idOnPage(String id, int fromPage, int toPage) {
+/// [id] of an annotation that goes from [fromPage] to [toPage]: only one
+/// made from its place changes (see [onPage]).
+String annotationIdOnPage(String id, int fromPage, int toPage) {
   if (fromPage == toPage) return id;
   final prefix = 'page$fromPage-annot';
   if (!id.startsWith(prefix)) return id;

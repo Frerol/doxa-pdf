@@ -69,7 +69,7 @@ final class ReaderController {
   ReaderController({
     required this.engine,
     required this.document,
-    required this.info,
+    required DocumentInfo info,
     BitmapDecoder decoder = decodeBitmap,
     InkRasterizer inkRasterizer = rasterizeInk,
     int cacheBudgetBytes = 160 << 20,
@@ -78,7 +78,8 @@ final class ReaderController {
     FitMode fitMode = FitMode.page,
     bool zoomOutPastFit = false,
     TextBoxFonts? textBoxFonts,
-  }) : _decode = decoder,
+  }) : _info = info, // ignore: prefer_initializing_formals
+       _decode = decoder,
        _rasterizeInk = inkRasterizer,
        _options = options, // ignore: prefer_initializing_formals
        _initial = initialPosition,
@@ -97,7 +98,10 @@ final class ReaderController {
 
   final PdfEngine engine;
   final DocumentHandle document;
-  final DocumentInfo info;
+  DocumentInfo _info;
+
+  /// The pages as they are now: [changePages] replaces it.
+  DocumentInfo get info => _info;
   final TileCache cache;
   final BitmapDecoder _decode;
 
@@ -566,9 +570,83 @@ final class ReaderController {
   }
 
   /// Crop box and rotation of [page], loaded once.
-  Future<PageDetails> pageDetails(int page) => _details[page] ??= engine
-      .pageDetails(document, page)
-      .then((details) => _resolvedDetails[page] = details);
+  Future<PageDetails> pageDetails(int page) => _details[page] ??= () async {
+    final epoch = _pagesEpoch;
+    final details = await engine.pageDetails(document, page);
+    if (epoch == _pagesEpoch) _resolvedDetails[page] = details;
+    return details;
+  }();
+
+  /// Counts page changes: details asked for before one are for old indexes.
+  int _pagesEpoch = 0;
+
+  /// Notifies when pages were inserted or removed.
+  Listenable get pagesChanged => _pagesChanged;
+  final _pagesChanged = ValueNotifier<int>(0);
+
+  /// Shows the document with other pages (FR-NOTE-005): [info] describes
+  /// them, and [shift] gives where each old page is now, or null if it is
+  /// gone. The reading position and the jump history follow their pages;
+  /// whatever else was kept by page is asked for again.
+  void changePages(DocumentInfo info, int? Function(int page) shift) {
+    if (_disposed) return;
+    final here = _anchor();
+    _Anchor moved(_Anchor anchor) {
+      var page = anchor.page;
+      while (page > 0 && shift(page) == null) {
+        page--;
+      }
+      return (page: shift(page) ?? 0, x: anchor.x, y: anchor.y);
+    }
+
+    _info = info;
+    _pagesEpoch++;
+    _details.clear();
+    _resolvedDetails.clear();
+    _links.clear();
+    _layers.clear();
+    _hidden.clear();
+    _inkBounds.clear();
+    _inkVersions.clear();
+    _inkTried.clear();
+    for (final marks in [_back, _forward]) {
+      final kept = [
+        for (final mark in marks)
+          if (shift(mark.anchor.page) != null)
+            (anchor: moved(mark.anchor), zoom: mark.zoom),
+      ];
+      marks
+        ..clear()
+        ..addAll(kept);
+    }
+    if (_initial case final initial?) {
+      final anchor = moved((page: initial.page, x: initial.x, y: initial.y));
+      _initial = (
+        page: anchor.page,
+        x: anchor.x,
+        y: anchor.y,
+        zoom: initial.zoom,
+      );
+    }
+    // Renders under way are of the old pages.
+    _firstRenderGeneration = ++_generation;
+    engine.setGeneration(document, _generation);
+    _pending.clear();
+    _loadedAhead.clear();
+    cache.clear();
+    if (_layout != null) {
+      _relayout();
+      if (here != null) _restore(moved(here));
+      _changed();
+    }
+    history.value++;
+    _pagesChanged.value++;
+    annotationsChanged.value++;
+    if (_loadingAll != null) {
+      _loadingAll = null;
+      unawaited(loadAllAnnotations());
+    }
+  }
 
   /// [rect] of [page] (PDF user space) in document units, or null until the
   /// page's details have loaded.
@@ -1580,5 +1658,6 @@ final class ReaderController {
     lassoOverlay.dispose();
     page.dispose();
     history.dispose();
+    _pagesChanged.dispose();
   }
 }

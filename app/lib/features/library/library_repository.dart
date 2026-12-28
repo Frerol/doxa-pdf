@@ -662,6 +662,25 @@ extension AnnotationJournalRepository on LibraryRepository {
     )..where((s) => s.documentId.equals(id))).go();
   });
 
+  /// Forgets the unsaved changes of [id]. Where they had moved pages, the
+  /// bookmarks and the reading position go back to the file's own pages, and
+  /// the result says where each page went (FR-NOTE-005).
+  Future<int? Function(int page)?> discardChanges(int id) =>
+      _db.transaction(() async {
+        final session = await journalFor(id);
+        if (session == null) return null;
+        final undo = [
+          for (final command in (await journalCommands(session)).reversed)
+            if (movesPages(command)) command.inverse(),
+        ];
+        await discardJournal(id);
+        if (undo.isEmpty) return null;
+        final group = CommandGroup(undo);
+        int? shift(int page) => shiftPage(group, page);
+        await shiftPages(id, shift);
+        return shift;
+      });
+
   /// The library document [id], or null when it is gone.
   Future<LibraryDocument?> documentById(int id) async {
     final row = await (_db.select(
@@ -673,8 +692,10 @@ extension AnnotationJournalRepository on LibraryRepository {
   /// The file of [id] holds its kept original again (FR-SAVE-006): it
   /// takes the original's [identity], and changes logged for the replaced
   /// version are dropped.
-  Future<void> restoredOriginal(int id, String identity) =>
-      completeAnnotationSave(id, identity);
+  Future<void> restoredOriginal(int id, String identity) async {
+    await discardChanges(id);
+    await completeAnnotationSave(id, identity);
+  }
 
   Future<void> completeAnnotationSave(int id, String identity) =>
       _db.transaction(() async {

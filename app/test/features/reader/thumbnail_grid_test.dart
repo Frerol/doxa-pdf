@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import 'dart:async';
+
+import 'package:doxa_core/doxa_core.dart';
+import 'package:doxa_engine/doxa_engine.dart';
+import 'package:doxa_engine/testing.dart';
+import 'package:doxa_pdf/features/reader/reader_controller.dart';
+import 'package:doxa_pdf/features/reader/thumbnail_grid.dart';
+import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'test_images.dart';
+
+Future<ReaderController> showGrid(
+  WidgetTester tester, {
+  Future<void> Function(int, NotePageStyle)? insert,
+  Listenable? pagesChanged,
+  bool showStyles = true,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(360, 850);
+  addTearDown(tester.view.reset);
+  final engine = FakePdfEngine({
+    'book.pdf': const FakeDocument(
+      pages: [
+        FakePage(label: 'i'),
+        FakePage(label: 'ii'),
+        FakePage(label: 'iii'),
+      ],
+    ),
+  });
+  final opened =
+      await engine.open(const FileSource('book.pdf')) as DocumentOpened;
+  final decoder = await FakeDecoder.create(tester);
+  final controller = ReaderController(
+    engine: engine,
+    document: opened.handle,
+    info: opened.info,
+    decoder: decoder.call,
+  )..resize(const Size(360, 600), 1);
+  addTearDown(controller.dispose);
+  await tester.pumpWidget(
+    MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      home: ThumbnailGrid(
+        controller: controller,
+        insertingNotePages: showStyles,
+        onInsertNotePage: insert,
+        pagesChanged: pagesChanged,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return controller;
+}
+
+Rect cell(WidgetTester tester, String label) => tester.getRect(
+  find.ancestor(of: find.text(label), matching: find.byType(InkWell)),
+);
+
+Future<void> drop(
+  WidgetTester tester,
+  Offset target, {
+  PointerDeviceKind kind = PointerDeviceKind.touch,
+  String style = 'Blank',
+}) async {
+  final gesture = await tester.startGesture(
+    tester.getCenter(find.text(style)),
+    kind: kind,
+  );
+  await gesture.moveBy(const Offset(0, 24));
+  await tester.pump();
+  await gesture.moveTo(target);
+  await tester.pump();
+  await gesture.up();
+  await tester.pump();
+}
+
+void main() {
+  group('note page insertion (FR-NOTE-005)', () {
+    testWidgets('styles and action are hidden on a read-only document', (
+      tester,
+    ) async {
+      await showGrid(tester);
+      expect(find.byTooltip('Insert note page'), findsNothing);
+      expect(find.text('Blank'), findsNothing);
+    });
+
+    testWidgets('drops use thumbnail halves across a two-column row break', (
+      tester,
+    ) async {
+      final calls = <(int, NotePageStyle)>[];
+      await showGrid(
+        tester,
+        insert: (index, style) async {
+          calls.add((index, style));
+        },
+      );
+      final first = cell(tester, 'i');
+      final second = cell(tester, 'ii');
+      final third = cell(tester, 'iii');
+      expect(second.top, first.top);
+      expect(third.left, first.left);
+      expect(third.top, greaterThan(second.top));
+
+      const side = Offset(24, 0);
+      await drop(tester, first.center - side);
+      await drop(tester, second.center - side, kind: PointerDeviceKind.stylus);
+      await drop(tester, second.center + side, kind: PointerDeviceKind.mouse);
+      await drop(tester, third.center - side);
+      await drop(tester, Offset(second.center.dx, third.center.dy));
+      expect(calls, [
+        (0, NotePageStyle.blank),
+        (1, NotePageStyle.blank),
+        (2, NotePageStyle.blank),
+        (2, NotePageStyle.blank),
+        (3, NotePageStyle.blank),
+      ]);
+    });
+
+    testWidgets('holding a drag at the bottom scrolls the grid', (
+      tester,
+    ) async {
+      final calls = <int>[];
+      await showGrid(tester, insert: (index, _) async => calls.add(index));
+      tester.view.physicalSize = const Size(360, 420);
+      await tester.pumpAndSettle();
+      final firstTop = cell(tester, 'i').top;
+      final grid = tester.getRect(find.byType(GridView));
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Blank')),
+      );
+      await gesture.moveTo(
+        Offset(cell(tester, 'i').center.dx, grid.bottom - 2),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 160));
+      expect(cell(tester, 'i').top, lessThan(firstTop));
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+    });
+
+    testWidgets('a horizontal swipe reveals styles at large text sizes', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final calls = <(int, NotePageStyle)>[];
+      await showGrid(
+        tester,
+        insert: (index, style) async {
+          calls.add((index, style));
+        },
+      );
+      final strip = find.byType(SingleChildScrollView);
+      final dotted = find.text('Dotted');
+      final before = tester.getCenter(dotted).dx;
+      final stripBounds = tester.getRect(strip);
+      await tester.dragFrom(
+        Offset(stripBounds.right - 12, stripBounds.center.dy),
+        const Offset(-290, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(dotted).dx, lessThan(before));
+      expect(calls, isEmpty);
+      await tester.tap(dotted);
+      await tester.pumpAndSettle();
+      expect(calls, [(1, NotePageStyle.dotted)]);
+    });
+
+    testWidgets('a drag released outside the grid does not insert', (
+      tester,
+    ) async {
+      final calls = <int>[];
+      await showGrid(tester, insert: (index, _) async => calls.add(index));
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Blank')),
+      );
+      await gesture.moveTo(cell(tester, 'i').center);
+      await tester.pump();
+      await gesture.moveTo(
+        tester.getCenter(find.byTooltip('Insert note page')),
+      );
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      expect(calls, isEmpty);
+    });
+
+    testWidgets(
+      'the action opens the strip and tapping inserts after current',
+      (tester) async {
+        final calls = <(int, NotePageStyle)>[];
+        final controller = await showGrid(
+          tester,
+          showStyles: false,
+          insert: (index, style) async {
+            calls.add((index, style));
+          },
+        );
+        expect(find.text('Ruled'), findsNothing);
+        controller.goToPage(1);
+        await tester.tap(find.byTooltip('Insert note page'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ruled'));
+        await tester.pumpAndSettle();
+        expect(calls, [(1, NotePageStyle.ruled)]);
+      },
+    );
+
+    testWidgets('a second drop and a tap are ignored while insertion runs', (
+      tester,
+    ) async {
+      final pending = Completer<void>();
+      final calls = <int>[];
+      await showGrid(
+        tester,
+        insert: (index, _) {
+          calls.add(index);
+          return pending.future;
+        },
+      );
+      await drop(tester, cell(tester, 'i').center - const Offset(24, 0));
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      await drop(tester, cell(tester, 'ii').center);
+      await tester.tap(find.text('Ruled'));
+      await tester.pump();
+      expect(calls, [0]);
+      pending.completeError(StateError('Insertion failed'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      await tester.tap(find.text('Ruled'));
+      await tester.pumpAndSettle();
+      expect(calls, [0, 1]);
+    });
+
+    testWidgets(
+      'page changes move the current mark and the tap insertion point',
+      (tester) async {
+        final changed = ChangeNotifier();
+        addTearDown(changed.dispose);
+        final calls = <int>[];
+        final controller = await showGrid(
+          tester,
+          pagesChanged: changed,
+          insert: (index, _) async => calls.add(index),
+        );
+        // The controller's document info is fixed in this worktree. Move the
+        // labelled page within the fake document's slots to exercise tracking.
+        controller.info.pageLabels.setAll(0, ['ii', 'i', 'iii']);
+        changed.notifyListeners();
+        await tester.pump();
+        final original = tester.widget<Text>(find.text('i'));
+        final other = tester.widget<Text>(find.text('ii'));
+        final primary = Theme.of(tester.element(find.text('i')))
+            .colorScheme
+            .primary;
+        expect(original.style?.color, primary);
+        expect(other.style?.color, isNot(primary));
+        expect(
+          find.text('Drag a page into place, or tap to add it after page i'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Blank'));
+        await tester.pumpAndSettle();
+        expect(calls, [2]);
+      },
+    );
+  });
+}

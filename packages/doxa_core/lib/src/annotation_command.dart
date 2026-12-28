@@ -45,7 +45,7 @@ final class AnnotationStore {
         break;
       case CommandGroup(:final commands):
         // A page command moves the annotations of any page.
-        final all = _hasPageCommand(command);
+        final all = movesPages(command);
         final before = {
           for (final page in all ? _pages.keys : command.pageIndexes)
             page: _pages[page] == null ? null : {..._pages[page]!},
@@ -242,11 +242,31 @@ List<Annotation> lockedEdits(AnnotationCommand command) => switch (command) {
   RemovePages() => const [],
 };
 
-bool _hasPageCommand(AnnotationCommand command) => switch (command) {
-  InsertPages() || RemovePages() => true,
-  CommandGroup(:final commands) => commands.any(_hasPageCommand),
-  ReorderAnnotations() || SetOutline() || _ChangeCommand() => false,
-};
+/// The commands of [command] that are not groups, in order.
+Iterable<AnnotationCommand> commandSteps(AnnotationCommand command) =>
+    switch (command) {
+      CommandGroup(:final commands) => commands.expand(commandSteps),
+      _ => [command],
+    };
+
+/// Whether [command] inserts or removes pages, so that page indexes differ
+/// before and after it.
+bool movesPages(AnnotationCommand command) =>
+    commandSteps(command).any((c) => c is InsertPages || c is RemovePages);
+
+/// Where the old page [page] is after [command], or null if it is removed.
+int? shiftPage(AnnotationCommand command, int page) {
+  int? at = page;
+  for (final step in commandSteps(command)) {
+    if (at == null) return null;
+    at = switch (step) {
+      InsertPages() => step.shiftPage(at),
+      RemovePages() => step.shiftPage(at),
+      _ => at,
+    };
+  }
+  return at;
+}
 
 /// Whether [after] is [before] with other flags (and a new date).
 bool _onlyFlags(Annotation before, Annotation? after) {

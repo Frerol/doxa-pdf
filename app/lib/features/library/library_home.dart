@@ -624,7 +624,7 @@ class _LibraryHomeState extends State<LibraryHome> {
     );
     if (!mounted) return;
     try {
-      if (locate == false) await library!.discardJournal(documentId);
+      if (locate == false) await library!.discardChanges(documentId);
       if (locate == true && documents != null) {
         final pdf = await documents.pickPdf();
         if (pdf != null) {

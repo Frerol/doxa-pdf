@@ -77,7 +77,15 @@ class _ObservedEngine implements PdfEngine {
     DocumentHandle document,
     int index,
     List<NotePage> pages,
-  ) => fake.insertPages(document, index, pages);
+  ) {
+    if (refusePages) {
+      throw const PdfEngineException(
+        EngineErrorKind.unsupportedEdit,
+        'Encrypted page labels',
+      );
+    }
+    return fake.insertPages(document, index, pages);
+  }
 
   @override
   Future<DocumentInfo> deletePages(
@@ -97,6 +105,7 @@ class _ObservedEngine implements PdfEngine {
   List<Annotation> Function(List<Annotation>)? normalize;
   Future<SaveResult> Function(String)? saveFile;
   bool encrypted = false;
+  bool refusePages = false;
 
   @override
   Future<List<OutlineNode>> outline(DocumentHandle document) =>
@@ -171,6 +180,8 @@ Future<AnnotationSession> _session(
   String? cache,
   bool Function(SaveRefusal)? onSaveRefused,
   void Function()? onOutlineRefused,
+  void Function(DocumentInfo, int? Function(int))? onPagesChanged,
+  void Function(Object)? onError,
 }) async {
   final opened = await engine.fake.open(_source) as DocumentOpened;
   final session = AnnotationSession(
@@ -185,7 +196,7 @@ Future<AnnotationSession> _session(
     pageCount: opened.info.pageCount,
     annotations: DocumentAnnotations(engine, opened.handle),
     reloadPage: (_) {},
-    onError: (_) {},
+    onError: onError ?? (_) {},
     autosave: autosave,
     startTimer: startTimer,
     backups: backups,
@@ -206,6 +217,7 @@ Future<AnnotationSession> _session(
     cacheDirectory: cache == null ? null : () async => cache,
     onSaveRefused: onSaveRefused,
     onOutlineRefused: onOutlineRefused,
+    onPagesChanged: onPagesChanged,
   );
   if (watchFile) await session.watchFile();
   await session.preparePage(0);
@@ -277,6 +289,152 @@ void main() {
     OutlineNode(title: 'First', target: GoToTarget(PdfDestination(0, y: 30))),
     OutlineNode(title: 'Second'),
   ];
+
+  group('FR-NOTE-005 note pages', () {
+    final note = NotePage(width: 300, height: 400, style: NotePageStyle.ruled);
+    TextMarkup on(int page, String id) => TextMarkup(
+      id: id,
+      pageIndex: page,
+      kind: MarkupKind.highlight,
+      quads: [PdfQuad.fromRect(const PdfRect(10, 10, 20, 20))],
+      byDoxa: true,
+    );
+    _ObservedEngine book({int pages = 2}) => _ObservedEngine(
+      FakePdfEngine({
+        _source.path: FakeDocument(
+          pages: [for (var i = 0; i < pages; i++) const FakePage()],
+          outline: const [
+            OutlineNode(title: 'End', target: GoToTarget(PdfDestination(1))),
+          ],
+        ),
+      }),
+    );
+    Future<List<int>> bookmarks(LibraryDocument row) async => [
+      for (final b in await library.watchBookmarks(row.id).first) b.pageIndex,
+    ];
+
+    test('an inserted page moves everything after it, and undo puts it '
+        'back', () async {
+      final row = await _record(library, _source.path);
+      await library.addBookmark(row.id, 1);
+      final engine = book();
+      final counts = <int>[];
+      final session = await _session(
+        library,
+        row,
+        engine,
+        path: _source.path,
+        onPagesChanged: (info, _) => counts.add(info.pageCount),
+      );
+      await session.loadOutline();
+      final mark = on(1, DoxaMarker.newId());
+      await session.apply(AddAnnotations([mark]));
+
+      await session.insertNotePages(1, [note]);
+      expect(session.pageCount, 3);
+      expect(session.annotations.page(1), isEmpty);
+      expect(session.annotations.page(2).keys, [mark.id]);
+      expect(session.outline.value!.single.target!.page, 2);
+      expect(await bookmarks(row), [2]);
+      expect(
+        (await engine.annotations(session.document, 2)).single.id,
+        mark.id,
+      );
+
+      // The new page takes annotations, and edits on moved pages reach the
+      // engine's page.
+      final written = on(1, DoxaMarker.newId());
+      await session.apply(AddAnnotations([written]));
+      expect(await engine.annotations(session.document, 1), hasLength(1));
+
+      await session.undo();
+      await session.undo();
+      expect(session.pageCount, 2);
+      expect(session.annotations.page(1).keys, [mark.id]);
+      expect(session.outline.value!.single.target!.page, 1);
+      expect(await bookmarks(row), [1]);
+      await session.undo();
+      expect(await engine.annotations(session.document, 1), isEmpty);
+      expect(session.hasUnsavedChanges, isFalse);
+      expect(await library.journalFor(row.id), isNull);
+
+      await session.redo();
+      await session.redo();
+      await session.redo();
+      expect(counts, [3, 2, 3]);
+      expect(session.annotations.page(1).keys, [written.id]);
+      expect(session.annotations.page(2).keys, [mark.id]);
+      expect(await bookmarks(row), [2]);
+    });
+
+    test('unsaved pages come back with what was written on and around '
+        'them', () async {
+      final row = await _record(library, _source.path);
+      await library.addBookmark(row.id, 1);
+      final before = await _session(library, row, book(), path: _source.path);
+      final (early, written, late) = (
+        on(1, DoxaMarker.newId()),
+        on(1, DoxaMarker.newId()),
+        on(2, DoxaMarker.newId()),
+      );
+      await before.apply(AddAnnotations([early]));
+      await before.insertNotePages(1, [note]);
+      await before.apply(AddAnnotations([written]));
+      await before.apply(AddAnnotations([late]));
+
+      final engine = book();
+      final after = await _session(library, row, engine, path: _source.path);
+      expect(await after.restore((await library.journalFor(row.id))!), 0);
+      expect(after.pageCount, 3);
+      expect(after.annotations.page(1).keys, [written.id]);
+      expect(after.annotations.page(2).keys, [early.id, late.id]);
+      expect(await engine.annotations(after.document, 1), hasLength(1));
+      expect(await engine.annotations(after.document, 2), hasLength(2));
+      expect(await bookmarks(row), [2]);
+
+      // Restoring is one step, and leaves the file as it was.
+      await after.undo();
+      expect(after.pageCount, 2);
+      expect(await engine.annotations(after.document, 1), isEmpty);
+      expect(await bookmarks(row), [1]);
+    });
+
+    test('giving up unsaved pages puts the bookmarks back', () async {
+      final row = await _record(library, _source.path);
+      await library.addBookmark(row.id, 1);
+      final session = await _session(library, row, book(), path: _source.path);
+      await session.insertNotePages(0, [note]);
+      expect(await bookmarks(row), [2]);
+      await session.discard();
+      expect(await bookmarks(row), [1]);
+      // The reader still shows the pages until it closes.
+      expect(session.libraryPage(2), 1);
+      await session.discard();
+      expect(session.libraryPage(2), 1);
+      expect(await bookmarks(row), [1]);
+    });
+
+    test('a page the engine refuses changes nothing', () async {
+      final row = await _record(library, _source.path);
+      final engine = _ObservedEngine(
+        FakePdfEngine({
+          _source.path: const FakeDocument(pages: [FakePage()]),
+        }),
+      )..refusePages = true;
+      final session = await _session(library, row, engine, path: _source.path);
+      await expectLater(
+        session.insertNotePages(1, [note]),
+        throwsA(isA<PdfEngineException>()),
+      );
+      expect(session.pageCount, 1);
+      expect(session.canUndo, isFalse);
+      expect(session.changingPages.value, isFalse);
+      expect(await library.journalFor(row.id), isNull);
+      // Editing goes on.
+      await session.apply(AddAnnotations([_highlight(DoxaMarker.newId())]));
+      expect(session.canUndo, isTrue);
+    });
+  });
 
   test(
     'FR-BOOK-003 undo and redo sync the outline and settle at the file',

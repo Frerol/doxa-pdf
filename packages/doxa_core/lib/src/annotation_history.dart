@@ -39,7 +39,7 @@ final class AnnotationHistory {
       _savedRevision != _revision || (_group?.any(_tracks) ?? false);
 
   bool _tracks(AnnotationCommand command) =>
-      trackOutline || command.pageIndexes.isNotEmpty;
+      trackOutline || command.pageIndexes.isNotEmpty || movesPages(command);
 
   /// Records [command], already applied, as a new step, or as part of the
   /// open group. It clears redo.
