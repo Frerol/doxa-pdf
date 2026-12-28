@@ -349,15 +349,17 @@ void main() {
     expect(dir.listSync().map((entry) => entry.path), [output]);
   });
 
-  test('the current save and the print copy both retain PDF encryption', () {
+  test('the print copy of an encrypted document opens without a password, '
+      'and a save stays encrypted', () {
     open(1, source('encrypted'), password: 'study');
+    final text = backend.pageText(1, 0).text;
+    expect(text, isNotEmpty);
     expect(printCopy(), isA<Saved>());
+    open(2, output);
+    expect(backend.pageText(2, 0).text, text);
+
     final saved = '${dir.path}/editable.pdf';
     expect(backend.save(1, saved), isA<Saved>());
-    for (final path in [output, saved]) {
-      expect(backend.open(2, FileSource(path), null), isA<PasswordRequired>());
-      open(2, path, password: 'study');
-      backend.close(2);
-    }
+    expect(backend.open(3, FileSource(saved), null), isA<PasswordRequired>());
   });
 }

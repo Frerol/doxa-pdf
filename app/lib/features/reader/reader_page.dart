@@ -46,6 +46,7 @@ import '../settings/settings_page.dart';
 import 'annotation_export_sheet.dart';
 import 'annotation_session.dart';
 import 'color_mode.dart';
+import 'document_print.dart';
 import 'frame_probe.dart';
 import 'navigation_panel.dart';
 import 'reader_bookmarks.dart';
@@ -1178,6 +1179,51 @@ class _ReaderPageState extends State<ReaderPage> {
         }
       case ReaderSaveAction.exportAnnotations:
         _exportAnnotations(session);
+      case ReaderSaveAction.print:
+        await _print(session);
+    }
+  }
+
+  bool _printing = false;
+
+  /// Prepares a copy and opens the system's print dialog (FR-SAVE-007).
+  Future<void> _print(AnnotationSession session) async {
+    final cache = session.cacheDirectory;
+    if (cache == null || _printing) return;
+    final annotations = await askPrintAnnotations(context);
+    if (annotations == null || !mounted || _printing) return;
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    _printing = true;
+    final preparing = messenger.showSnackBar(
+      SnackBar(
+        content: Text(l10n.printPreparing),
+        duration: const Duration(minutes: 10),
+      ),
+    );
+    var shown = true;
+    unawaited(preparing.closed.then((_) => shown = false));
+    void hide() {
+      if (shown) preparing.close();
+    }
+
+    try {
+      await printDocument(
+        session,
+        printing: DoxaPlatform().pdfPrinting,
+        cache: await cache(),
+        annotations: annotations,
+        stillOpen: () => mounted,
+      );
+      hide();
+    } on Object catch (error) {
+      debugPrint('Doxa: cannot print: $error');
+      hide();
+      if (mounted) {
+        messenger.showSnackBar(SnackBar(content: Text(l10n.printFailed)));
+      }
+    } finally {
+      _printing = false;
     }
   }
 
@@ -1479,6 +1525,7 @@ class _ReaderPageState extends State<ReaderPage> {
             hasUnsavedChanges: () => session.hasUnsavedChanges,
             canSaveCopy: session.saf != null,
             canExport: session.saf != null && session.cacheDirectory != null,
+            canPrint: session.cacheDirectory != null,
             onAction: (action) => unawaited(_onSaveAction(session, action)),
           );
     final actions = <Widget>[

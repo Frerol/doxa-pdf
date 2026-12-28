@@ -633,12 +633,12 @@ String saveRefusalText(AppLocalizations l10n, SaveRefusal refusal) =>
     };
 
 /// What the reader's ⋮ menu does with the document's annotations (#279).
-enum ReaderSaveAction { save, saveCopy, autosave, exportAnnotations }
+enum ReaderSaveAction { save, saveCopy, autosave, exportAnnotations, print }
 
 /// The reader's save controls (FR-SAVE-001, FR-SAVE-005, #279): a Save
 /// button while changes wait for a save by hand, and the ⋮ menu with
-/// Save, Save a copy, this document's autosave switch and Export
-/// annotations (FR-ANNO-005).
+/// Save, Save a copy, this document's autosave switch, Export annotations
+/// (FR-ANNO-005) and Print (FR-SAVE-007).
 class ReaderSaveActions extends StatelessWidget {
   const ReaderSaveActions({
     super.key,
@@ -648,6 +648,7 @@ class ReaderSaveActions extends StatelessWidget {
     required this.canSaveCopy,
     required this.onAction,
     this.canExport = false,
+    this.canPrint = false,
   });
 
   /// Notifies when [autosave] or [hasUnsavedChanges] may have changed.
@@ -656,6 +657,7 @@ class ReaderSaveActions extends StatelessWidget {
   final bool Function() hasUnsavedChanges;
   final bool canSaveCopy;
   final bool canExport;
+  final bool canPrint;
   final void Function(ReaderSaveAction action) onAction;
 
   @override
@@ -697,13 +699,17 @@ class ReaderSaveActions extends StatelessWidget {
                   checked: on,
                   child: Text(l10n.annotationAutosave),
                 ),
-                if (canExport) ...[
-                  const PopupMenuDivider(),
+                if (canExport || canPrint) const PopupMenuDivider(),
+                if (canExport)
                   PopupMenuItem(
                     value: ReaderSaveAction.exportAnnotations,
                     child: Text('${l10n.exportAnnotations}…'),
                   ),
-                ],
+                if (canPrint)
+                  PopupMenuItem(
+                    value: ReaderSaveAction.print,
+                    child: Text('${l10n.print}…'),
+                  ),
               ],
             ),
           ],

@@ -100,7 +100,8 @@ abstract interface class PdfEngine {
   /// (FR-SAVE-007). With [annotations] they are page content, so every
   /// printer draws them; without, only the content and the form values are
   /// left. The document itself does not change. The copy of an encrypted
-  /// document is encrypted too.
+  /// document is not encrypted, because the system's print dialog could not
+  /// open it: keep it in private storage and delete it after printing.
   Future<SaveResult> writePrintCopy(
     DocumentHandle document,
     String path, {

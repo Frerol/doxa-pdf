@@ -530,7 +530,6 @@ final class PdfiumBackend implements EngineBackend {
       saver,
       copy.doc,
       path,
-      document.password,
       annotations,
       () => copy.buffer?.free(),
     );
