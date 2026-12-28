@@ -38,6 +38,8 @@ final class DocumentSaver {
     required Iterable<int> changedPages,
     bool Function(Pointer<fpdf_document_t__>)? verifyOutline,
     bool removeSecurity = false,
+    int Function(File)? finishWrite,
+    bool Function(Pointer<fpdf_document_t__>)? verifyOcr,
     int? expectedPageCount,
     bool Function(Pointer<fpdf_document_t__>)? verifyLabels,
   }) {
@@ -50,7 +52,8 @@ final class DocumentSaver {
       final int bytes;
       try {
         fault?.call(SaveStep.write);
-        bytes = _write(edit, temp, removeSecurity: removeSecurity);
+        final written = _write(edit, temp, removeSecurity: removeSecurity);
+        bytes = finishWrite?.call(temp) ?? written;
       } on FileSystemException catch (error) {
         return SaveFailed(
           _isNoSpace(error) ? SaveFailure.noSpace : SaveFailure.writeFailed,
@@ -70,6 +73,7 @@ final class DocumentSaver {
           verifyOutline,
           expectedPageCount,
           verifyLabels,
+          verifyOcr,
         );
         if (problem != null) {
           return SaveFailed(SaveFailure.verifyFailed, problem);
@@ -159,6 +163,7 @@ final class DocumentSaver {
     bool Function(Pointer<fpdf_document_t__>)? verifyOutline,
     int? expectedPageCount,
     bool Function(Pointer<fpdf_document_t__>)? verifyLabels,
+    bool Function(Pointer<fpdf_document_t__>)? verifyOcr,
   ) {
     final nativePath = path.toNativeUtf8().cast<Char>();
     final pass = password?.toNativeUtf8().cast<Char>() ?? nullptr.cast<Char>();
@@ -192,6 +197,9 @@ final class DocumentSaver {
       }
       if (verifyLabels != null && !verifyLabels(copy)) {
         return 'The saved file has different page labels';
+      }
+      if (verifyOcr != null && !verifyOcr(copy)) {
+        return 'The saved file has different recognised text';
       }
       return null;
     } on PdfEngineException catch (error) {

@@ -109,6 +109,91 @@ final class PdfiumEngine implements PdfEngine {
   ) => _query<List<Annotation>>(QueryKind.annotations, document, pageIndex);
 
   @override
+  Future<OcrRenderResult> renderForOcr(
+    DocumentHandle document,
+    int pageIndex, {
+    CancelToken? cancel,
+  }) async {
+    final result = await _ocr(
+      document,
+      OcrOperation.render,
+      pageIndex: pageIndex,
+      cancel: cancel,
+    );
+    if (result case RenderedPixels(:final width, :final height, :final data)) {
+      return OcrRaster(width, height, data.materialize().asUint8List());
+    }
+    return result as RenderSkipped;
+  }
+
+  @override
+  Future<OcrPageStatus> classifyOcrPage(
+    DocumentHandle document,
+    int pageIndex,
+  ) async =>
+      await _ocr(document, OcrOperation.classify, pageIndex: pageIndex)
+          as OcrPageStatus;
+
+  @override
+  Future<int> writeOcr(
+    DocumentHandle document,
+    List<OcrPage> pages,
+    Uint8List fontBytes, {
+    bool replaceInvisible = false,
+  }) async => await _ocr(
+    document,
+    OcrOperation.write,
+    pages: pages,
+    fontBytes: fontBytes,
+    replaceInvisible: replaceInvisible,
+  ) as int;
+
+  @override
+  Future<int> removeOcr(DocumentHandle document) async =>
+      await _ocr(document, OcrOperation.remove) as int;
+
+  @override
+  Future<bool?> hasOcr(DocumentHandle document, {CancelToken? cancel}) async {
+    final result = await _ocr(document, OcrOperation.hasText, cancel: cancel);
+    return result is RenderSkipped ? null : result as bool;
+  }
+
+  Future<Object?> _ocr(
+    DocumentHandle document,
+    OcrOperation operation, {
+    int? pageIndex,
+    List<OcrPage> pages = const [],
+    Uint8List? fontBytes,
+    bool replaceInvisible = false,
+    CancelToken? cancel,
+  }) async {
+    if (cancel?.isCancelled ?? false) {
+      return const RenderSkipped(SkipReason.cancelled);
+    }
+    final id = _nextId++;
+    final result = _request(
+      id,
+      OcrCommand(
+        id,
+        document.id,
+        operation,
+        pageIndex: pageIndex,
+        pages: pages,
+        fontBytes: fontBytes,
+        replaceInvisible: replaceInvisible,
+      ),
+    );
+    final removeListener = cancel?.onCancel(() {
+      if (_pending.containsKey(id)) _send(CancelCommand(id));
+    });
+    try {
+      return await result;
+    } finally {
+      removeListener?.call();
+    }
+  }
+
+  @override
   Future<void> addFont(String family, Uint8List bytes) async {
     final id = _nextId++;
     await _request(id, AddFontCommand(id, family, bytes));

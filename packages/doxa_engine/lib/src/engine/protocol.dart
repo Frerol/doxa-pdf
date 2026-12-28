@@ -44,6 +44,27 @@ final class QueryCommand extends EngineCommand {
   final int? pageIndex;
 }
 
+enum OcrOperation { render, classify, write, remove, hasText }
+
+final class OcrCommand extends EngineCommand {
+  const OcrCommand(
+    super.id,
+    this.documentId,
+    this.operation, {
+    this.pageIndex,
+    this.pages = const [],
+    this.fontBytes,
+    this.replaceInvisible = false,
+  });
+
+  final int documentId;
+  final OcrOperation operation;
+  final int? pageIndex;
+  final List<OcrPage> pages;
+  final Uint8List? fontBytes;
+  final bool replaceInvisible;
+}
+
 final class AddFontCommand extends EngineCommand {
   const AddFontCommand(super.id, this.family, this.bytes);
   final String family;

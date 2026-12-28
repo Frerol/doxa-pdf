@@ -30,6 +30,16 @@ abstract interface class EngineBackend {
   /// The annotations of one page, read from the editing instance.
   List<Annotation> annotations(int documentId, int pageIndex);
 
+  OcrPageStatus classifyOcrPage(int documentId, int pageIndex);
+  Iterator<RenderedPixels?> renderForOcr(int documentId, int pageIndex);
+  int writeOcr(
+    int documentId,
+    List<OcrPage> pages,
+    Uint8List fontBytes,
+    bool replaceInvisible,
+  );
+  int removeOcr(int documentId);
+
   void addFont(String family, Uint8List bytes);
 
   /// Applies [edit] to the editing instance. Returns the changed
