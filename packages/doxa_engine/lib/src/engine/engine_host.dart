@@ -59,22 +59,35 @@ final class EngineHost {
         );
       case EditCommand(:final id, :final documentId, :final edit):
         _enqueue(
-          _Job(id, _Rank.control, () {
-            _checkOpen(documentId);
-            reply(ValueReply(id, backend.edit(documentId, edit)));
-          }, documentId: documentId),
+          _Job(
+            id,
+            _Rank.control,
+            () {
+              _checkOpen(documentId);
+              reply(ValueReply(id, backend.edit(documentId, edit)));
+            },
+            documentId: documentId,
+            changes: true,
+          ),
         );
       case PageEditCommand(:final id, :final documentId, :final edit):
         _enqueue(
-          _Job(id, _Rank.control, () {
-            _checkOpen(documentId);
-            final before = backend.pageCount(documentId);
-            final info = backend.changePages(documentId, edit);
-            if (info.pageCount != before || edit is RestoreOriginalPagesEdit) {
-              _dropPageJobs(documentId);
-            }
-            reply(ValueReply(id, info));
-          }, documentId: documentId),
+          _Job(
+            id,
+            _Rank.control,
+            () {
+              _checkOpen(documentId);
+              final before = backend.pageCount(documentId);
+              final info = backend.changePages(documentId, edit);
+              if (info.pageCount != before ||
+                  edit is RestoreOriginalPagesEdit) {
+                _dropPageJobs(documentId);
+              }
+              reply(ValueReply(id, info));
+            },
+            documentId: documentId,
+            changes: true,
+          ),
         );
       case SetOutlineCommand(:final id, :final documentId, :final entries):
         _enqueue(
@@ -102,11 +115,19 @@ final class EngineHost {
         );
       case SaveCommand(:final id, :final documentId, :final path):
         _enqueue(
-          _Job(id, _Rank.control, () {
-            _checkOpen(documentId);
-            reply(ValueReply(id, backend.save(documentId, path)));
-          }, documentId: documentId),
+          _Job(
+            id,
+            _Rank.control,
+            () {
+              _checkOpen(documentId);
+              reply(ValueReply(id, backend.save(documentId, path)));
+            },
+            documentId: documentId,
+            changes: true,
+          ),
         );
+      case OcrCommand(operation: OcrOperation.write || OcrOperation.remove):
+        _enqueueOcrEdit(command);
       case OcrCommand():
         _enqueueOcr(command);
       case RenderCommand(:final id, :final request):
@@ -139,11 +160,20 @@ final class EngineHost {
   void _runNext() {
     _scheduled = false;
     if (_stopped || _queue.isEmpty) return;
-    var best = 0;
-    for (var i = 1; i < _queue.length; i++) {
-      if (_queue[i].isBefore(_queue[best])) best = i;
+    // A document whose recognised text is changing on a copy must stay as it
+    // is until the copy replaces it. The job that holds it is in the queue,
+    // so there is always one to run.
+    final held = {
+      for (final job in _queue)
+        if (job.holdsDocument) job.documentId,
+    };
+    _Job? best;
+    for (final job in _queue) {
+      if (job.changes && held.contains(job.documentId)) continue;
+      if (best == null || job.isBefore(best)) best = job;
     }
-    final job = _queue.removeAt(best);
+    final job = best!;
+    _queue.remove(job);
     try {
       job.run();
     } on PdfEngineException catch (e) {
@@ -191,6 +221,70 @@ final class EngineHost {
       QueryKind.annotations => backend.annotations(doc, _checkPage(doc, page)),
     };
     reply(ValueReply(command.id, value));
+  }
+
+  /// The first turn keeps its place among the other changes; the rest run
+  /// after the renders of the screen.
+  void _enqueueOcrEdit(OcrCommand command) {
+    final OcrCommand(:id, :documentId) = command;
+    _enqueue(
+      _Job(
+        id,
+        _Rank.control,
+        () {
+          _checkOpen(documentId);
+          _runOcrEdit(
+            id,
+            documentId,
+            command.operation == OcrOperation.remove
+                ? backend.removeOcr(documentId)
+                : backend.writeOcr(
+                    documentId,
+                    command.pages,
+                    command.fontBytes!,
+                    command.replaceInvisible,
+                  ),
+          );
+        },
+        documentId: documentId,
+        changes: true,
+      ),
+    );
+  }
+
+  void _runOcrEdit(int id, int documentId, OcrEdit edit) {
+    void run() {
+      final changed = edit.step();
+      if (changed == null) {
+        _enqueue(
+          _Job(
+            id,
+            _Rank.search,
+            run,
+            documentId: documentId,
+            onDrop: edit.close,
+            holdsDocument: true,
+          ),
+        );
+        return;
+      }
+      edit.close();
+      if (changed > 0) {
+        _ocrVersions.update(
+          documentId,
+          (version) => version + 1,
+          ifAbsent: () => 1,
+        );
+      }
+      reply(ValueReply(id, changed));
+    }
+
+    try {
+      run();
+    } catch (_) {
+      edit.close();
+      rethrow;
+    }
   }
 
   void _enqueueOcr(OcrCommand command) {
@@ -242,22 +336,8 @@ final class EngineHost {
                 documentId,
                 _checkPage(documentId, pageIndex),
               );
-            case OcrOperation.write:
-              result = backend.writeOcr(
-                documentId,
-                command.pages,
-                command.fontBytes!,
-                command.replaceInvisible,
-              );
-            case OcrOperation.remove:
-              result = backend.removeOcr(documentId);
-          }
-          if (result is int && result > 0) {
-            _ocrVersions.update(
-              documentId,
-              (version) => version + 1,
-              ifAbsent: () => 1,
-            );
+            case OcrOperation.write || OcrOperation.remove:
+              throw StateError('Not a reading operation');
           }
           reply(ValueReply(id, result));
         },
@@ -467,6 +547,8 @@ final class _Job {
     this.pageQuery = false,
     this.onDrop,
     this.ocr,
+    this.changes = false,
+    this.holdsDocument = false,
   });
 
   final int id;
@@ -478,6 +560,12 @@ final class _Job {
   final bool pageQuery;
   final OcrOperation? ocr;
   final void Function()? onDrop;
+
+  /// Whether it changes the document, or saves its changes.
+  final bool changes;
+
+  /// Whether [changes] to the document wait for this job.
+  final bool holdsDocument;
   int sequence = 0;
 
   /// Same rank: newer render generation first, then oldest request first.

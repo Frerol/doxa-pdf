@@ -38,7 +38,7 @@ and a C API covering rendering, text, annotations, forms, page objects and savin
 | Print | `FPDF_SaveAsCopy` to a temp file, with or without annotations | Android's print dialog, through `doxa_platform` |
 | Page organization (alpha 4) | `FPDF_ImportPages`, `FPDFPage_SetRotation`, `FPDFPage_Delete`, `FPDF_MovePages` | — |
 | Forms (later) | `FPDFDOC_InitFormFillEnvironment`, `FORM_*` | — |
-| OCR text layer (alpha 4) | Invisible text objects (`FPDFPageObj_CreateTextObj`, render mode 3) fitted to each word box | Tesseract4Android runs in a Kotlin worker ([ADR-0007](../adr/0007-ocr-integration.md), [Spike D](../spikes/D-ocr.md)) |
+| OCR text layer (alpha 4) | Invisible text objects (`FPDFPageObj_CreateTextObj`, render mode 3) fitted to each word box, written on a copy of the document one page per turn, so that the pages on screen render meanwhile (#414) | Tesseract4Android runs in a Kotlin worker ([ADR-0007](../adr/0007-ocr-integration.md), [Spike D](../spikes/D-ocr.md)) |
 | Encryption / compression (later) | Not supported for writing | Add qpdf (Apache-2.0) behind the same engine interface |
 | Content editing (future) | `FPDFPage_*`/`FPDFPageObj_*`/`FPDFText_*` object APIs | Feasible for objects; text reflow is hard. Revisit via ADR |
 

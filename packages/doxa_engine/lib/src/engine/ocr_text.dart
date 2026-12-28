@@ -132,25 +132,35 @@ final class OcrText {
       for (var i = 0; i < count; i++)
         if (i != hint) i,
     ]) {
-      final page = pdf.FPDF_LoadPage(doc, i);
-      if (page == nullptr) continue;
-      var keep = false;
-      final others = <OcrFont>{};
-      try {
-        for (final object in objects(page)) {
-          if (!marked(object)) continue;
-          final font = pdf.FPDFTextObj_GetFont(object);
-          if (font == nullptr || others.contains(font)) continue;
-          if (pdf.FPDFFont_GetIsEmbedded(font) == 1 &&
-              (bytes == null || _hasData(font, bytes))) {
-            keep = true;
-            return (page: page, font: font);
-          }
-          others.add(font);
+      if (fontOn(doc, i, bytes: bytes) case final found?) return found;
+    }
+    return null;
+  }
+
+  /// [findFont] on one page.
+  ({OcrPdfPage page, OcrFont font})? fontOn(
+    OcrDocument doc,
+    int index, {
+    Uint8List? bytes,
+  }) {
+    final page = pdf.FPDF_LoadPage(doc, index);
+    if (page == nullptr) return null;
+    var keep = false;
+    final others = <OcrFont>{};
+    try {
+      for (final object in objects(page)) {
+        if (!marked(object)) continue;
+        final font = pdf.FPDFTextObj_GetFont(object);
+        if (font == nullptr || others.contains(font)) continue;
+        if (pdf.FPDFFont_GetIsEmbedded(font) == 1 &&
+            (bytes == null || _hasData(font, bytes))) {
+          keep = true;
+          return (page: page, font: font);
         }
-      } finally {
-        if (!keep) pdf.FPDF_ClosePage(page);
+        others.add(font);
       }
+    } finally {
+      if (!keep) pdf.FPDF_ClosePage(page);
     }
     return null;
   }

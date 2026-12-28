@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -28,6 +29,8 @@ final class RecordingBackend implements EngineBackend {
   final openIds = <int>{};
   var disposed = false;
   PrintCopy? printCopy;
+  OcrEdit? ocrEdit;
+  final changes = <String>[];
 
   @override
   OpenResult open(int documentId, DocumentSource source, String? password) {
@@ -65,7 +68,18 @@ final class RecordingBackend implements EngineBackend {
   List<Annotation> annotations(int documentId, int pageIndex) => const [];
 
   @override
-  Annotation? edit(int documentId, AnnotationEdit edit) => null;
+  Annotation? edit(int documentId, AnnotationEdit edit) {
+    changes.add('edit $documentId');
+    return null;
+  }
+
+  @override
+  OcrEdit writeOcr(
+    int documentId,
+    List<OcrPage> pages,
+    Uint8List fontBytes,
+    bool replaceInvisible,
+  ) => ocrEdit!;
 
   @override
   DocumentInfo changePages(int documentId, PageEdit edit) {
@@ -90,7 +104,10 @@ final class RecordingBackend implements EngineBackend {
       printCopy!;
 
   @override
-  SaveResult save(int documentId, String path) => const Saved(0);
+  SaveResult save(int documentId, String path) {
+    changes.add('save $documentId');
+    return const Saved(0);
+  }
 
   @override
   int signatureCount(int documentId) => 0;
@@ -139,6 +156,24 @@ final class _PrintCopy implements PrintCopy {
     if (pages++ != 0) return const Saved(1);
     onFirstPage();
     return null;
+  }
+
+  @override
+  void close() => closed = true;
+}
+
+final class _OcrEdit implements OcrEdit {
+  _OcrEdit(this.onTurn);
+
+  static const turns = 3;
+  final void Function(int turn) onTurn;
+  var turn = 0;
+  var closed = false;
+
+  @override
+  int? step() {
+    onTurn(++turn);
+    return turn == turns ? 1 : null;
   }
 
   @override
@@ -287,6 +322,66 @@ void main() {
       expect(copy.closed, isTrue);
     },
   );
+
+  group('recognised text, a page per turn (#414)', () {
+    void write(DocumentHandle doc) => host.handle(
+      OcrCommand(2, doc.id, OcrOperation.write, fontBytes: Uint8List(0)),
+    );
+    const change = AddAnnotationsEdit([]);
+
+    test('visible renders run between the pages; changes to the document wait '
+        'for the last one, those to another document do not', () async {
+      final doc = await openDocument();
+      const other = 99;
+      backend.openIds.add(other);
+      late int tile;
+      final edit = backend.ocrEdit = _OcrEdit((turn) {
+        backend.changes.add('turn $turn');
+        if (turn != 1) return;
+        host
+          ..handle(EditCommand(3, doc.id, change))
+          ..handle(SaveCommand(4, doc.id, 'saved.pdf'))
+          ..handle(const EditCommand(5, other, change));
+        tile = render(doc);
+      });
+      write(doc);
+      await settle();
+      expect(backend.changes, [
+        'turn 1',
+        'edit $other',
+        'turn 2',
+        'turn 3',
+        'edit ${doc.id}',
+        'save ${doc.id}',
+      ]);
+      final order = [for (final reply in replies) reply.id];
+      expect(order.indexOf(tile), lessThan(order.indexOf(2)));
+      expect(edit.closed, isTrue);
+    });
+
+    test('closing the document or a failed page drops the copy, and later '
+        'changes run', () async {
+      final doc = await openDocument();
+      final failing = backend.ocrEdit = _OcrEdit((turn) {
+        if (turn == 2) throw StateError('broken page');
+      });
+      write(doc);
+      host.handle(EditCommand(3, doc.id, change));
+      await settle();
+      expect(outcomes()[2], EngineErrorKind.internal);
+      expect(failing.closed, isTrue);
+      expect(backend.changes, ['edit ${doc.id}']);
+
+      final closing = backend.ocrEdit = _OcrEdit(
+        (_) => Timer.run(() => host.handle(CloseCommand(4, doc.id))),
+      );
+      write(doc);
+      await settle();
+      expect(closing.turn, 1);
+      expect(closing.closed, isTrue);
+      expect(replies.last.id, 4);
+    });
+  });
 
   test('runs the newest generation first within a priority', () async {
     final doc = await openDocument();
