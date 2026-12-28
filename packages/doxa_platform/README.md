@@ -1,6 +1,6 @@
 # doxa_platform
 
-Flutter plugin for platform features Flutter lacks: Android Storage Access Framework, library folders, "Open with" intents, file sharing, printing, dictionary imports and download conditions. The stylus needs no native code ([ADR-0006](../../docs/adr/0006-ink-rendering-in-flutter.md)). Uses [pigeon](https://pub.dev/packages/pigeon) for typed platform messages (`pigeon/messages.dart`).
+Flutter plugin for platform features Flutter lacks: Android Storage Access Framework, library folders, "Open with" intents, file sharing, printing, dictionary imports, download conditions and text recognition with Tesseract (`textRecognition`, [ADR-0007](../../docs/adr/0007-ocr-integration.md)). The stylus needs no native code ([ADR-0006](../../docs/adr/0006-ink-rendering-in-flutter.md)). Uses [pigeon](https://pub.dev/packages/pigeon) for typed platform messages (`pigeon/messages.dart`).
 
 Part of the [Doxa PDF](../../README.md) workspace. See [architecture §2](../../docs/plan/03-architecture.md#2-repository-layout).
 

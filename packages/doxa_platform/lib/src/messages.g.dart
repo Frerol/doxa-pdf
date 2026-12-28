@@ -420,6 +420,77 @@ class PlatformMovedDocument {
   }
 }
 
+/// A recognised word and its box, in pixels from the top left of the image.
+class PlatformOcrWord {
+  PlatformOcrWord({
+    required this.text,
+    required this.confidence,
+    required this.left,
+    required this.top,
+    required this.width,
+    required this.height,
+  });
+
+  String text;
+
+  /// From 0 to 100.
+  double confidence;
+
+  int left;
+
+  int top;
+
+  int width;
+
+  int height;
+
+  List<Object?> _toList() {
+    return <Object?>[text, confidence, left, top, width, height];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static PlatformOcrWord decode(Object result) {
+    result as List<Object?>;
+    return PlatformOcrWord(
+      text: result[0]! as String,
+      confidence: result[1]! as double,
+      left: result[2]! as int,
+      top: result[3]! as int,
+      width: result[4]! as int,
+      height: result[5]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! PlatformOcrWord || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(text, other.text) &&
+        _deepEquals(confidence, other.confidence) &&
+        _deepEquals(left, other.left) &&
+        _deepEquals(top, other.top) &&
+        _deepEquals(width, other.width) &&
+        _deepEquals(height, other.height);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'PlatformOcrWord(text: $text, confidence: $confidence, left: $left, top: $top, width: $width, height: $height)';
+  }
+}
+
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
   @override
@@ -442,6 +513,9 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is PlatformMovedDocument) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
+    } else if (value is PlatformOcrWord) {
+      buffer.putUint8(134);
+      writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
     }
@@ -460,6 +534,8 @@ class _PigeonCodec extends StandardMessageCodec {
         return PlatformDocumentState.decode(readValue(buffer)!);
       case 133:
         return PlatformMovedDocument.decode(readValue(buffer)!);
+      case 134:
+        return PlatformOcrWord.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -1115,6 +1191,71 @@ class DoxaPlatformPluginApi {
       isNullValid: false,
     );
     return pigeonVar_replyValue! as bool;
+  }
+}
+
+class OcrApi {
+  /// Constructor for [OcrApi]. The [binaryMessenger] named argument is
+  /// available for dependency injection. If it is left null, the default
+  /// BinaryMessenger will be used which routes to the host platform.
+  OcrApi({BinaryMessenger? binaryMessenger, String messageChannelSuffix = ''})
+    : pigeonVar_binaryMessenger = binaryMessenger,
+      pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+          ? '.$messageChannelSuffix'
+          : '';
+
+  final BinaryMessenger? pigeonVar_binaryMessenger;
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  final String pigeonVar_messageChannelSuffix;
+
+  /// Recognises Portuguese and English text in a packed 8-bit grayscale
+  /// image (FR-UTIL-001). [id] is higher in each call. Fails with `stopped`
+  /// or `failed`.
+  Future<List<PlatformOcrWord>> recognise(
+    int id,
+    Uint8List pixels,
+    int width,
+    int height,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.doxa_platform.OcrApi.recognise$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[id, pixels, width, height],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return (pigeonVar_replyValue! as List<Object?>).cast<PlatformOcrWord>();
+  }
+
+  /// Ends the recognition [id], and any before it, even if it has not
+  /// started yet.
+  Future<void> stop(int id) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.doxa_platform.OcrApi.stop$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[id],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 }
 

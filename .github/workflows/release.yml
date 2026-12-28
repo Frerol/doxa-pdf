@@ -60,7 +60,10 @@ jobs:
       - name: Install the pinned Android SDK and NDK
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            'platforms;android-36' 'ndk;28.2.13676358'
+            'platforms;android-36' 'ndk;28.2.13676358' 'cmake;3.22.1'
+      # No cache here either: every release compiles it from the pinned source.
+      - name: Build Tesseract
+        run: tools/build_tesseract.sh
       - name: Write the release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.DOXA_RELEASE_KEYSTORE_BASE64 }}

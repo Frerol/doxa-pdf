@@ -48,6 +48,8 @@ final class TextSelectionController {
 
   /// A long press is still loading its page text; drags wait for it.
   bool _pending = false;
+  int _revision = 0;
+  int? _loadingPage;
   bool _disposed = false;
 
   bool get hasSelection => selection.value != null;
@@ -60,8 +62,11 @@ final class TextSelectionController {
   Future<bool> selectWordAt(Offset screenPoint) async {
     clear();
     _pending = true;
+    final revision = _revision;
     final hit = await _charAt(screenPoint);
+    if (revision != _revision) return false;
     _pending = false;
+    _loadingPage = null;
     if (_disposed || hit == null) return false;
     final (text, char) = hit;
     _text = text;
@@ -181,7 +186,17 @@ final class TextSelectionController {
   /// The finger lifted: the magnifier goes.
   void endDrag() => dragPoint.value = null;
 
+  void textChanged(Set<int> pages) {
+    if (pages.contains(_loadingPage) || pages.contains(_text?.pageIndex)) {
+      clear();
+    }
+  }
+
   void clear() {
+    _revision++;
+    _pending = false;
+    _loadingPage = null;
+    _text = null;
     _word = null;
     _fixed = null;
     _snap = null;
@@ -214,9 +229,13 @@ final class TextSelectionController {
     final point = reader.toDocument(screenPoint);
     final page = layout.pageAt(point);
     if (!layout.pageRect(page).contains(point)) return null;
+    _loadingPage = page;
+    final revision = _revision;
     try {
       await reader.pageDetails(page);
+      if (_disposed || revision != _revision) return null;
       final text = await reader.engine.pageText(reader.document, page);
+      if (_disposed || revision != _revision) return null;
       final user = reader.userPoint(page, point);
       if (user == null) return null;
       final char = closestChar(text, user, maxDistance: 12);

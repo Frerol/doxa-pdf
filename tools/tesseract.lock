@@ -1,0 +1,15 @@
+# Pinned Tesseract for Doxa PDF (ADR-0007). Built from source by
+# tools/build_tesseract.sh; nothing prebuilt is downloaded.
+# Source: https://github.com/adaptech-cz/Tesseract4Android, which holds
+# Tesseract, Leptonica, libjpeg, libpng and the Java wrapper. It is pinned by
+# commit because the tag 4.9.0 was moved after its release.
+# To update: change `commit` and the versions, run the script, and copy the
+# licence texts it reports as different to app/assets/licenses/tesseract/.
+commit 15c534717b1cb58261b58d4e4c1200c7f81f668c
+wrapper 4.9.0
+tesseract 5.5.1
+ndk 28.2.13676358
+# Models: https://github.com/tesseract-ocr/tessdata_fast (Apache-2.0).
+tessdata 4.1.0
+por.traineddata c4932b937207a9514b7514d518b931a99938c02a28a5a5a553f8599ed58b7deb
+eng.traineddata 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2

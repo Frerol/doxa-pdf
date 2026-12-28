@@ -455,8 +455,8 @@ final class RenderedBitmap extends RenderResult {
   final Uint8List pixels;
 }
 
-/// The request was dropped before PDFium rendered it.
-final class RenderSkipped extends RenderResult {
+/// Rendering ended before the request could return a complete raster.
+final class RenderSkipped extends RenderResult implements OcrRenderResult {
   const RenderSkipped(this.reason);
   final SkipReason reason;
 }
@@ -535,4 +535,27 @@ enum EngineErrorKind {
   noSpace,
 
   internal,
+}
+
+/// The text objects in a page's content, including nested forms.
+enum OcrTextKind { none, removableInvisible, other }
+
+typedef OcrPageStatus = ({OcrTextKind text, bool hasMarkedText});
+
+/// A word box in pixels, measured from the upper-left of the OCR raster.
+typedef OcrWord = ({String text, int left, int top, int width, int height});
+
+/// Zero-based page index, full OCR raster dimensions and recognised words.
+typedef OcrPage = ({int pageIndex, int width, int height, List<OcrWord> words});
+
+sealed class OcrRenderResult {
+  const OcrRenderResult();
+}
+
+/// Packed grayscale, one byte per pixel, with no row padding.
+final class OcrRaster extends OcrRenderResult {
+  const OcrRaster(this.width, this.height, this.pixels);
+  final int width;
+  final int height;
+  final Uint8List pixels;
 }

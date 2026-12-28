@@ -472,6 +472,68 @@ data class PlatformMovedDocument (
     return "PlatformMovedDocument(uri=$uri, displayName=$displayName, persisted=$persisted)"
   }
 }
+
+/**
+ * A recognised word and its box, in pixels from the top left of the image.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class PlatformOcrWord (
+  val text: String,
+  /** From 0 to 100. */
+  val confidence: Double,
+  val left: Long,
+  val top: Long,
+  val width: Long,
+  val height: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): PlatformOcrWord {
+      val text = pigeonVar_list[0] as String
+      val confidence = pigeonVar_list[1] as Double
+      val left = pigeonVar_list[2] as Long
+      val top = pigeonVar_list[3] as Long
+      val width = pigeonVar_list[4] as Long
+      val height = pigeonVar_list[5] as Long
+      return PlatformOcrWord(text, confidence, left, top, width, height)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      text,
+      confidence,
+      left,
+      top,
+      width,
+      height,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as PlatformOcrWord
+    return MessagesPigeonUtils.deepEquals(this.text, other.text) && MessagesPigeonUtils.deepEquals(this.confidence, other.confidence) && MessagesPigeonUtils.deepEquals(this.left, other.left) && MessagesPigeonUtils.deepEquals(this.top, other.top) && MessagesPigeonUtils.deepEquals(this.width, other.width) && MessagesPigeonUtils.deepEquals(this.height, other.height)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.text)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.confidence)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.left)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.top)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.width)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.height)
+    return result
+  }
+  override fun toString(): String {
+    return "PlatformOcrWord(text=$text, confidence=$confidence, left=$left, top=$top, width=$width, height=$height)"
+  }
+}
 private open class MessagesPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -500,6 +562,11 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
           PlatformMovedDocument.fromList(it)
         }
       }
+      134.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          PlatformOcrWord.fromList(it)
+        }
+      }
       else -> super.readValueOfType(type, buffer)
     }
   }
@@ -523,6 +590,10 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
       }
       is PlatformMovedDocument -> {
         stream.write(133)
+        writeValue(stream, value.toList())
+      }
+      is PlatformOcrWord -> {
+        stream.write(134)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -1199,6 +1270,74 @@ interface DoxaPlatformPluginApi {
           channel.setMessageHandler { _, reply ->
             val wrapped: List<Any?> = try {
               listOf(api.isNetworkMetered())
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+    }
+  }
+}
+/** Generated interface from Pigeon that represents a handler of messages from Flutter. */
+interface OcrApi {
+  /**
+   * Recognises Portuguese and English text in a packed 8-bit grayscale
+   * image (FR-UTIL-001). [id] is higher in each call. Fails with `stopped`
+   * or `failed`.
+   */
+  fun recognise(id: Long, pixels: ByteArray, width: Long, height: Long, callback: (Result<List<PlatformOcrWord>>) -> Unit)
+  /**
+   * Ends the recognition [id], and any before it, even if it has not
+   * started yet.
+   */
+  fun stop(id: Long)
+
+  companion object {
+    /** The codec used by OcrApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      MessagesPigeonCodec()
+    }
+    /** Sets up an instance of `OcrApi` to handle messages through the `binaryMessenger`. */
+    @JvmOverloads
+    fun setUp(binaryMessenger: BinaryMessenger, api: OcrApi?, messageChannelSuffix: String = "") {
+      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+      val taskQueue = binaryMessenger.makeBackgroundTaskQueue()
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.doxa_platform.OcrApi.recognise$separatedMessageChannelSuffix", codec, taskQueue)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val idArg = args[0] as Long
+            val pixelsArg = args[1] as ByteArray
+            val widthArg = args[2] as Long
+            val heightArg = args[3] as Long
+            api.recognise(idArg, pixelsArg, widthArg, heightArg) { result: Result<List<PlatformOcrWord>> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(MessagesPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.doxa_platform.OcrApi.stop$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val idArg = args[0] as Long
+            val wrapped: List<Any?> = try {
+              api.stop(idArg)
+              listOf(null)
             } catch (exception: Throwable) {
               MessagesPigeonUtils.wrapError(exception)
             }

@@ -15,6 +15,8 @@ import 'annotation_reader.dart';
 import 'annotation_writer.dart';
 import 'backend.dart';
 import 'document_saver.dart';
+import 'ocr_page_copy.dart';
+import 'ocr_text.dart';
 import 'outline_writer.dart';
 import 'page_edit.dart';
 import 'page_labels.dart';
@@ -61,6 +63,7 @@ final class PdfiumBackend implements EngineBackend {
   final PdfiumBindings _pdf;
   final AnnotationReader _annotations;
   late final AnnotationWriter _writer;
+  late final _ocr = OcrText(_pdf);
 
   /// Saves editing instances; tests set its `fault`.
   late final DocumentSaver saver;
@@ -547,6 +550,10 @@ final class PdfiumBackend implements EngineBackend {
     final changedPages = [
       for (final page in document.changedPages) ?splice.move(page),
     ];
+    final ocrPages = [
+      for (final page in document.ocrChangedPages) ?splice.move(page),
+    ];
+    final fontPage = document.ocrFontPage;
     final texts = <int, PageText>{};
     for (final entry in document.texts.entries) {
       final page = splice.move(entry.key);
@@ -582,7 +589,14 @@ final class PdfiumBackend implements EngineBackend {
             );
           }
         }
-        _writePageCopy(document, source, snapshot, before, copyPath);
+        _writePageCopy(
+          document,
+          source,
+          snapshot,
+          before,
+          copyPath,
+          edit.indexes,
+        );
       }
       stagedRender = _load(MemorySource(snapshot), document.password);
       if (stagedRender == null) _pageCopyFailed();
@@ -603,10 +617,19 @@ final class PdfiumBackend implements EngineBackend {
         ..pagesChanged = true
         ..removedSinceLoad = true
         ..pendingOutline = pending
+        ..ocrFontPage = fontPage == null ? null : splice.move(fontPage)
+        ..ocrChangedPages.clear()
+        ..ocrChangedPages.addAll(ocrPages)
         ..texts.clear()
         ..texts.addAll(texts)
         ..changedPages.clear()
         ..changedPages.addAll(changedPages);
+      if (edit case RemoveOriginalPagesEdit(:final copyPath)) {
+        document.ocrCopyStates[copyPath] = (
+          revision: document.ocrRevision,
+          removalEpoch: document.ocrRemovalEpoch,
+        );
+      }
       committed = true;
       return info;
     } finally {
@@ -623,6 +646,7 @@ final class PdfiumBackend implements EngineBackend {
     Uint8List snapshot,
     List<PageLabel>? labels,
     String path,
+    List<int> removedIndexes,
   ) {
     final target = File(path);
     for (final open in _docs.values) {
@@ -664,6 +688,7 @@ final class PdfiumBackend implements EngineBackend {
         password: document.password,
         changedPages: document.changedPages,
         expectedPageCount: count,
+        finishWrite: (file) => writeOcrCopyMapping(file, removedIndexes),
         verifyOutline: (copy) {
           final actual = _outlineDestinations(_readOutline(copy)).toList();
           return actual.length == expected.length &&
@@ -704,7 +729,15 @@ final class PdfiumBackend implements EngineBackend {
     _Instance? render;
     var committed = false;
     try {
-      render = _load(source, document.password);
+      final copyState = document.ocrCopyStates[path];
+      final removed = readOcrCopyMapping(bytes);
+      final changed =
+          removed == null || copyState?.revision == document.ocrRevision
+          ? <int>{}
+          : _restoreOcr(document, edit.doc, removed, copyState?.removalEpoch);
+      final updated = changed.isEmpty ? bytes : saver.snapshot(edit.doc);
+      if (updated == null) ocrFailure('Cannot save restored OCR text');
+      render = _load(MemorySource(updated), document.password);
       if (render == null || _pdf.FPDF_GetPageCount(render.doc) == 0) {
         _pageCopyFailed();
       }
@@ -715,7 +748,10 @@ final class PdfiumBackend implements EngineBackend {
       document
         ..labels = null
         ..pagesChanged = true
-        ..removedSinceLoad = false
+        ..removedSinceLoad = changed.isNotEmpty
+        ..ocrFontPage = null
+        ..ocrChangedPages.clear()
+        ..ocrChangedPages.addAll(changed)
         ..pendingOutline = null
         ..areaWritten = false
         ..texts.clear()
@@ -728,6 +764,100 @@ final class PdfiumBackend implements EngineBackend {
         if (render != null) _closeInstance(render);
       }
     }
+  }
+
+  Set<int> _restoreOcr(
+    _Document document,
+    _DocPtr target,
+    Set<int> removed,
+    int? copyRemovalEpoch,
+  ) {
+    final destinationCount = _pdf.FPDF_GetPageCount(target);
+    final currentCount = _pdf.FPDF_GetPageCount(document.render);
+    final matching = destinationCount == currentCount + removed.length;
+    if (removed.any((index) => index >= destinationCount) ||
+        (!matching && destinationCount != currentCount)) {
+      ocrFailure('Cannot map restored OCR pages');
+    }
+    final clearRemoved =
+        copyRemovalEpoch != null && copyRemovalEpoch < document.ocrRemovalEpoch;
+    final changed = <int>{};
+    var font = nullptr.cast<fpdf_font_t__>();
+    OcrPdfPage? fontPage;
+    var sourceIndex = 0;
+    try {
+      for (var index = 0; index < destinationCount; index++) {
+        final absent = matching && removed.contains(index);
+        if (absent && !clearRemoved) continue;
+        final source = absent
+            ? null
+            : _ocr.onPage(
+                document.render,
+                sourceIndex++,
+                (page) => (
+                  words: _ocr.read(page, forRestore: true),
+                  hasForeignInvisible: _ocr
+                      .invisibleObjects(page)
+                      .any((word) => !_ocr.marked(word)),
+                ),
+              );
+        final words = source?.words ?? const <StoredOcrWord>[];
+        _ocr.onPage(target, index, (page) {
+          final before = _ocr.read(page, forRestore: true);
+          final invisible = _ocr.invisibleObjects(page);
+          final replacedForeign =
+              source != null &&
+              !source.hasForeignInvisible &&
+              invisible.any((word) => !_ocr.marked(word)) &&
+              _ocr.classify(page).text == OcrTextKind.removableInvisible;
+          if (!replacedForeign && _sameOcrWords(before, words)) return;
+          if (words.isNotEmpty && font == nullptr) {
+            final sourceFont = _ocr.findFont(
+              document.render,
+              hint: document.ocrFontPage,
+            );
+            if (sourceFont == null) {
+              ocrFailure('Cannot find the source OCR font');
+            }
+            final Uint8List data;
+            try {
+              data = _ocr.fontData(sourceFont.font);
+            } finally {
+              _pdf.FPDF_ClosePage(sourceFont.page);
+            }
+            final existing = _ocr.findFont(target, bytes: data);
+            fontPage = existing?.page;
+            font = existing?.font ?? _ocr.loadFont(target, data);
+          }
+          if (replacedForeign) {
+            _ocr.remove(page, objectsToRemove: invisible);
+          } else {
+            _ocr.remove(page);
+          }
+          _ocr.restore(target, page, font, words);
+          _ocr.generate(page);
+          changed.add(index);
+        });
+      }
+      return changed;
+    } finally {
+      if (fontPage case final page?) {
+        _pdf.FPDF_ClosePage(page);
+      } else if (font != nullptr) {
+        _pdf.FPDFFont_Close(font);
+      }
+    }
+  }
+
+  bool _sameOcrWords(List<StoredOcrWord> a, List<StoredOcrWord> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].text != b[i].text || a[i].size != b[i].size) return false;
+      for (var j = 0; j < 6; j++) {
+        if (a[i].matrix[j] != b[i].matrix[j]) return false;
+      }
+    }
+    return true;
   }
 
   void _replaceInstances(_Document document, _Instance edit, _Instance render) {
@@ -862,6 +992,19 @@ final class PdfiumBackend implements EngineBackend {
         password: document.password,
         changedPages: document.changedPages,
         expectedPageCount: pageCount(documentId),
+        verifyOcr: document.ocrChangedPages.isEmpty
+            ? null
+            : (copy) {
+                for (final index in document.ocrChangedPages) {
+                  if (!_sameOcrWords(
+                    _ocr.onPage(document.render, index, _ocr.read),
+                    _ocr.onPage(copy, index, _ocr.read),
+                  )) {
+                    return false;
+                  }
+                }
+                return true;
+              },
         verifyLabels: document.pagesChanged
             ? (copy) {
                 for (var i = 0; i < pageCount(documentId); i++) {
@@ -899,6 +1042,7 @@ final class PdfiumBackend implements EngineBackend {
       document.pagesChanged = false;
       document.areaWritten = false;
       document.changedPages.clear();
+      document.ocrChangedPages.clear();
       final source = document.source;
       if (source is FileSource &&
           File(source.path).absolute.path == File(path).absolute.path) {
@@ -1078,6 +1222,242 @@ final class PdfiumBackend implements EngineBackend {
   }
 
   @override
+  OcrPageStatus classifyOcrPage(int documentId, int pageIndex) {
+    final document = _document(documentId);
+    // A scan of the whole document must not push the pages on screen out of
+    // the cache.
+    final cached = document.pages[pageIndex];
+    final status = cached != null
+        ? _ocr.classify(cached)
+        : _ocr.onPage(document.render, pageIndex, _ocr.classify);
+    if (status.hasMarkedText) document.ocrFontPage ??= pageIndex;
+    return status;
+  }
+
+  @override
+  Iterator<RenderedPixels?> renderForOcr(int documentId, int pageIndex) =>
+      _ocrTiles(documentId, pageIndex).iterator;
+
+  Iterable<RenderedPixels?> _ocrTiles(int documentId, int pageIndex) sync* {
+    final (width, height) = _ocrSize(documentId, pageIndex);
+    final pixels = Uint8List(width * height);
+    const edge = 1024;
+    for (var y = 0; y < height; y += edge) {
+      for (var x = 0; x < width; x += edge) {
+        // No native resources survive a yield. A reader render or a save
+        // between tiles can evict the cached page or reopen the instance.
+        _ocrTile(
+          _page(documentId, pageIndex),
+          pixels,
+          width,
+          height,
+          x,
+          y,
+          edge,
+        );
+        if (x + edge < width || y + edge < height) yield null;
+      }
+    }
+    yield RenderedPixels(
+      width,
+      height,
+      TransferableTypedData.fromList([pixels]),
+    );
+  }
+
+  (int, int) _ocrSize(int documentId, int pageIndex) {
+    final page = _page(documentId, pageIndex);
+    return ocrRasterSize(
+      _pdf.FPDF_GetPageWidthF(page),
+      _pdf.FPDF_GetPageHeightF(page),
+    );
+  }
+
+  void _ocrTile(
+    _PagePtr page,
+    Uint8List pixels,
+    int width,
+    int height,
+    int x,
+    int y,
+    int edge,
+  ) {
+    final w = (width - x).clamp(1, edge);
+    final h = (height - y).clamp(1, edge);
+    final stride = (w + 3) & ~3;
+    final data = malloc<Uint8>(stride * h);
+    try {
+      final bitmap = _pdf.FPDFBitmap_CreateEx(
+        w,
+        h,
+        FPDFBitmap_Gray,
+        data.cast(),
+        stride,
+      );
+      if (bitmap == nullptr) ocrFailure('Cannot allocate OCR tile');
+      try {
+        _pdf.FPDFBitmap_FillRect(bitmap, 0, 0, w, h, 0xFFFFFFFF);
+        _pdf.FPDF_RenderPageBitmap(
+          bitmap,
+          page,
+          -x,
+          -y,
+          width,
+          height,
+          0,
+          FPDF_GRAYSCALE,
+        );
+        final raw = data.asTypedList(stride * h);
+        for (var row = 0; row < h; row++) {
+          final start = (y + row) * width + x;
+          pixels.setRange(start, start + w, raw, row * stride);
+        }
+      } finally {
+        _pdf.FPDFBitmap_Destroy(bitmap);
+      }
+    } finally {
+      malloc.free(data);
+    }
+  }
+
+  @override
+  int writeOcr(
+    int documentId,
+    List<OcrPage> pages,
+    Uint8List fontBytes,
+    bool replaceInvisible,
+  ) {
+    final indexes = <int>{};
+    for (final batch in pages) {
+      final index = batch.pageIndex;
+      if (index < 0 || index >= pageCount(documentId) || !indexes.add(index)) {
+        throw const PdfEngineException(
+          EngineErrorKind.invalidPage,
+          'Invalid or repeated OCR page',
+        );
+      }
+      if ((batch.width, batch.height) != _ocrSize(documentId, index) ||
+          batch.words.any(
+            (word) =>
+                word.text.trim().isNotEmpty &&
+                (word.left < 0 ||
+                    word.top < 0 ||
+                    word.width <= 0 ||
+                    word.height <= 0 ||
+                    word.width > batch.width - word.left ||
+                    word.height > batch.height - word.top),
+          )) {
+        throw const PdfEngineException(
+          EngineErrorKind.invalidPage,
+          'Invalid OCR raster or word box',
+        );
+      }
+      final status = classifyOcrPage(documentId, index);
+      if (status.text == OcrTextKind.other ||
+          (status.text == OcrTextKind.removableInvisible &&
+              !replaceInvisible)) {
+        throw const PdfEngineException(
+          EngineErrorKind.unsupportedEdit,
+          'Page already contains text',
+        );
+      }
+    }
+    if (pages.isEmpty ||
+        pages.every((p) => p.words.every((w) => w.text.trim().isEmpty))) {
+      return 0;
+    }
+    final document = _document(documentId);
+    int? writtenPage;
+    var newFont = false;
+    final count = _editOcr(document, (edit, changed) {
+      final existing = _ocr.findFont(
+        edit,
+        bytes: fontBytes,
+        hint: document.ocrFontPage,
+      );
+      newFont = existing == null;
+      final font = existing?.font ?? _ocr.loadFont(edit, fontBytes);
+      var removed = false;
+      try {
+        final FontMetrics metrics;
+        try {
+          metrics = FontMetrics.parse(fontBytes);
+        } on FormatException {
+          ocrFailure('Invalid OCR font');
+        }
+        for (final batch in pages) {
+          _ocr.onPage(edit, batch.pageIndex, (page) {
+            final previous = replaceInvisible
+                ? _ocr.invisibleObjects(page)
+                : const <OcrObject>[];
+            if (!_ocr.write(edit, page, font, metrics, batch)) return;
+            removed |= _ocr.remove(page, objectsToRemove: previous);
+            _ocr.generate(page);
+            changed.add(batch.pageIndex);
+            writtenPage ??= batch.pageIndex;
+          });
+        }
+      } finally {
+        if (existing == null) {
+          _pdf.FPDFFont_Close(font);
+        } else {
+          _pdf.FPDF_ClosePage(existing.page);
+        }
+      }
+      return removed;
+    });
+    if (newFont && writtenPage != null) document.ocrFontPage = writtenPage;
+    if (count > 0) document.ocrRevision++;
+    return count;
+  }
+
+  @override
+  int removeOcr(int documentId) {
+    final document = _document(documentId);
+    final count = _editOcr(document, (edit, changed) {
+      for (var i = 0; i < pageCount(documentId); i++) {
+        _ocr.onPage(edit, i, (page) {
+          if (!_ocr.remove(page)) return;
+          _ocr.generate(page);
+          changed.add(i);
+        });
+      }
+      return changed.isNotEmpty;
+    });
+    document.ocrRemovalEpoch++;
+    document.ocrRevision++;
+    document.ocrFontPage = null;
+    return count;
+  }
+
+  int _editOcr(_Document document, bool Function(_DocPtr, Set<int>) mutate) {
+    final snapshot = _snapshot(document);
+    if (snapshot == null) ocrFailure('Cannot snapshot document for OCR');
+    final edit = _load(MemorySource(snapshot), document.password);
+    if (edit == null) ocrFailure('Cannot stage OCR batch');
+    var committed = false;
+    try {
+      final changed = <int>{};
+      final removed = mutate(edit.doc, changed);
+      if (changed.isEmpty) return 0;
+      final bytes = saver.snapshot(edit.doc);
+      if (bytes == null) ocrFailure('Cannot publish OCR text');
+      final render = _load(MemorySource(bytes), document.password);
+      if (render == null) ocrFailure('Cannot reopen OCR text');
+      _replaceInstances(document, edit, render);
+      committed = true;
+      for (final index in changed) {
+        document.texts.remove(index);
+      }
+      document.ocrChangedPages.addAll(changed);
+      document.removedSinceLoad |= removed;
+      return changed.length;
+    } finally {
+      if (!committed) _closeInstance(edit);
+    }
+  }
+
+  @override
   RenderedPixels render(RenderRequest request) {
     final page = _page(request.document.id, request.pageIndex);
     final w = request.width, h = request.height;
@@ -1231,6 +1611,12 @@ final class _Document {
   /// since it was loaded: PDFium still writes the removed objects of an
   /// instance, so the next save starts from a fresh one (ADR-0015).
   bool removedSinceLoad = false;
+  final ocrChangedPages = <int>{};
+  int? ocrFontPage;
+  int ocrRevision = 0;
+  int ocrRemovalEpoch = 0;
+  final ocrCopyStates = <String, ({int revision, int removalEpoch})>{};
+
   final pages = <int, _PagePtr>{}; // insertion order = LRU order
   final texts = <int, PageText>{};
 }

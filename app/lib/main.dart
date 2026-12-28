@@ -21,6 +21,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   registerFontLicenses();
   registerPdfiumLicenses();
+  registerTesseractLicenses();
   // The app draws edge to edge on every Android version; full screen
   // (FR-VIEW-012) returns to this mode when it ends.
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));

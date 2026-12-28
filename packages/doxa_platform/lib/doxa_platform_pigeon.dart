@@ -14,15 +14,23 @@ import 'pdf_documents.dart';
 import 'pdf_printing.dart';
 import 'pdf_saves.dart';
 import 'src/messages.g.dart';
+import 'text_recognition.dart';
 
 /// An implementation of [DoxaPlatformPlatform] that uses Pigeon, for
 /// non-web platforms.
 class PigeonDoxaPlatform extends DoxaPlatformPlatform {
   /// Creates a new plugin implementation instance.
-  PigeonDoxaPlatform({@visibleForTesting DoxaPlatformPluginApi? api})
-    : _hostApi = api ?? DoxaPlatformPluginApi();
+  PigeonDoxaPlatform({
+    @visibleForTesting DoxaPlatformPluginApi? api,
+    @visibleForTesting OcrApi? ocrApi,
+  }) : _hostApi = api ?? DoxaPlatformPluginApi(),
+       _ocrApi = ocrApi ?? OcrApi();
 
   final DoxaPlatformPluginApi _hostApi;
+  final OcrApi _ocrApi;
+
+  @override
+  late final TextRecognition textRecognition = _PigeonTextRecognition(_ocrApi);
 
   @override
   late final PdfDocuments pdfDocuments = _PigeonPdfDocuments(_hostApi);
@@ -96,6 +104,36 @@ class _PigeonPdfDocuments implements PdfDocuments, PdfIntentApi {
   Future<void> releasePdf(int leaseId) => _hostApi.releasePdf(leaseId);
 
   Future<T> _access<T>(Future<T> Function() action) => _pdfAccess(action);
+}
+
+class _PigeonTextRecognition implements TextRecognition {
+  _PigeonTextRecognition(this._api);
+
+  final OcrApi _api;
+
+  // The Android side outlives a hot restart and remembers the last id
+  // stopped, so ids start from the clock.
+  int _id = DateTime.now().microsecondsSinceEpoch;
+
+  @override
+  Future<List<RecognisedWord>> recognise(
+    Uint8List pixels,
+    int width,
+    int height,
+  ) async => [
+    for (final word in await _api.recognise(++_id, pixels, width, height))
+      (
+        text: word.text,
+        confidence: word.confidence,
+        left: word.left,
+        top: word.top,
+        width: word.width,
+        height: word.height,
+      ),
+  ];
+
+  @override
+  void stop() => unawaited(_api.stop(_id));
 }
 
 class _PigeonPdfSaves implements PdfSaves {

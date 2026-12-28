@@ -7,6 +7,7 @@ import 'package:doxa_core/doxa_core.dart';
 
 import '../api/pdf_engine.dart';
 import '../api/types.dart';
+import '../engine/ocr_text.dart' show ocrRasterSize;
 import '../engine/page_edit.dart';
 import '../engine/page_labels.dart';
 import '../engine/protocol.dart';
@@ -20,6 +21,8 @@ final class FakePage {
     this.rotation = 0,
     this.cropOrigin = const PdfPoint(0, 0),
     this.text = '',
+    this.invisibleText = false,
+    this.textInForm = false,
     this.charBoxes,
     this.label,
     this.links = const [],
@@ -37,6 +40,8 @@ final class FakePage {
   /// Page text. Char `i` gets a 10 × 12 pt box on one line, in order,
   /// unless [charBoxes] gives the boxes.
   final String text;
+  final bool invisibleText;
+  final bool textInForm;
 
   /// One box per char of [text] in PDF user space, null for a char without
   /// one (the spaces and line breaks PDFium adds), for pages laid out in
@@ -102,6 +107,19 @@ final class FakePdfEngine implements PdfEngine {
   final _pageCopies =
       <String, (FakeDocument, Map<int, List<Annotation>>, Map<int, String>)>{};
   final _open = <int, FakeDocument>{};
+  final _ocr = <int, Map<int, OcrPage>>{};
+  final _replaced = <int, Set<int>>{};
+  final _ocrCopies = <String, (Map<int, OcrPage>, Set<int>, List<int>, int)>{};
+  final _ocrEpochs = <int, int>{};
+
+  /// Holds an OCR render before it returns, with cancellation observable.
+  Future<void> Function(int page, CancelToken? cancel)? beforeOcrRender;
+
+  /// Holds or fails an OCR batch before the fake commits it.
+  Future<void> Function(List<OcrPage> pages)? beforeOcrWrite;
+
+  final ocrRenderLog = <(int, int)>[];
+  final ocrWriteLog = <(int, List<OcrPage>, bool)>[];
 
   /// Annotations per open document and page, once changed.
   final _edited = <int, Map<int, List<Annotation>>>{};
@@ -148,10 +166,137 @@ final class FakePdfEngine implements PdfEngine {
   @override
   Future<void> close(DocumentHandle document) async {
     _open.remove(document.id);
+    _ocr.remove(document.id);
+    _replaced.remove(document.id);
+    _ocrEpochs.remove(document.id);
     _pendingOutlines.remove(document.id);
     _edited.remove(document.id);
     _noteBases.remove(document.id);
     _generations.remove(document.id);
+  }
+
+  @override
+  Future<OcrRenderResult> renderForOcr(
+    DocumentHandle document,
+    int pageIndex, {
+    CancelToken? cancel,
+  }) async {
+    final before = _document(document);
+    final page = _page(document, pageIndex);
+    if (beforeOcrRender case final hold?) {
+      await hold(pageIndex, cancel);
+    } else if (renderDelay != Duration.zero) {
+      await Future<void>.delayed(renderDelay);
+    }
+    if (cancel?.isCancelled ?? false) {
+      return const RenderSkipped(SkipReason.cancelled);
+    }
+    if (!_open.containsKey(document.id)) {
+      return const RenderSkipped(SkipReason.closed);
+    }
+    if (!identical(before, _open[document.id])) {
+      return const RenderSkipped(SkipReason.stale);
+    }
+    ocrRenderLog.add((document.id, pageIndex));
+    final (w, h) = ocrRasterSize(page.width, page.height);
+    return OcrRaster(w, h, Uint8List(w * h)..fillRange(0, w * h, 255));
+  }
+
+  OcrPageStatus _ocrStatus(DocumentHandle document, int pageIndex) {
+    final page = _page(document, pageIndex);
+    final marked = _ocr[document.id]?.containsKey(pageIndex) ?? false;
+    final original =
+        !(_replaced[document.id]?.contains(pageIndex) ?? false) &&
+        page.text.isNotEmpty;
+    return (
+      text: original && (!page.invisibleText || page.textInForm)
+          ? OcrTextKind.other
+          : original || marked
+          ? OcrTextKind.removableInvisible
+          : OcrTextKind.none,
+      hasMarkedText: marked,
+    );
+  }
+
+  @override
+  Future<OcrPageStatus> classifyOcrPage(
+    DocumentHandle document,
+    int pageIndex,
+  ) async => _ocrStatus(document, pageIndex);
+
+  @override
+  Future<bool?> hasOcr(DocumentHandle document, {CancelToken? cancel}) async {
+    _document(document);
+    return (cancel?.isCancelled ?? false)
+        ? null
+        : _ocr[document.id]?.isNotEmpty ?? false;
+  }
+
+  @override
+  Future<int> writeOcr(
+    DocumentHandle document,
+    List<OcrPage> pages,
+    Uint8List fontBytes, {
+    bool replaceInvisible = false,
+  }) async {
+    _document(document);
+    await beforeOcrWrite?.call(pages);
+    final indexes = <int>{};
+    for (final batch in pages) {
+      final page = _page(document, batch.pageIndex);
+      if (!indexes.add(batch.pageIndex) ||
+          (batch.width, batch.height) !=
+              ocrRasterSize(page.width, page.height) ||
+          batch.words.any(
+            (word) =>
+                word.text.trim().isNotEmpty &&
+                (word.left < 0 ||
+                    word.top < 0 ||
+                    word.width <= 0 ||
+                    word.height <= 0 ||
+                    word.width > batch.width - word.left ||
+                    word.height > batch.height - word.top),
+          )) {
+        throw const PdfEngineException(
+          EngineErrorKind.invalidPage,
+          'Invalid OCR page or word box',
+        );
+      }
+      final status = _ocrStatus(document, batch.pageIndex);
+      if (status.text == OcrTextKind.other ||
+          (!replaceInvisible && status.text != OcrTextKind.none)) {
+        throw const PdfEngineException(
+          EngineErrorKind.unsupportedEdit,
+          'Page already contains text',
+        );
+      }
+    }
+    ocrWriteLog.add((document.id, List.of(pages), replaceInvisible));
+    var changed = 0;
+    for (final batch in pages) {
+      final words = batch.words
+          .where((word) => word.text.trim().isNotEmpty)
+          .toList();
+      if (words.isEmpty) continue;
+      if (replaceInvisible) {
+        (_replaced[document.id] ??= {}).add(batch.pageIndex);
+      }
+      (_ocr[document.id] ??= {})[batch.pageIndex] = (
+        pageIndex: batch.pageIndex,
+        width: batch.width,
+        height: batch.height,
+        words: words,
+      );
+      changed++;
+    }
+    return changed;
+  }
+
+  @override
+  Future<int> removeOcr(DocumentHandle document) async {
+    _document(document);
+    _ocrEpochs.update(document.id, (epoch) => epoch + 1, ifAbsent: () => 1);
+    return _ocr.remove(document.id)?.length ?? 0;
   }
 
   @override
@@ -274,7 +419,14 @@ final class FakePdfEngine implements PdfEngine {
     final edit = RemoveOriginalPagesEdit(indexes, copyPath);
     PageSplice(edit, before.pages.length);
     await writePageCopy?.call(copyPath);
+    final ocrCopy = (
+      {...?_ocr[document.id]},
+      {...?_replaced[document.id]},
+      edit.indexes,
+      _ocrEpochs[document.id] ?? 0,
+    );
     final info = _changePages(document, edit);
+    _ocrCopies[copyPath] = ocrCopy;
     _pageCopies[copyPath] = (copy, annotations, bases);
     _pendingOutlines.remove(document.id);
     return info;
@@ -294,6 +446,32 @@ final class FakePdfEngine implements PdfEngine {
       );
     }
     final (restored, annotations, bases) = copy;
+    if (_ocrCopies[copyPath] case (
+      final words,
+      final replaced,
+      final removed,
+      final epoch,
+    )) {
+      final layer = _ocr[document.id] ?? {};
+      final cleared = (_ocrEpochs[document.id] ?? 0) > epoch;
+      final suppressed = _replaced[document.id] ?? {};
+      final mapped = <int, OcrPage>{};
+      final mappedReplaced = <int>{};
+      var source = 0;
+      for (var i = 0; i < restored.pages.length; i++) {
+        if (current.pages.length != restored.pages.length &&
+            removed.contains(i)) {
+          if (words[i] case final batch? when !cleared) mapped[i] = batch;
+          if (replaced.contains(i)) mappedReplaced.add(i);
+        } else {
+          if (layer[source] case final batch?) mapped[i] = batch;
+          if (suppressed.contains(source)) mappedReplaced.add(i);
+          source++;
+        }
+      }
+      _ocr[document.id] = mapped;
+      _replaced[document.id] = mappedReplaced;
+    }
     _open[document.id] = restored;
     _edited[document.id] = {
       for (final entry in annotations.entries) entry.key: [...entry.value],
@@ -346,6 +524,8 @@ final class FakePdfEngine implements PdfEngine {
           rotation: page.rotation,
           cropOrigin: page.cropOrigin,
           text: page.text,
+          invisibleText: page.invisibleText,
+          textInForm: page.textInForm,
           charBoxes: page.charBoxes,
           label: page.label,
           links: [
@@ -395,6 +575,13 @@ final class FakePdfEngine implements PdfEngine {
           : before.outline.map(moveNode).toList(),
       signatureCount: before.signatureCount,
     );
+    _ocr[handle.id] = {
+      for (final entry in (_ocr[handle.id] ?? <int, OcrPage>{}).entries)
+        ?splice.move(entry.key): entry.value,
+    };
+    _replaced[handle.id] = {
+      for (final index in _replaced[handle.id] ?? <int>{}) ?splice.move(index),
+    };
     final info = _info(after);
     _open[handle.id] = after;
     _edited[handle.id] = annotations;
@@ -597,8 +784,41 @@ final class FakePdfEngine implements PdfEngine {
   }
 
   @override
-  Future<PageText> pageText(DocumentHandle document, int index) async =>
-      _text(index, _page(document, index));
+  Future<PageText> pageText(DocumentHandle document, int index) async {
+    final page = _page(document, index);
+    final batch = _ocr[document.id]?[index];
+    if (batch == null) {
+      return _text(
+        index,
+        (_replaced[document.id]?.contains(index) ?? false)
+            ? const FakePage()
+            : page,
+      );
+    }
+    final transform = (await pageDetails(document, index)).transform();
+    final (w, h) = transform.viewSize;
+    final text = StringBuffer();
+    final boxes = <PdfRect?>[];
+    for (final word in batch.words) {
+      if (boxes.isNotEmpty) {
+        text.write(' ');
+        boxes.add(null);
+      }
+      text.write(word.text);
+      final a = transform.toUser(
+        word.left * w / batch.width,
+        word.top * h / batch.height,
+      );
+      final b = transform.toUser(
+        (word.left + word.width) * w / batch.width,
+        (word.top + word.height) * h / batch.height,
+      );
+      boxes.addAll(
+        List.filled(word.text.length, PdfRect(a.x, a.y, b.x, b.y).normalized()),
+      );
+    }
+    return _text(index, FakePage(text: text.toString(), charBoxes: boxes));
+  }
 
   @override
   Future<RenderResult> render(
@@ -643,7 +863,7 @@ final class FakePdfEngine implements PdfEngine {
     final before = _document(document);
     final matcher = TextMatcher(query);
     if (matcher.isEmpty) return;
-    for (final (i, page) in before.pages.indexed) {
+    for (var i = 0; i < before.pages.length; i++) {
       await Future<void>.delayed(Duration.zero);
       if (!_open.containsKey(document.id)) return;
       if (!identical(before, _open[document.id])) {
@@ -652,7 +872,7 @@ final class FakePdfEngine implements PdfEngine {
           'Document pages changed',
         );
       }
-      yield* Stream.fromIterable(matcher.findAll(_text(i, page)));
+      yield* Stream.fromIterable(matcher.findAll(await pageText(document, i)));
     }
   }
 
@@ -661,6 +881,10 @@ final class FakePdfEngine implements PdfEngine {
     _disposed = true;
     _open.clear();
     _pageCopies.clear();
+    _ocr.clear();
+    _replaced.clear();
+    _ocrCopies.clear();
+    _ocrEpochs.clear();
     _pendingOutlines.clear();
   }
 

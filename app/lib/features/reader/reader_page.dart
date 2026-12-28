@@ -59,6 +59,8 @@ import 'reader_geometry.dart';
 import 'reader_view.dart';
 import 'search_results_list.dart';
 import 'search_session.dart';
+import 'tesseract_recogniser.dart';
+import 'text_recognition_ui.dart';
 import 'text_selection.dart';
 import 'thumbnail_grid.dart';
 import 'view_options.dart';
@@ -70,6 +72,16 @@ Future<bool> _openWithPlatform(String uri) => DoxaPlatform().openUri(uri);
 
 Future<void> _keepScreenOnWithPlatform(bool keepOn) =>
     DoxaPlatform().setKeepScreenOn(keepOn);
+
+/// Tesseract where the platform has it (ADR-0007); null elsewhere.
+OcrRecogniser? _platformRecogniser() {
+  if (defaultTargetPlatform != TargetPlatform.android) return null;
+  try {
+    return TesseractRecogniser(DoxaPlatform().textRecognition);
+  } on UnsupportedError {
+    return null;
+  }
+}
 
 /// Receives where the reader is (FR-VIEW-006): the position, the
 /// per-document right-to-left order (FR-VIEW-019) and the page count.
@@ -141,6 +153,7 @@ class ReaderPage extends StatefulWidget {
     this.onKeep,
     this.active = true,
     this.tools,
+    this.recogniser = _platformRecogniser,
   });
 
   final Future<PdfEngine> engine;
@@ -197,6 +210,9 @@ class ReaderPage extends StatefulWidget {
   /// The annotation tool row (§7, "Annotation toolbar"); none when null.
   final AnnotationTools? tools;
 
+  /// Recognises text in scanned pages (FR-UTIL-001); injectable.
+  final OcrRecogniser? Function() recogniser;
+
   @override
   State<ReaderPage> createState() => _ReaderPageState();
 }
@@ -207,6 +223,7 @@ class _ReaderPageState extends State<ReaderPage> {
   PdfEngine? _engine;
   ReaderController? _controller;
   SearchSession? _search;
+  MarkupInput? _markup;
   TextSelectionController? _selection;
 
   /// What the active text markup tool does on the page (#180).
@@ -346,12 +363,15 @@ class _ReaderPageState extends State<ReaderPage> {
       );
   }
 
-  void _showNoTextHint(AnnotationTools tools) {
+  void _showNoTextHint(AnnotationTools tools, int page) {
     if (!mounted) return;
     final l10n = AppLocalizations.of(context);
-    ScaffoldMessenger.of(context)
-      ..removeCurrentSnackBar()
-      ..showSnackBar(
+    final session = _controller?.annotationSession;
+    final messenger = ScaffoldMessenger.of(context)..removeCurrentSnackBar();
+    if (session == null ||
+        _recogniser == null ||
+        (session.ocrJob?.isActive ?? false)) {
+      messenger.showSnackBar(
         SnackBar(
           content: Text(l10n.markupNoText),
           action: SnackBarAction(
@@ -360,6 +380,139 @@ class _ReaderPageState extends State<ReaderPage> {
           ),
         ),
       );
+      return;
+    }
+    // A SnackBar takes only one action of its own.
+    Widget action(String label, VoidCallback onPressed) => TextButton(
+      style: TextButton.styleFrom(
+        foregroundColor: Theme.of(context).colorScheme.inversePrimary,
+      ),
+      onPressed: () {
+        messenger.hideCurrentSnackBar();
+        onPressed();
+      },
+      child: Text(label),
+    );
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 8),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l10n.markupNoTextRecognise),
+            OverflowBar(
+              alignment: MainAxisAlignment.end,
+              children: [
+                action(
+                  l10n.markupUseRectangle,
+                  () => _useAreaHighlighter(tools),
+                ),
+                action(
+                  l10n.ocrRecognise,
+                  () => unawaited(_recogniseText(session, page: page)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  late final OcrRecogniser? _recogniser = widget.recogniser();
+
+  /// Whether the document has text that "Remove recognised text" takes out.
+  bool _hasRecognisedText = false;
+  CancelToken? _ocrScan;
+
+  /// Looks for recognised text, behind everything else the engine does.
+  Future<void> _scanForRecognisedText() async {
+    _ocrScan?.cancel();
+    final scan = _ocrScan = CancelToken();
+    try {
+      final found = await _controller?.annotationSession?.hasOcr(cancel: scan);
+      if (found != null && !scan.isCancelled) _hasRecognisedText = found;
+    } on Object {
+      // The document closed, or its pages changed: that scans again.
+    }
+  }
+
+  void _say(String text) {
+    if (!mounted || !widget.active) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// Asks for the page or the document, and recognises its text (ADR-0027).
+  Future<void> _chooseOcrScope(AnnotationSession session) async {
+    final controller = _controller!;
+    final page = controller.page.value;
+    final l10n = AppLocalizations.of(context);
+    final scope = await showOcrScopeDialog(
+      context,
+      pageIndicatorText(l10n, controller, page),
+    );
+    if (scope == null || !mounted) return;
+    await _recogniseText(session, page: scope == OcrScope.page ? page : null);
+  }
+
+  Future<void> _recogniseText(AnnotationSession session, {int? page}) async {
+    final recogniser = _recogniser;
+    if (recogniser == null) return;
+    final l10n = AppLocalizations.of(context);
+    if (AnnotationSession.recognising) return _say(l10n.ocrBusy);
+    final OcrJob job;
+    try {
+      var replace = false;
+      if (page != null) {
+        final status = await session.classifyOcrPage(page);
+        if (!mounted) return;
+        if (status.text == OcrTextKind.other) return _say(l10n.ocrPageHasText);
+        if (status.text == OcrTextKind.removableInvisible) {
+          replace = await confirmOcrChange(
+            context,
+            title: l10n.ocrAgainTitle,
+            message: l10n.ocrAgainMessage,
+            action: l10n.ocrAgainAction,
+          );
+          if (!replace || !mounted) return;
+        }
+      }
+      job = session.startOcr(
+        recogniser,
+        page: page,
+        currentPage: _controller?.page.value,
+        replaceInvisible: replace,
+      );
+    } on Object {
+      return _say(l10n.ocrFailed);
+    }
+    setState(() {}); // Shows the strip.
+    // Through the host: the job can outlive this reader (#292).
+    final host = _host;
+    unawaited(job.completed.then((_) => host?.state?._onOcrEnded(job)));
+  }
+
+  void _onOcrEnded(OcrJob job) {
+    if (!mounted) return;
+    _say(ocrEndText(AppLocalizations.of(context), job));
+  }
+
+  Future<void> _removeRecognisedText(AnnotationSession session) async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await confirmOcrChange(
+      context,
+      title: l10n.ocrRemoveTitle,
+      message: l10n.ocrRemoveMessage,
+      action: l10n.ocrRemoveAction,
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await session.removeOcr();
+      _say(l10n.ocrRemoved);
+    } on Object {
+      _say(l10n.ocrRemoveFailed);
+    }
   }
 
   void _useAreaHighlighter(AnnotationTools tools) {
@@ -664,11 +817,11 @@ class _ReaderPageState extends State<ReaderPage> {
           tools: tools,
           apply: () => _recorder(controller),
         ),
-        MarkupInput(
+        _markup = MarkupInput(
           reader: controller,
           tools: tools,
           apply: () => _recorder(controller),
-          onNoText: (_) => _showNoTextHint(tools),
+          onNoText: (page) => _showNoTextHint(tools, page),
         ),
         _pen = PenInput(
           reader: controller,
@@ -737,6 +890,7 @@ class _ReaderPageState extends State<ReaderPage> {
     _show(controller);
     session.updateAutosave(_autosave);
     widget.onAnnotationSession?.call(session);
+    unawaited(_scanForRecognisedText());
     // The file may have changed while the document was kept.
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => unawaited(_checkFile()),
@@ -749,7 +903,10 @@ class _ReaderPageState extends State<ReaderPage> {
   /// Whether the session has edits that closing the document would leave
   /// only in the journal (#292).
   static bool _worthKeeping(AnnotationSession session) =>
-      session.hasUnsavedChanges || session.canUndo || session.canRedo;
+      (session.ocrJob?.isActive ?? false) ||
+      session.hasUnsavedChanges ||
+      session.canUndo ||
+      session.canRedo;
 
   Future<void> _open([String? password]) async {
     OpenResult result;
@@ -852,6 +1009,7 @@ class _ReaderPageState extends State<ReaderPage> {
     _lasso?.clear();
     _selection?.clear();
     _search?.pagesChanged();
+    unawaited(_scanForRecognisedText());
     setState(() => _tappedMarkup = _openNote = _lockedInk = null);
   }
 
@@ -996,6 +1154,13 @@ class _ReaderPageState extends State<ReaderPage> {
         pageCount: controller.info.pageCount,
         annotations: controller.annotations,
         reloadPage: controller.reloadPage,
+        onOcrChanged: (pages) {
+          final state = host.state;
+          state?._markup?.textChanged(pages);
+          state?._selection?.textChanged(pages);
+          state?._search?.textChanged(pages);
+          unawaited(state?._scanForRecognisedText());
+        },
         // Autosave waits while a stroke is drawn or the eraser erases.
         strokeInProgress: () =>
             controller.liveStroke.value != null ||
@@ -1108,6 +1273,7 @@ class _ReaderPageState extends State<ReaderPage> {
     controller.eraserCursor.addListener(session.onStrokeChanged);
     controller.liveShape.addListener(session.onStrokeChanged);
     widget.onAnnotationSession?.call(session);
+    unawaited(_scanForRecognisedText());
   }
 
   Future<void> _askForPassword() async {
@@ -1180,6 +1346,7 @@ class _ReaderPageState extends State<ReaderPage> {
 
   @override
   void dispose() {
+    _ocrScan?.cancel();
     _saveReadingState();
     _lifecycle.dispose();
     widget.tools?.removeListener(_onToolChanged);
@@ -1218,6 +1385,7 @@ class _ReaderPageState extends State<ReaderPage> {
         }),
       );
     } else {
+      session?.ocrJob?.cancel();
       widget.onAnnotationSession?.call(null);
       controller?.dispose();
       unawaited(
@@ -1252,6 +1420,10 @@ class _ReaderPageState extends State<ReaderPage> {
     void say(String text) =>
         messenger.showSnackBar(SnackBar(content: Text(text)));
     switch (action) {
+      case ReaderSaveAction.recogniseText:
+        await _chooseOcrScope(session);
+      case ReaderSaveAction.removeRecognisedText:
+        await _removeRecognisedText(session);
       case ReaderSaveAction.save:
         // A failed save says why itself (onError, a changed file).
         await _finishInput();
@@ -1671,6 +1843,9 @@ class _ReaderPageState extends State<ReaderPage> {
             canSaveCopy: session.saf != null,
             canExport: session.saf != null && session.cacheDirectory != null,
             canPrint: session.cacheDirectory != null,
+            canRecognise: _recogniser != null,
+            recognising: () => session.ocrJob?.isActive ?? false,
+            hasRecognisedText: () => _hasRecognisedText,
             onAction: (action) => unawaited(_onSaveAction(session, action)),
           );
     final actions = <Widget>[
@@ -1854,6 +2029,30 @@ class _ReaderPageState extends State<ReaderPage> {
                     ...readerChrome(
                       controller: c,
                       onGoToPage: () => _goToPage(c),
+                    ),
+                  if (c.annotationSession?.ocrJob case final job?
+                      when showBars && job.isActive)
+                    // Over the page, so that it does not move under the pen;
+                    // above the history buttons.
+                    Positioned.fill(
+                      child: SafeArea(
+                        top: false,
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              8,
+                              8,
+                              8,
+                              ReaderScrubber.thickness + 64,
+                            ),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 420),
+                              child: OcrProgressStrip(job: job),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   if (_selection case final selection?)
                     Positioned.fill(

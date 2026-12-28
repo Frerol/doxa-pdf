@@ -25,7 +25,8 @@ final class SearchSnippets {
     final page = hit.pageIndex;
     final future = _pages[page] ??= Future.sync(() => loadPage(page));
     try {
-      return searchSnippet(await future, hit);
+      final text = await future;
+      return identical(_pages[page], future) ? searchSnippet(text, hit) : null;
     } on Object catch (_) {
       // Drop the failed request; keep a newer one started after clear().
       if (identical(_pages[page], future)) {
@@ -34,6 +35,9 @@ final class SearchSnippets {
       return null;
     }
   }
+
+  void textChanged(Set<int> pages) =>
+      _pages.removeWhere((page, _) => pages.contains(page));
 
   /// Forgets every cached page (a new search or a changed document).
   void clear() => _pages.clear();

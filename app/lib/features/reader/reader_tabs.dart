@@ -182,6 +182,7 @@ final class ReaderTabs extends ChangeNotifier {
   /// closed one was active, as browsers do.
   void close(int index) {
     final tab = _tabs.removeAt(index);
+    tab._editing?.ocrJob?.cancel();
     if (_tabs.isEmpty) {
       _active = -1;
     } else if (index < _active || (index == _active && index > 0)) {
@@ -198,6 +199,8 @@ final class ReaderTabs extends ChangeNotifier {
     tab._closing = true;
     try {
       final session = tab._editing;
+      await session?.cancelOcr();
+      if (!context.mounted || !_tabs.contains(tab)) return;
       if (session != null && session.isBusy && !await session.waitForSave()) {
         return;
       }
@@ -305,6 +308,7 @@ final class ReaderTabs extends ChangeNotifier {
   @override
   void dispose() {
     for (final tab in _tabs) {
+      tab._editing?.ocrJob?.cancel();
       tab._closeKept();
       _release(tab);
     }
@@ -421,6 +425,7 @@ class _ReaderWorkspaceState extends State<ReaderWorkspace> {
       children: [
         for (final candidate in widget.tabs.tabs)
           if (candidate == tab ||
+              (candidate._editing?.ocrJob?.isActive ?? false) ||
               (candidate._editing?.hasUnsavedChanges ?? false) ||
               (candidate._editing?.canUndo ?? false) ||
               (candidate._editing?.canRedo ?? false))

@@ -1715,6 +1715,79 @@
   "@insertNotePageFailed": {
     "description": "Error shown when inserting a note page fails."
   },
+  "ocrRecognise": "Recognise text",
+  "@ocrRecognise": {
+    "description": "Menu item, dialog title and message action: finds the text of scanned pages (FR-UTIL-001)."
+  },
+  "ocrThisPage": "This page",
+  "ocrWholeDocument": "Whole document",
+  "ocrWholeDocumentHint": "Pages that already have text are skipped",
+  "ocrProgress": "Recognising {page} of {total}",
+  "@ocrProgress": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "ocrProgressPage": "Recognising this page",
+  "ocrDone": "{count, plural, =1{Text recognised on 1 page.} other{Text recognised on {count} pages.}}",
+  "@ocrDone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ocrUnread": "{count, plural, =1{1 page could not be read.} other{{count} pages could not be read.}}",
+  "@ocrUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ocrNothingFound": "No text was found.",
+  "ocrAllHaveText": "Every page already has text.",
+  "ocrCancelled": "Text recognition cancelled.",
+  "ocrCancelledKept": "{count, plural, =1{Text recognition cancelled. The text of 1 page was kept.} other{Text recognition cancelled. The text of {count} pages was kept.}}",
+  "@ocrCancelledKept": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ocrStoppedKept": "{count, plural, =1{Text recognition stopped. The text of 1 page was kept.} other{Text recognition stopped. The text of {count} pages was kept.}}",
+  "@ocrStoppedKept": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ocrFailed": "The text could not be recognised.",
+  "ocrBusy": "Text is already being recognised in an open document. Wait for it to finish, or cancel it there.",
+  "ocrPageHasText": "This page already has text.",
+  "ocrAgainTitle": "Recognise this page again?",
+  "ocrAgainMessage": "It already has recognised text, which will be replaced. The page keeps its appearance.",
+  "ocrAgainAction": "Recognise again",
+  "ocrRemove": "Remove recognised text",
+  "@ocrRemove": {
+    "description": "Menu item: takes out the text Doxa recognised (ADR-0027)."
+  },
+  "ocrRemoveTitle": "Remove recognised text?",
+  "ocrRemoveMessage": "The text Doxa recognised is taken out of every page. The pages keep their appearance and your annotations, but that text can no longer be searched or selected.",
+  "ocrRemoveAction": "Remove",
+  "ocrRemoved": "Recognised text removed.",
+  "ocrRemoveFailed": "The recognised text could not be removed.",
+  "markupNoTextRecognise": "This page has no text to mark. Recognise its text, or use the smart highlighter's Rectangle mode or the highlighter pen.",
+  "@markupNoTextRecognise": {
+    "description": "Shown when a text markup tool is dragged on a page without a text layer, where text can be recognised (FR-TEXT-007)."
+  },
   "pagesSelected": "{count, plural, =1{1 page selected} other{{count} pages selected}}",
   "@pagesSelected": {
     "description": "Number of selected thumbnails.",

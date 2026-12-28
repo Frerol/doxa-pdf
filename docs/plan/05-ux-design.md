@@ -383,6 +383,13 @@ Every answer to #228's questionnaire was its recommended option, except where th
   Once a copy is saved, nothing is left to save or recover for the original.
 - **Print (FR-SAVE-007):** "⋮ › Print" asks "With annotations" or "Without annotations", then opens the system print dialog.
 
+**Text recognition (FR-UTIL-001, maintainer decisions 2026-12-28, [ADR-0027](../adr/0027-ocr-jobs.md))**
+- "⋮ › Recognise text…" offers **this page** or **the whole document**. The message about a page without text offers it too.
+- A thin strip in the reader shows the progress ("Recognising 12 of 80") and **Cancel**. Reading and annotating go on. The job pauses while
+  the app is not on the screen. Cancel keeps the batches of 20 pages already written.
+- Pages with text are skipped. On a single page with only invisible text, Doxa asks before recognising it again.
+- It is not an undo step: "⋮ › Remove recognised text" takes out what Doxa wrote, after a confirmation.
+
 **Note pages and page flaps (FR-NOTE-005, FR-NOTE-012)**
 - **Pages are inserted and removed only from the thumbnail grid** (maintainer, 2026-12-28): the reader's ⋮ menu has no page actions.
 - **A note page is a real page** of the PDF, its pattern drawn as page content (question 19; ADR-0019).

@@ -633,12 +633,21 @@ String saveRefusalText(AppLocalizations l10n, SaveRefusal refusal) =>
     };
 
 /// What the reader's ⋮ menu does with the document's annotations (#279).
-enum ReaderSaveAction { save, saveCopy, autosave, exportAnnotations, print }
+enum ReaderSaveAction {
+  save,
+  saveCopy,
+  autosave,
+  recogniseText,
+  removeRecognisedText,
+  exportAnnotations,
+  print,
+}
 
 /// The reader's save controls (FR-SAVE-001, FR-SAVE-005, #279): a Save
 /// button while changes wait for a save by hand, and the ⋮ menu with
-/// Save, Save a copy, this document's autosave switch, Export annotations
-/// (FR-ANNO-005) and Print (FR-SAVE-007).
+/// Save, Save a copy, this document's autosave switch, Recognise text and
+/// Remove recognised text (FR-UTIL-001), Export annotations (FR-ANNO-005) and
+/// Print (FR-SAVE-007).
 class ReaderSaveActions extends StatelessWidget {
   const ReaderSaveActions({
     super.key,
@@ -649,6 +658,9 @@ class ReaderSaveActions extends StatelessWidget {
     required this.onAction,
     this.canExport = false,
     this.canPrint = false,
+    this.canRecognise = false,
+    this.recognising,
+    this.hasRecognisedText,
   });
 
   /// Notifies when [autosave] or [hasUnsavedChanges] may have changed.
@@ -658,6 +670,11 @@ class ReaderSaveActions extends StatelessWidget {
   final bool canSaveCopy;
   final bool canExport;
   final bool canPrint;
+  final bool canRecognise;
+
+  /// Whether this document's text is being recognised now.
+  final bool Function()? recognising;
+  final bool Function()? hasRecognisedText;
   final void Function(ReaderSaveAction action) onAction;
 
   @override
@@ -699,6 +716,21 @@ class ReaderSaveActions extends StatelessWidget {
                   checked: on,
                   child: Text(l10n.annotationAutosave),
                 ),
+                if (canRecognise || (hasRecognisedText?.call() ?? false)) ...[
+                  const PopupMenuDivider(),
+                  if (canRecognise)
+                    PopupMenuItem(
+                      value: ReaderSaveAction.recogniseText,
+                      enabled: !(recognising?.call() ?? false),
+                      child: Text('${l10n.ocrRecognise}…'),
+                    ),
+                  if (hasRecognisedText?.call() ?? false)
+                    PopupMenuItem(
+                      value: ReaderSaveAction.removeRecognisedText,
+                      enabled: !(recognising?.call() ?? false),
+                      child: Text('${l10n.ocrRemove}…'),
+                    ),
+                ],
                 if (canExport || canPrint) const PopupMenuDivider(),
                 if (canExport)
                   PopupMenuItem(

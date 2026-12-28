@@ -2,7 +2,7 @@
 
 import unittest
 
-from generate_sbom import sbom, shipped_pub_packages
+from generate_sbom import sbom, shipped_pub_packages, tesseract_pin
 
 
 def package(name, kind="transitive", deps=(), direct=None, dev=(), source="hosted"):
@@ -56,13 +56,14 @@ class SbomTest(unittest.TestCase):
             labels,
             gradle or {"androidx.core:core:1.13.0": "Apache-2.0"},
             ("chromium/8179", "160.0.8179.0"),
+            tesseract_pin(),
             "3.50.1",
         )
 
-    def test_lists_pub_gradle_and_pdfium(self):
+    def test_lists_pub_gradle_and_native_libraries(self):
         names = {c["name"] for c in self.build()["components"]}
         self.assertEqual(
-            names, {"drift", "sqlite3", "meta", "flutter", "sky_engine", "core", "pdfium"}
+            names, {"drift", "sqlite3", "meta", "flutter", "sky_engine", "core", "pdfium", "tesseract"}
         )
 
     def test_refuses_unreviewed_licenses(self):

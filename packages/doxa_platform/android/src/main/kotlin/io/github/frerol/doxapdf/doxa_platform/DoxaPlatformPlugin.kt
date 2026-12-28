@@ -40,6 +40,7 @@ class DoxaPlatformPlugin :
     private var pendingDictionary: ((Result<String?>) -> Unit)? = null
     private var pendingFolder: ((Result<PlatformFolder?>) -> Unit)? = null
     private var pdfIntents: PdfIntentApi? = null
+    private var ocr: OcrWorker? = null
     private var pendingPicker: ((Result<PlatformPdf?>) -> Unit)? = null
     private val incoming = ArrayDeque<Intent>()
     private val newIntentListener = NewIntentListener(::queueIntent)
@@ -55,6 +56,8 @@ class DoxaPlatformPlugin :
         dictionaryIntents = DictionaryIntentApi(flutterPluginBinding.binaryMessenger)
         pdfIntents = PdfIntentApi(flutterPluginBinding.binaryMessenger)
         DoxaPlatformPluginApi.setUp(flutterPluginBinding.binaryMessenger, this)
+        ocr = OcrWorker(flutterPluginBinding.applicationContext)
+        OcrApi.setUp(flutterPluginBinding.binaryMessenger, ocr)
     }
 
     override fun getPlatformVersion(): String = "Android ${android.os.Build.VERSION.RELEASE}"
@@ -532,6 +535,9 @@ class DoxaPlatformPlugin :
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         DoxaPlatformPluginApi.setUp(binding.binaryMessenger, null)
+        OcrApi.setUp(binding.binaryMessenger, null)
+        ocr?.close()
+        ocr = null
         cancelCopyPicker()
         pdfSaves?.close()
         pdfSaves = null

@@ -29,6 +29,8 @@ coverage/
 
 # Native PDFium binaries are fetched by tools/fetch_pdfium, never committed
 third_party/pdfium/
+# Tesseract is built by tools/build_tesseract.sh
+third_party/tesseract/
 **/libpdfium.so
 **/pdfium.dll
 

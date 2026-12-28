@@ -10,4 +10,4 @@ export 'src/api/types.dart';
 export 'src/engine/pdfium_engine.dart' show PdfiumEngine;
 export 'src/text/search_snippet.dart'
     show SearchPageGroup, SearchSnippet, groupSearchHits, searchSnippet;
-export 'src/text/text_search.dart' show lineRects;
+export 'src/text/text_search.dart' show TextMatcher, lineRects;
