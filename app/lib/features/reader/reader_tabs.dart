@@ -193,9 +193,11 @@ final class ReaderTabs extends ChangeNotifier {
     _release(tab);
   }
 
-  Future<void> requestClose(BuildContext context, int index) async {
-    final tab = _tabs[index];
-    if (tab._closing) return;
+  /// Closes [tab] after saving its changes or asking about them. Does
+  /// nothing for a tab that is closing or already closed: its button stays
+  /// on the screen for a moment.
+  Future<void> requestClose(BuildContext context, ReaderTab tab) async {
+    if (tab._closing || !_tabs.contains(tab)) return;
     tab._closing = true;
     try {
       final session = tab._editing;
@@ -371,11 +373,12 @@ class _ReaderWorkspaceState extends State<ReaderWorkspace> {
   void _onTabs() {
     if (!mounted) return;
     if (widget.tabs.isEmpty) {
-      // Leaves the reader, and the tab switcher if it is on top.
+      // Leaves the reader, and the tab switcher if it is on top. Not with
+      // maybePop: an active tool or the open search would keep the closed
+      // document on the screen (#422).
       final route = ModalRoute.of(context);
-      Navigator.of(context)
-        ..popUntil((r) => r == route)
-        ..maybePop();
+      final navigator = Navigator.of(context)..popUntil((r) => r == route);
+      if (route?.isFirst == false) navigator.pop();
     } else {
       setState(() {});
     }
@@ -615,7 +618,7 @@ class ReaderTabRow extends StatelessWidget implements PreferredSizeWidget {
                             tooltip: l10n.closeTab(all[i].title),
                             visualDensity: VisualDensity.compact,
                             onPressed: () =>
-                                unawaited(tabs.requestClose(context, i)),
+                                unawaited(tabs.requestClose(context, all[i])),
                           ),
                         ],
                       ),
@@ -694,7 +697,7 @@ class TabSwitcher extends StatelessWidget {
                 tabs.activate(i);
                 Navigator.of(context).pop();
               },
-              onClose: () => unawaited(tabs.requestClose(context, i)),
+              onClose: () => unawaited(tabs.requestClose(context, all[i])),
             ),
           ),
         );
