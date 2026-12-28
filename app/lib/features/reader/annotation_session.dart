@@ -8,6 +8,8 @@ import 'package:doxa_engine/doxa_engine.dart';
 import 'package:doxa_platform/doxa_platform.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import '../annotate/annotation_toolbar.dart';
 import '../library/document_identity.dart';
@@ -16,6 +18,8 @@ import '../library/library_repository.dart';
 import '../library/original_backups.dart';
 import 'annotation_layer.dart';
 import 'outline_tree.dart';
+
+part 'ocr_job.dart';
 
 /// Coordinates the overlay, durable log and editing instance (ADR-0013).
 final class AnnotationSession implements ToolHistory {
@@ -46,6 +50,7 @@ final class AnnotationSession implements ToolHistory {
     this.onSaveRefused,
     this.onOutlineRefused,
     this.onPagesChanged,
+    this.onOcrChanged,
   }) : _identity = baseIdentity,
        _pageCount = pageCount; // ignore: prefer_initializing_formals
 
@@ -111,6 +116,8 @@ final class AnnotationSession implements ToolHistory {
   /// Whether pages are being inserted or removed: until that ends, page
   /// indexes here and in the engine differ, so nothing may be edited.
   ValueListenable<bool> get changingPages => _changingPages;
+  final void Function(Set<int>)? onOcrChanged;
+
   final _changingPages = ValueNotifier<bool>(false);
   Future<void>? _pageChange;
 
@@ -297,6 +304,8 @@ final class AnnotationSession implements ToolHistory {
   List<AnnotationCommand>? _group;
   int _groupDepth = 0;
   bool _dirty = false;
+  bool _ocrDirty = false;
+  Object? _saveFailure;
   bool _pageSaveRequired = false;
   bool _disposed = false;
 
@@ -346,6 +355,197 @@ final class AnnotationSession implements ToolHistory {
     displayName: displayName,
     startedAt: DateTime.now(),
   );
+
+  static OcrJob? _activeOcr;
+  static Future<Uint8List>? _ocrFont;
+  OcrJob? get ocrJob => _ocrJob;
+  OcrJob? _ocrJob;
+  bool _closing = false;
+  Future<void>? _disposal;
+  Completer<void>? _ocrWriter;
+
+  void _wakeOcrWriter() {
+    _ocrWriter?.complete();
+    _ocrWriter = null;
+  }
+
+  /// Inspect a single page before asking whether to replace invisible text.
+  Future<OcrPageStatus> classifyOcrPage(int page) async {
+    final revision = _pageRevision;
+    await _pageChange;
+    _checkOcrAvailable();
+    if (revision != _pageRevision || _pageChange != null) {
+      throw StateError('Pages changed');
+    }
+    final status = await engine.classifyOcrPage(document, page);
+    _checkOcrAvailable();
+    if (revision != _pageRevision || _changingPages.value) {
+      throw StateError('Pages changed');
+    }
+    return status;
+  }
+
+  Future<bool?> hasOcr({CancelToken? cancel}) {
+    _checkOcrAvailable();
+    return engine.hasOcr(document, cancel: cancel);
+  }
+
+  /// Starts a single-page job when [page] is given, or all pages otherwise.
+  /// A start is refused while another document's OCR job is active.
+  OcrJob startOcr(
+    OcrRecogniser recogniser, {
+    int? page,
+    int? currentPage,
+    bool replaceInvisible = false,
+  }) {
+    _checkOcrAvailable();
+    if (_pageChange != null || !(_activeOcr?._completion.isCompleted ?? true)) {
+      throw StateError('OCR is busy');
+    }
+    final job = OcrJob._(
+      this,
+      recogniser,
+      page: page,
+      currentPage: currentPage,
+      replaceInvisible: page != null && replaceInvisible,
+    );
+    _ocrJob?.dispose();
+    _ocrJob = _activeOcr = job;
+    unawaited(
+      job._run().whenComplete(() {
+        if (identical(_activeOcr, job)) _activeOcr = null;
+      }),
+    );
+    return job;
+  }
+
+  Future<void> cancelOcr() async {
+    final job = _ocrJob;
+    job?.cancel();
+    await job?.completed;
+  }
+
+  void _checkOcrAvailable() {
+    if (_closing || _disposed || _restoring || _recoveryBlocked) {
+      throw StateError('Session is unavailable');
+    }
+  }
+
+  Future<bool> _writeOcr(OcrJob job) async {
+    var processed = false;
+    await _changeOcr(
+      cancelled: () => job._cancelled || job._paused,
+      finishSave: () => !_closing && !job._cancelled,
+      mutate: () async {
+        final pages = [
+          for (final MapEntry(key: page, value: data) in job._batch.entries)
+            if (job._pages.indexOf(page) case final index when index >= 0)
+              (
+                pageIndex: index,
+                width: data.width,
+                height: data.height,
+                words: data.words,
+              ),
+        ];
+        if (pages.isEmpty) {
+          processed = true;
+          return {};
+        }
+        final font = await (_ocrFont ??= rootBundle
+            .load('assets/fonts/NotoSerif-Regular.ttf')
+            .then(Uint8List.sublistView));
+        if (job._cancelled || job._paused) return {};
+        final count = await engine.writeOcr(
+          document,
+          pages,
+          font,
+          replaceInvisible: job._replaceInvisible,
+        );
+        processed = true;
+        return {
+          if (count != 0)
+            for (final page in pages)
+              if (page.words.any((word) => word.text.trim().isNotEmpty))
+                page.pageIndex,
+        };
+      },
+    );
+    return processed;
+  }
+
+  /// Removes only recognised text marked by Doxa.
+  Future<void> removeOcr() async {
+    _checkOcrAvailable();
+    if (_ocrJob?.isActive ?? false) throw StateError('OCR is busy');
+    await _changeOcr(
+      cancelled: () => _closing,
+      finishSave: () => !_closing,
+      mutate: () async {
+        final marked = <int>{};
+        for (var page = 0; page < pageCount; page++) {
+          if (_closing) return {};
+          if ((await engine.classifyOcrPage(document, page)).hasMarkedText) {
+            marked.add(page);
+          }
+        }
+        if (_closing || marked.isEmpty) return {};
+        return await engine.removeOcr(document) == 0 ? {} : marked;
+      },
+    );
+  }
+
+  Future<void> _changeOcr({
+    required bool Function() cancelled,
+    required bool Function() finishSave,
+    required Future<Set<int>> Function() mutate,
+  }) => _queuePageChange(() async {
+    while (!cancelled()) {
+      if (_saving case final saving?) {
+        await saving;
+      } else if (_inputInProgress) {
+        await (_ocrWriter ??= Completer<void>()).future;
+      } else {
+        break;
+      }
+    }
+    if (cancelled()) return;
+    _checkOcrAvailable();
+    final writing = _pending.then((_) async {
+      if (cancelled()) return false;
+      await _flushEdits();
+      if (_syncError case final error?) throw error;
+      if (cancelled()) return false;
+      if (await checkFile() case final change?) {
+        if (!cancelled()) {
+          if (change == ExternalChange.removed) readOnly = true;
+          onExternalChange?.call(change);
+        }
+        throw StateError('Document file ${change.name}');
+      }
+      if (cancelled()) return false;
+      final pages = await mutate();
+      if (pages.isEmpty) return false;
+      _ocrDirty = _dirty = true;
+      _edits++;
+      _saveChanges.notify();
+      for (final page in pages) {
+        reloadPage(page);
+      }
+      onOcrChanged?.call(pages);
+      _schedule();
+      return true;
+    });
+    _pending = writing.then<void>((_) {}, onError: (Object _) {});
+    if (!await writing || !autosave || !finishSave()) return;
+    while (_inputInProgress && finishSave()) {
+      await (_ocrWriter ??= Completer<void>()).future;
+    }
+    // The end of a copy schedules the autosave.
+    if (!autosave || _copying || !finishSave()) return;
+    if (!await _autosave() && _refusal == null) {
+      throw _saveFailure ?? StateError('Could not save OCR changes');
+    }
+  });
 
   Future<void> preparePage(int page) => annotations.load(page);
 
@@ -566,9 +766,11 @@ final class AnnotationSession implements ToolHistory {
       rethrow;
     }
     if (info != null && notify) {
+      int? shift(int page) => shiftPage(command, page);
+      _ocrJob?._shiftPages(command, info.pageCount);
       onPagesChanged?.call(
         info,
-        (page) => shiftPage(command, page),
+        shift,
         commandSteps(command).any((step) => step is RemoveOriginalPages),
       );
     }
@@ -792,7 +994,8 @@ final class AnnotationSession implements ToolHistory {
   /// Undo or redo back to the last save leaves nothing to save or recover
   /// (#279): the file already holds these annotations.
   Future<void> _settleIfSaved() async {
-    if (_pageSaveRequired ||
+    if (_ocrDirty ||
+        _pageSaveRequired ||
         _hasChanges ||
         _overwrite ||
         _syncError != null ||
@@ -882,8 +1085,9 @@ final class AnnotationSession implements ToolHistory {
   }
 
   void _schedule() {
+    if (!_inputInProgress) _wakeOcrWriter();
     _timer?.cancel();
-    if (!_disposed && autosave && !_inputInProgress && _dirty) {
+    if (!_disposed && !_closing && autosave && !_inputInProgress && _dirty) {
       _timer = startTimer(quietPeriod, backgroundSave);
     }
   }
@@ -902,11 +1106,12 @@ final class AnnotationSession implements ToolHistory {
     if (autosave && !_copying) unawaited(_autosave());
   }
 
-  Future<void> _autosave() async {
-    if (await save() || refusalTold) return;
-    if (_refusal case final refusal?) {
+  Future<bool> _autosave() async {
+    if (await save()) return true;
+    if (_refusal case final refusal? when !refusalTold) {
       refusalTold = onSaveRefused?.call(refusal) ?? false;
     }
+    return false;
   }
 
   /// The caller confirms recovery before invoking this method.
@@ -1496,6 +1701,7 @@ final class AnnotationSession implements ToolHistory {
   Future<bool> _save() async {
     Directory? staging;
     _refusal = null;
+    _saveFailure = null;
     try {
       await _pending;
       await _flushEdits();
@@ -1505,6 +1711,7 @@ final class AnnotationSession implements ToolHistory {
       if (!_overwrite) {
         if (await checkFile() case final change?) {
           if (change == ExternalChange.removed) readOnly = true;
+          _saveFailure = change;
           onExternalChange?.call(change);
           return false;
         }
@@ -1542,6 +1749,7 @@ final class AnnotationSession implements ToolHistory {
       _journalOutlineIds.clear();
       _journalRemovals.clear();
       _restoredJournalOutlineIds = null;
+      _ocrDirty = false;
       _pageSaveRequired = false;
       _identity = identity;
       _history.markSaved();
@@ -1554,6 +1762,7 @@ final class AnnotationSession implements ToolHistory {
       await library.cleanPageCopies();
       return true;
     } on Object catch (error) {
+      _saveFailure = error;
       onError(error);
       return false;
     } finally {
@@ -1690,7 +1899,7 @@ final class AnnotationSession implements ToolHistory {
       _writingCopy = null;
       final uri = await platform.saveCopy(copy, displayName);
       if (uri != null &&
-          commands != null &&
+          (commands != null || _ocrDirty) &&
           await _cannotSaveOriginal() &&
           // Asked last: nothing may change between this and the marks below.
           _dirty &&
@@ -1701,6 +1910,7 @@ final class AnnotationSession implements ToolHistory {
         _copiedInJournal = false;
         _history.markSaved();
         _settledOutline = _engineOutline;
+        _ocrDirty = false;
         _pageSaveRequired = false;
         _dirty = false;
         _saveChanges.notify();
@@ -1749,19 +1959,25 @@ final class AnnotationSession implements ToolHistory {
 
   /// Clears the recovery log when the tab is about to close.
   Future<void> discard() async {
+    await cancelOcr();
     _timer?.cancel();
     await _pageChange;
     await _saving;
     await _pending;
     await _discardChanges();
+    _ocrDirty = false;
     _pageSaveRequired = false;
     await _releaseCopies();
     _dirty = false;
     _saveChanges.notify();
   }
 
-  Future<void> dispose() async {
-    if (_disposed) return;
+  Future<void> dispose() => _disposal ??= _dispose();
+
+  Future<void> _dispose() async {
+    _closing = true;
+    _wakeOcrWriter();
+    await cancelOcr();
     await _pageChange;
     _disposed = true;
     _timer?.cancel();
@@ -1772,6 +1988,7 @@ final class AnnotationSession implements ToolHistory {
     _saveChanges.dispose();
     _outline.dispose();
     _changingPages.dispose();
+    _ocrJob?.dispose();
   }
 }
 

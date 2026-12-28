@@ -112,6 +112,12 @@ final class FakePdfEngine implements PdfEngine {
   final _ocrCopies = <String, (Map<int, OcrPage>, Set<int>, List<int>, int)>{};
   final _ocrEpochs = <int, int>{};
 
+  /// Holds an OCR render before it returns, with cancellation observable.
+  Future<void> Function(int page, CancelToken? cancel)? beforeOcrRender;
+
+  /// Holds or fails an OCR batch before the fake commits it.
+  Future<void> Function(List<OcrPage> pages)? beforeOcrWrite;
+
   final ocrRenderLog = <(int, int)>[];
   final ocrWriteLog = <(int, List<OcrPage>, bool)>[];
 
@@ -177,7 +183,11 @@ final class FakePdfEngine implements PdfEngine {
   }) async {
     final before = _document(document);
     final page = _page(document, pageIndex);
-    await Future<void>.delayed(renderDelay);
+    if (beforeOcrRender case final hold?) {
+      await hold(pageIndex, cancel);
+    } else if (renderDelay != Duration.zero) {
+      await Future<void>.delayed(renderDelay);
+    }
     if (cancel?.isCancelled ?? false) {
       return const RenderSkipped(SkipReason.cancelled);
     }
@@ -230,6 +240,7 @@ final class FakePdfEngine implements PdfEngine {
     bool replaceInvisible = false,
   }) async {
     _document(document);
+    await beforeOcrWrite?.call(pages);
     final indexes = <int>{};
     for (final batch in pages) {
       final page = _page(document, batch.pageIndex);
