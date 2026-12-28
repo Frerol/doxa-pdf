@@ -53,6 +53,18 @@ void main() {
     );
   });
 
+  test('stop reaches the recognition in progress, not the next one '
+      '(FR-UTIL-001)', () async {
+    final api = _FakeOcrApi();
+    final recognition = PigeonDoxaPlatform(ocrApi: api).textRecognition;
+    final first = recognition.recognise(Uint8List(6), 3, 2);
+    recognition.stop();
+    await expectLater(first, throwsA(isA<PlatformException>()));
+    final words = await recognition.recognise(Uint8List(6), 3, 2);
+    expect(words.single.text, 'ação');
+    expect((words.single.left, words.single.height), (1, 4));
+  });
+
   group('PDF saves (FR-SAVE-002, FR-FILE-010, FR-SAVE-005)', () {
     const uri = 'content://provider/document/book';
     const tempPath = '/cache/edited.pdf';
@@ -265,6 +277,38 @@ void main() {
 }
 
 /// Fake implementation of the Pigeon API that provides a pre-set response.
+/// Like the Android side: a stop covers its id and every id before it.
+final class _FakeOcrApi implements OcrApi {
+  int _stopped = 0;
+
+  @override
+  Future<List<PlatformOcrWord>> recognise(
+    int id,
+    Uint8List pixels,
+    int width,
+    int height,
+  ) async {
+    await Future<void>.delayed(Duration.zero);
+    if (id <= _stopped) throw PlatformException(code: 'stopped');
+    return [
+      PlatformOcrWord(
+        text: 'ação',
+        confidence: 90,
+        left: 1,
+        top: 2,
+        width: 3,
+        height: 4,
+      ),
+    ];
+  }
+
+  @override
+  Future<void> stop(int id) async => _stopped = id;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class FakeDoxaPlatformPluginApi implements DoxaPlatformPluginApi {
   FakeDoxaPlatformPluginApi({required this.platformVersion});
 

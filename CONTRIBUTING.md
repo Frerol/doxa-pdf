@@ -35,6 +35,7 @@ The MVP targets **Android** (minSdk 29). You need:
 ```sh
 fvm install                 # install the pinned Flutter
 tools/fetch_pdfium.sh       # download the pinned PDFium binaries (Linux + Android)
+tools/build_tesseract.sh    # build the pinned Tesseract, for Android builds only (NDK and CMake; about a minute per ABI)
 fvm flutter pub get         # resolve the whole pub workspace (app + packages)
 tools/check.sh              # format, analyze and test everything (same as CI)
 tools/check.sh packages/doxa_ink   # the same, only for the packages you name (no coverage)

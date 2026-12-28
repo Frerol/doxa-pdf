@@ -211,3 +211,22 @@ void registerFontLicenses() {
     yield LicenseEntryWithLineBreaks(const ['Tabler Icons'], tabler);
   });
 }
+
+/// Shows the notices of Tesseract and what is built into it (ADR-0007).
+void registerTesseractLicenses() {
+  LicenseRegistry.addLicense(() async* {
+    for (final (names, file) in const [
+      (['Tesseract', 'Tesseract4Android', 'tessdata_fast'], 'tesseract.txt'),
+      (['Leptonica'], 'leptonica.txt'),
+      (['libjpeg'], 'libjpeg.txt'),
+      (['libpng'], 'libpng.txt'),
+      (['LLVM libc++'], 'llvm-libcxx.txt'),
+      (['Android cpufeatures'], 'cpufeatures.txt'),
+    ]) {
+      final text = await rootBundle.loadString(
+        'assets/licenses/tesseract/$file',
+      );
+      yield LicenseEntryWithLineBreaks(names, text);
+    }
+  });
+}

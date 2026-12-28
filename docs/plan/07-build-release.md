@@ -4,6 +4,7 @@
 
 - **Flutter** stable, pinned per release with [FVM](https://fvm.app) (`.fvmrc`). Dart pub **workspaces** for the monorepo.
 - **PDFium** pinned by release tag + SHA-256 in `tools/pdfium.lock`.
+- **Tesseract** (Android) built from source by `tools/build_tesseract.sh`, pinned by commit in `tools/tesseract.lock`, with its models by SHA-256. CI caches the build; a release compiles it again.
 - Android: JDK 17, Gradle wrapper, NDK pinned. Windows: Visual Studio 2022 Build Tools. Linux: clang, cmake, ninja, GTK 3 dev headers.
 - Application ID: `io.github.frerol.doxapdf`. The Flathub naming rule for GitHub-hosted apps requires this reverse-DNS form, and it is reused on Android.
 

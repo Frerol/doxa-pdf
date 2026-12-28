@@ -27,6 +27,24 @@ plugins {
     id("com.android.library")
 }
 
+// Tesseract is built from source into third_party/tesseract (ADR-0007).
+val tesseract = rootProject.file("../../third_party/tesseract")
+
+val checkTesseract by tasks.registering {
+    description = "Fails early when Tesseract has not been built."
+    val marker = tesseract.resolve("jniLibs/arm64-v8a/libtesseract.so")
+    doLast {
+        if (!marker.exists()) {
+            throw GradleException(
+                "Tesseract not found in $marker. " +
+                    "Run tools/build_tesseract.sh from the repository root.",
+            )
+        }
+    }
+}
+
+tasks.named("preBuild") { dependsOn(checkTesseract) }
+
 android {
     namespace = "io.github.frerol.doxapdf.doxa_platform"
 
@@ -39,7 +57,9 @@ android {
 
     sourceSets {
         getByName("main") {
-            java.srcDirs("src/main/kotlin")
+            java.srcDirs("src/main/kotlin", tesseract.resolve("java"))
+            jniLibs.srcDir(tesseract.resolve("jniLibs"))
+            assets.srcDir(tesseract.resolve("assets"))
         }
         getByName("test") {
             java.srcDirs("src/test/kotlin")
@@ -48,6 +68,7 @@ android {
 
     defaultConfig {
         minSdk = 24
+        consumerProguardFiles("consumer-rules.pro")
     }
 
     testOptions {

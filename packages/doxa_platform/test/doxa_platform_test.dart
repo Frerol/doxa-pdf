@@ -31,6 +31,9 @@ class MockDoxaPlatformPlatform
   DownloadConditions get downloadConditions => throw UnimplementedError();
 
   @override
+  TextRecognition get textRecognition => throw UnimplementedError();
+
+  @override
   Future<String?> getPlatformVersion() => Future.value('42');
 
   final opened = <String>[];

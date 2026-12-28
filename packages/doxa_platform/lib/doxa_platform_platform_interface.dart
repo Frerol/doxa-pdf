@@ -10,6 +10,7 @@ import 'library_folders.dart';
 import 'pdf_documents.dart';
 import 'pdf_printing.dart';
 import 'pdf_saves.dart';
+import 'text_recognition.dart';
 
 abstract class DoxaPlatformPlatform extends PlatformInterface {
   /// Constructs a DoxaPlatformPlatform.
@@ -52,6 +53,9 @@ abstract class DoxaPlatformPlatform extends PlatformInterface {
 
   DownloadConditions get downloadConditions =>
       throw UnsupportedError('Download conditions are not available.');
+
+  TextRecognition get textRecognition =>
+      throw UnsupportedError('Text recognition is not available.');
 
   Future<String?> getPlatformVersion() {
     throw UnimplementedError('platformVersion() has not been implemented.');
