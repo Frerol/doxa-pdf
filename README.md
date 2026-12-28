@@ -16,7 +16,7 @@ It is built around two things: **marking up text** (highlight, underline, squigg
 the page with a pen** (low-latency, pressure-sensitive ink with palm rejection). Everything is stored as
 standard PDF annotations, so your notes open in any reader. It runs offline, has no telemetry, no ads and no paywall.
 
-> **Status: M4, building alpha 4 (OCR and page organization).** The latest public alpha, [`1.0.0-alpha.3`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.3),
+> **Status: M4, building alpha 4 (OCR, removing and rotating pages).** The latest public alpha, [`1.0.0-alpha.3`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.3),
 > adds notes, shapes, stamps, note pages and review tools to the text markup and pen of [`1.0.0-alpha.2`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.2)
 > and the reader of [`1.0.0-alpha.1`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.1). The **Android MVP** continues as public alphas, then betas, on the way to 1.0.0
 > ([MVP](docs/plan/11-mvp.md)). The engineering plan lives in [`docs/`](docs/README.md).
@@ -30,7 +30,7 @@ standard PDF annotations, so your notes open in any reader. It runs offline, has
 
 ## Feature set (1.x)
 
-The **Scans & pages** row is planned for alpha 4, except printing.
+The **Scans & pages** row comes with alphas 4 and 5 and after 1.0.0, except printing.
 Everything else in the table works on Android in the code on `main`; Linux and Windows builds come after 1.0.0.
 
 | Area | Highlights |

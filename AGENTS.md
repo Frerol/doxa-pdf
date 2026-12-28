@@ -24,7 +24,7 @@ If you depart from a SHOULD, say so in the PR and why. Elsewhere in this file, "
 
 ## 1. Project in one minute
 Doxa PDF is a free (GPL-3.0-or-later) PDF reader **for studying** on Android, Windows and Linux. The core features are **text markup**
-(highlight, underline, squiggly) and **pen annotation** with the S Pen. The MVP is **Android-only** (pre-releases `1.0.0-alpha.1`–`alpha.4`, then betas and release candidates, on GitHub Releases) and becomes 1.0.0; Linux comes next (1.1.0).
+(highlight, underline, squiggly) and **pen annotation** with the S Pen. The MVP is **Android-only** (pre-releases `1.0.0-alpha.1`–`alpha.5`, then betas and release candidates, on GitHub Releases) and becomes 1.0.0; Linux comes next (1.1.0).
   Versioning: `docs/plan/07-build-release.md` §4. Older docs, ADRs and spikes call the alphas v0.1–v0.4.
 
 - Plan: `docs/README.md` (index), especially `docs/plan/11-mvp.md` (MVP scope), `02-requirements.md` (IDs like `FR-INK-002`) and `08-roadmap.md`.
@@ -41,7 +41,7 @@ Doxa PDF is a free (GPL-3.0-or-later) PDF reader **for studying** on Android, Wi
 - **M1 (alpha 1, Reader) is done:** `1.0.0-alpha.1` was published on GitHub Releases on 2026-11-27, signed with the maintainer's key (CI secrets `DOXA_RELEASE_*`).
 - **M2 (alpha 2, markup + pen) is done:** `1.0.0-alpha.2` was published on GitHub Releases on 2026-11-30, after the manual checklist on the reference tablet.
 - **M3 (alpha 3, notes & review) is done:** `1.0.0-alpha.3` was published on GitHub Releases on 2026-12-28, after the manual checklist on the reference tablet.
-- **Now: M4 = alpha 4, OCR & page organisation**, starting with removing pages (#397). Scope: `docs/plan/11-mvp.md` §3 Alpha 4 and `docs/plan/08-roadmap.md` M4.
+- **Now: M4 = alpha 4 (OCR, removing and rotating pages), then alpha 5** (use without a stylus, more page tools). Scope: `docs/plan/11-mvp.md` §3 and `docs/plan/08-roadmap.md` M4.
   GitHub is the source of truth for what is open: `gh issue list --repo Frerol/doxa-pdf --milestone "M4 — Alpha 4 → 1.0.0: OCR + pages" --state open`.
   Each issue lists its dependencies, tasks and acceptance criteria.
 - Update this section only when the milestone changes. Do not track individual issues here.

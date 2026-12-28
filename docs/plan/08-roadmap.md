@@ -1,13 +1,13 @@
 # 08 — Roadmap
 
 Milestones are defined by **scope and exit criteria**, not dates. Each milestone ends with a tagged release that users can install.
-The MVP (M1–M4) is **Android-only** and detailed in [11 — MVP Definition](11-mvp.md): M1–M4 end with the alphas `1.0.0-alpha.1`–`alpha.4`,
+The MVP (M1–M4) is **Android-only** and detailed in [11 — MVP Definition](11-mvp.md): M1–M4 end with the alphas `1.0.0-alpha.1`–`alpha.5`,
 and M4 continues through betas and release candidates to **1.0.0**. After 1.0.0, each milestone is a minor release
 ([07 — Build & Release §4](07-build-release.md#4-versioning--release-process)). Earlier documents call the alphas v0.1–v0.4.
 
 ```mermaid
 flowchart LR
-  M0[M0<br/>Foundations<br/>& spikes] --> M1[M1 · alpha 1<br/>Reader] --> M2[M2 · alpha 2<br/>Markup + pen ★] --> M3[M3 · alpha 3<br/>Notes & review] --> M4[M4 · alpha 4 → 1.0.0<br/>OCR, betas, RC<br/>MVP complete]
+  M0[M0<br/>Foundations<br/>& spikes] --> M1[M1 · alpha 1<br/>Reader] --> M2[M2 · alpha 2<br/>Markup + pen ★] --> M3[M3 · alpha 3<br/>Notes & review] --> M4[M4 · alphas 4 and 5 → 1.0.0<br/>OCR, betas, RC<br/>MVP complete]
   M4 --> M5[M5 · 1.1.0<br/>Linux] --> M6[M6 · 1.2.0<br/>Windows] --> M7[M7 · 1.3.0<br/>Stores & accessibility]
 ```
 
@@ -37,8 +37,11 @@ Exit: review panel, color labels, bookmarks, Markdown export, note pages and sha
 - NOTE-002 (a note on a markup) moved here from M2 with the other notes (maintainer decision 2026-11-29).
 - NOTE-013 and 014 (more shapes, arrow tips) were added on 2026-12-27 at the maintainer's request.
 
-## M4 — Alpha 4: OCR + pages, then betas and release candidates → 1.0.0
-UTIL-001, 002 · NFR-PERF-009 in alpha 4, starting with removing pages ([#397](https://github.com/Frerol/doxa-pdf/issues/397), maintainer decision 2026-12-27); then the betas (NOTE-012 page flaps, performance and interop sweep, feedback fixes) and release candidates.
+## M4 — Alphas 4 and 5: OCR + pages, then betas and release candidates → 1.0.0
+- **Alpha 4:** UTIL-001 · NFR-PERF-009 · removing ([#397](https://github.com/Frerol/doxa-pdf/issues/397)) and rotating pages (UTIL-002).
+- **Alpha 5** (split off on 2026-12-28, maintainer decision): use without a stylus ([#268](https://github.com/Frerol/doxa-pdf/issues/268)), reordering and duplicating pages (UTIL-002), more OCR languages ([#415](https://github.com/Frerol/doxa-pdf/issues/415)).
+- **Then** the betas (NOTE-012 page flaps, performance and interop sweep, feedback fixes) and release candidates.
+
 Exit: the [MVP exit criteria](11-mvp.md#5-mvp-exit-criteria) are met and **1.0.0** is released.
 
 ## M5 — 1.1.0 Linux
@@ -56,7 +59,7 @@ SET-004, 005 · NFR-UX-006 · accessibility audit · store listings (Google Play
 ## Later candidates (order to be decided with the community)
 1. Annotation sync via user-owned storage (FR-UTIL-006).
 2. Reading extras: reflow, optional content layers, region capture, in-app translation (FR-VIEW-020..022, FR-TEXT-011).
-3. Forms & signatures, images → PDF, camera scanning, new PDFs, redaction, compressed/protected copies (FR-UTIL-003..005, 008..011).
+3. More page organization, forms & signatures, images → PDF, camera scanning, new PDFs, redaction, compressed/protected copies (FR-UTIL-003..005, 008..012).
 4. Study extras: read-aloud, reading ruler, flashcards from highlights, handwriting to text (FR-UTIL-007, FR-VIEW-015, FR-INK-014).
    Annotation extras: images, sound, attachments, links, measurement, bulk delete/flatten, PDF summary, customizable toolbar
    (FR-NOTE-008..011, FR-ANNO-007, 010, FR-SET-006). Library extras: type filter, widget (FR-FILE-012, 013).
