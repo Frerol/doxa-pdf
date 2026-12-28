@@ -281,6 +281,8 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
     and stays edited by tapping it (its menu).
   - **Paste:** after copying, a long press of the stylus on an empty spot with the lasso shows "Paste"; the copy lands there, selected, on
     any page or in another open document.
+    Maintainer decision (2026-12-27, #347): a **finger's** long press does the same with any tool, or none, but only where there is no text
+    under it: on text it selects the text, as always.
 - **After a markup** the tool stays active (FR-MARK-003) and the new markup is not selected, so passages can be marked one after another.
   Tapping a markup later opens its menu (FR-MARK-005).
 

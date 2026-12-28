@@ -110,6 +110,7 @@ class ReaderView extends StatefulWidget {
     this.draftColor,
     this.onAnnotationTap,
     this.claimsTap,
+    this.onLongPress,
   });
 
   final ReaderController controller;
@@ -146,6 +147,10 @@ class ReaderView extends StatefulWidget {
   /// zone, so it does not turn the page: there is an annotation there, or
   /// the active tool takes the tap (#303).
   final bool Function(Offset position)? claimsTap;
+
+  /// A finger's long press at a position, once it is known whether it
+  /// selected text there.
+  final void Function(Offset position, {required bool onText})? onLongPress;
 
   @override
   State<ReaderView> createState() => _ReaderViewState();
@@ -440,6 +445,14 @@ class _ReaderViewState extends State<ReaderView>
     ));
   }
 
+  Future<void> _onLongPress(
+    TextSelectionController selecting,
+    Offset position,
+  ) async {
+    final onText = await selecting.selectWordAt(position);
+    if (mounted) widget.onLongPress?.call(position, onText: onText);
+  }
+
   /// Which edge tap zone [position] is in, in paged layouts with tap zones
   /// on (FR-VIEW-017): true for the left edge, false for the right, null
   /// elsewhere, and where [ReaderView.claimsTap] takes the tap (#303).
@@ -616,7 +629,7 @@ class _ReaderViewState extends State<ReaderView>
                     _selectingText = true;
                     _ticker.stop();
                     _turn.stop();
-                    unawaited(selecting.selectWordAt(details.localPosition));
+                    unawaited(_onLongPress(selecting, details.localPosition));
                   },
             onLongPressMoveUpdate: selecting == null
                 ? null
