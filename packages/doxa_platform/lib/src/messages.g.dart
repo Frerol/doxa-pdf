@@ -904,6 +904,26 @@ class DoxaPlatformPluginApi {
     );
   }
 
+  /// Opens the system print dialog and transfers ownership of the PDF.
+  Future<void> printPdf(String path, String jobName) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.doxa_platform.DoxaPlatformPluginApi.printPdf$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[path, jobName],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
   /// Creates and verifies a file of [mimeType] with the contents of
   /// [tempPath] through the system picker, as [savePdfCopy] does for a PDF
   /// (FR-ANNO-005: exported highlights and notes). Null on cancellation.

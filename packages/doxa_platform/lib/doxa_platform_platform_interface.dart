@@ -8,6 +8,7 @@ import 'download_conditions.dart';
 import 'doxa_platform_pigeon.dart';
 import 'library_folders.dart';
 import 'pdf_documents.dart';
+import 'pdf_printing.dart';
 import 'pdf_saves.dart';
 
 abstract class DoxaPlatformPlatform extends PlatformInterface {
@@ -33,6 +34,9 @@ abstract class DoxaPlatformPlatform extends PlatformInterface {
 
   PdfDocuments get pdfDocuments =>
       throw UnsupportedError('PDF document access is not available.');
+
+  PdfPrinting get pdfPrinting =>
+      throw UnsupportedError('PDF printing is not available.');
 
   PdfSaves get pdfSaves =>
       throw UnsupportedError('PDF saving is not available.');

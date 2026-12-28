@@ -10,6 +10,9 @@ class MockDoxaPlatformPlatform
     with MockPlatformInterfaceMixin
     implements DoxaPlatformPlatform {
   @override
+  final PdfPrinting pdfPrinting = FakePdfPrinting();
+
+  @override
   PdfDocuments get pdfDocuments => throw UnimplementedError();
 
   @override

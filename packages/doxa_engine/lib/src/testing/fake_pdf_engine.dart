@@ -205,6 +205,19 @@ final class FakePdfEngine implements PdfEngine {
     setOutlineLog.add((document.id, entries));
   }
 
+  final printCalls =
+      <({DocumentHandle document, String path, bool annotations})>[];
+
+  @override
+  Future<SaveResult> writePrintCopy(
+    DocumentHandle document,
+    String path, {
+    required bool annotations,
+  }) async {
+    printCalls.add((document: document, path: path, annotations: annotations));
+    return saveResult;
+  }
+
   @override
   Future<SaveResult> save(DocumentHandle document, String path) async {
     _document(document);

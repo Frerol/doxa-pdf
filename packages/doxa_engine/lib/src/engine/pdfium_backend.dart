@@ -17,6 +17,7 @@ import 'backend.dart';
 import 'document_saver.dart';
 import 'outline_writer.dart';
 import 'pdf_objects.dart';
+import 'print_copy.dart';
 import 'protocol.dart';
 
 typedef _DocPtr = Pointer<fpdf_document_t__>;
@@ -488,6 +489,51 @@ final class PdfiumBackend implements EngineBackend {
       );
     }
     document.pendingOutline = entries;
+  }
+
+  @override
+  PrintCopy startPrintCopy(int documentId, String path, bool annotations) {
+    // A print destination may never replace an open source.
+    for (final document in _docs.values) {
+      final source = document.source;
+      if (source is FileSource &&
+          File(path).existsSync() &&
+          FileSystemEntity.identicalSync(source.path, path)) {
+        return FailedPrintCopy('Print destination is an open document');
+      }
+    }
+    final document = _document(documentId);
+    final existing = document.edit;
+    final edit = existing ?? _load(document.source, document.password);
+    if (edit == null) return FailedPrintCopy('Could not open the print source');
+
+    final Uint8List? snapshot;
+    try {
+      snapshot = saver.snapshot(edit.doc);
+    } finally {
+      if (existing == null) {
+        _pdf.FPDF_CloseDocument(edit.doc);
+        edit.buffer?.free();
+      }
+    }
+    final pending = document.pendingOutline;
+    final copy = pending != null
+        ? _loadWithOutline(snapshot, pending)
+        : snapshot == null
+        ? null
+        : _load(MemorySource(snapshot), document.password);
+    if (copy == null) {
+      return FailedPrintCopy('Could not load the print snapshot');
+    }
+    return PdfiumPrintCopy(
+      _pdf,
+      saver,
+      copy.doc,
+      path,
+      document.password,
+      annotations,
+      () => copy.buffer?.free(),
+    );
   }
 
   @override

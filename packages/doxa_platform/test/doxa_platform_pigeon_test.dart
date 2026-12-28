@@ -271,6 +271,9 @@ class FakeDoxaPlatformPluginApi implements DoxaPlatformPluginApi {
   final String platformVersion;
 
   @override
+  Future<void> printPdf(String path, String jobName) async {}
+
+  @override
   Future<String> getPlatformVersion() async {
     return platformVersion;
   }

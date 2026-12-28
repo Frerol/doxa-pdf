@@ -11,6 +11,7 @@ import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.StatFs
+import android.print.PrintManager
 import android.provider.DocumentsContract
 import android.view.WindowManager
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -18,6 +19,7 @@ import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.PluginRegistry.ActivityResultListener
 import io.flutter.plugin.common.PluginRegistry.NewIntentListener
+import java.io.File
 
 /** DoxaPlatformPlugin */
 class DoxaPlatformPlugin :
@@ -348,6 +350,21 @@ class DoxaPlatformPlugin :
             host.startActivity(Intent.createChooser(send, null))
         } catch (error: RuntimeException) {
             throw saveError(error)
+        }
+    }
+
+    override fun printPdf(path: String, jobName: String) {
+        val host = activity ?: throw FlutterError("noActivity")
+        val manager = host.getSystemService(PrintManager::class.java)
+            ?: throw FlutterError("noPrintService")
+        val adapter = PdfPrintAdapter(File(path), jobName)
+        try {
+            if (manager.print(jobName, adapter, null) == null) {
+                throw FlutterError("noPrintService")
+            }
+        } catch (error: RuntimeException) {
+            adapter.abandon()
+            throw error
         }
     }
 

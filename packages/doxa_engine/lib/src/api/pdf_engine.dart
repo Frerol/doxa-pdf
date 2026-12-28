@@ -96,6 +96,17 @@ abstract interface class PdfEngine {
   /// digital signatures: check [signatureCount] first.
   Future<SaveResult> save(DocumentHandle document, String path);
 
+  /// Writes a PDF for printing to [path], with the unsaved edits
+  /// (FR-SAVE-007). With [annotations] they are page content, so every
+  /// printer draws them; without, only the content and the form values are
+  /// left. The document itself does not change. The copy of an encrypted
+  /// document is encrypted too.
+  Future<SaveResult> writePrintCopy(
+    DocumentHandle document,
+    String path, {
+    required bool annotations,
+  });
+
   /// The number of digital signatures in the document. A save breaks them
   /// (ADR-0008), so the app warns or offers "Save a copy" first.
   Future<int> signatureCount(DocumentHandle document);
