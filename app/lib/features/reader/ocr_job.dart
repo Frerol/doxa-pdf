@@ -50,6 +50,11 @@ final class OcrJob extends ChangeNotifier with WidgetsBindingObserver {
   int get pagesDone => _done.length;
   int get pagesSkipped => _skipped.length;
   int get pagesFailed => _failed.length;
+
+  /// Pages that got text; [pagesDone] also counts those with no words, and
+  /// those still waiting for their batch.
+  int get pagesWritten => _written;
+  int _written = 0;
   int get pagesToDo => _targets.length - pagesDone - pagesSkipped - pagesFailed;
   List<Object> get _targets => _wholeDocument
       ? _pages

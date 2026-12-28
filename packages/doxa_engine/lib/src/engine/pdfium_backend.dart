@@ -1218,8 +1218,14 @@ final class PdfiumBackend implements EngineBackend {
 
   @override
   OcrPageStatus classifyOcrPage(int documentId, int pageIndex) {
-    final status = _ocr.classify(_page(documentId, pageIndex));
-    if (status.hasMarkedText) _document(documentId).ocrFontPage ??= pageIndex;
+    final document = _document(documentId);
+    // A scan of the whole document must not push the pages on screen out of
+    // the cache.
+    final cached = document.pages[pageIndex];
+    final status = cached != null
+        ? _ocr.classify(cached)
+        : _ocr.onPage(document.render, pageIndex, _ocr.classify);
+    if (status.hasMarkedText) document.ocrFontPage ??= pageIndex;
     return status;
   }
 
