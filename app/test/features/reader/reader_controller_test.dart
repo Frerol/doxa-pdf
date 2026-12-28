@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 import 'dart:ui';
 
+import 'package:doxa_core/doxa_core.dart';
 import 'package:doxa_engine/doxa_engine.dart';
 import 'package:doxa_engine/testing.dart';
 import 'package:doxa_pdf/features/reader/reader_controller.dart';
@@ -61,6 +62,75 @@ void testReader(String description, WidgetTesterCallback body) =>
     });
 
 void main() {
+  group('inserted pages (FR-NOTE-005)', () {
+    testReader('the reading position and the jump history follow their pages, '
+        'and every page renders at its new place', (tester) async {
+      final (controller, engine, _) = await openReader(tester);
+      controller
+        ..resize(viewSize, 2)
+        ..goToPage(5)
+        ..goToPage(20, record: true)
+        ..zoomTo(2);
+      await settle(tester);
+      final at = controller.position!;
+
+      final info = await engine.insertPages(controller.document, 10, [
+        NotePage(width: 400, height: 600, style: NotePageStyle.blank),
+      ]);
+      final before = engine.renderLog.length;
+      controller.changePages(info, (page) => page < 10 ? page : page + 1);
+      expect(controller.info.pageCount, 51);
+      expect(controller.position!.page, 21);
+      expect(controller.position!.x, closeTo(at.x, 1e-6));
+      expect(controller.position!.y, closeTo(at.y, 1e-6));
+      expect(controller.zoom, 2);
+      await settle(tester);
+      expect(
+        engine.renderLog.skip(before).map((r) => r.pageIndex),
+        contains(21),
+      );
+      controller.goBack();
+      expect(controller.currentPage, 5);
+      controller.goForward();
+      expect(controller.currentPage, 21);
+
+      // Its page goes: the one before it shows.
+      controller.goToPage(10);
+      final without = await engine.deletePages(controller.document, 10, 1);
+      controller.changePages(
+        without,
+        (page) => page == 10 ? null : (page < 10 ? page : page - 1),
+      );
+      expect(controller.currentPage, 9);
+    });
+
+    testReader('annotations asked for before the pages changed are not taken '
+        'for those of another page', (tester) async {
+      final (controller, engine, _) = await openReader(tester, pages: 3);
+      controller.annotations.hold();
+      final loading = controller.annotations.load(1);
+      await engine.insertPages(controller.document, 1, [
+        NotePage(width: 400, height: 600, style: NotePageStyle.blank),
+      ]);
+      controller.annotations
+        ..apply(
+          InsertPages(
+            index: 1,
+            pages: [
+              NotePage(width: 400, height: 600, style: NotePageStyle.blank),
+            ],
+          ),
+        )
+        ..release();
+      await loading;
+      // The new page is known to be empty; the moved one still loads.
+      expect(controller.annotations.isLoaded(1), isTrue);
+      expect(controller.annotations.isLoaded(2), isFalse);
+      await controller.annotations.load(2);
+      expect(controller.annotations.isLoaded(2), isTrue);
+    });
+  });
+
   group('pinching (#201)', () {
     testReader('a pinch asks for no tiles until the fingers lift; the level '
         'it started at stands in, then the new level comes', (tester) async {

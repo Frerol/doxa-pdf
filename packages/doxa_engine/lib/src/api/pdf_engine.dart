@@ -28,6 +28,21 @@ abstract interface class PdfEngine {
   /// The document outline; empty when it has none.
   Future<List<OutlineNode>> outline(DocumentHandle document);
 
+  /// Inserts ordinary note pages before [index], or appends at the page count.
+  /// Both instances change together, and the returned info uses the new order.
+  Future<DocumentInfo> insertPages(
+    DocumentHandle document,
+    int index,
+    List<NotePage> pages,
+  );
+
+  /// Deletes a range of pages in both instances, leaving at least one page.
+  Future<DocumentInfo> deletePages(
+    DocumentHandle document,
+    int index,
+    int count,
+  );
+
   /// Replaces the whole pending outline (FR-BOOK-003). An empty list
   /// removes all entries on save; null cancels the pending edit.
   /// A list is unsupported on encrypted documents.

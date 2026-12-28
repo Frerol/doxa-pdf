@@ -846,6 +846,15 @@ class _ReaderPageState extends State<ReaderPage> {
     return true;
   }
 
+  /// What is open or selected was for the old pages.
+  void _onPagesChanged() {
+    if (!mounted) return;
+    _lasso?.clear();
+    _selection?.clear();
+    _search?.pagesChanged();
+    setState(() => _tappedMarkup = _openNote = _lockedInk = null);
+  }
+
   void _showOutlineRefused() {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -1009,7 +1018,12 @@ class _ReaderPageState extends State<ReaderPage> {
         onSaveRefused: (refusal) =>
             host.state?._onSaveRefused(refusal) ?? false,
         onOutlineRefused: () => host.state?._showOutlineRefused(),
+        onPagesChanged: (info, shift) {
+          controller.changePages(info, shift);
+          host.state?._onPagesChanged();
+        },
       );
+      final filePages = controller.info.pageCount;
       if (journal != null) {
         final l10n = AppLocalizations.of(context);
         final restore = await showDialog<bool>(
@@ -1040,6 +1054,12 @@ class _ReaderPageState extends State<ReaderPage> {
           _attachSession(controller, session);
           final skipped = await session.restore(journal);
           if (!mounted) return;
+          // The saved position already counted the restored pages.
+          final pages = controller.info.pageCount;
+          if (widget.initialPosition case final saved?
+              when pages != filePages && saved.page < pages) {
+            controller.goToPage(saved.page);
+          }
           if (skipped != 0) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content: Text(l10n.annotationSkipped(skipped))),
@@ -1047,7 +1067,11 @@ class _ReaderPageState extends State<ReaderPage> {
           }
           return;
         } else {
-          await library.discardJournal(id);
+          final shift = await library.discardChanges(id);
+          if (!mounted) return;
+          if ((widget.initialPosition, shift) case (final saved?, final to?)) {
+            controller.goToPage(nearestPage(saved.page, to));
+          }
         }
       }
       if (!mounted) return;
@@ -1139,8 +1163,11 @@ class _ReaderPageState extends State<ReaderPage> {
     final listener = widget.onReadingState;
     final position = controller?.position;
     if (controller == null || listener == null || position == null) return;
+    final page =
+        controller.annotationSession?.libraryPage(position.page) ??
+        position.page;
     listener(
-      position,
+      (page: page, x: position.x, y: position.y, zoom: position.zoom),
       controller.options.rightToLeft,
       controller.info.pageCount,
     );
@@ -1250,6 +1277,10 @@ class _ReaderPageState extends State<ReaderPage> {
         _exportAnnotations(session);
       case ReaderSaveAction.print:
         await _print(session);
+      case ReaderSaveAction.insertNotePage:
+        if (_controller case final controller?) {
+          await _openThumbnails(controller, insertingNotePages: true);
+        }
     }
   }
 
@@ -1453,12 +1484,52 @@ class _ReaderPageState extends State<ReaderPage> {
     );
   }
 
-  Future<void> _openThumbnails(ReaderController controller) async {
+  Future<void> _openThumbnails(
+    ReaderController controller, {
+    bool insertingNotePages = false,
+  }) async {
+    final session = controller.annotationSession;
+    await _finishInput();
+    if (!mounted) return;
     final page = await Navigator.of(context).push<int>(
-      MaterialPageRoute(builder: (_) => ThumbnailGrid(controller: controller)),
+      MaterialPageRoute(
+        builder: (context) => ThumbnailGrid(
+          controller: controller,
+          insertingNotePages: insertingNotePages,
+          pagesChanged: controller.pagesChanged,
+          onInsertNotePage: session == null
+              ? null
+              : (index, style) =>
+                    _insertNotePage(context, controller, session, index, style),
+        ),
+      ),
     );
     if (page != null && mounted && identical(controller, _controller)) {
       controller.goToPage(page, record: true);
+    }
+  }
+
+  /// Inserts a page in [style] at [index], as large as the page before it,
+  /// as that is the one it continues (FR-NOTE-005).
+  Future<void> _insertNotePage(
+    BuildContext context,
+    ReaderController controller,
+    AnnotationSession session,
+    int index,
+    NotePageStyle style,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context);
+    final size = controller.info.pageSize(index == 0 ? 0 : index - 1);
+    try {
+      await session.insertNotePages(index, [
+        NotePage(width: size.width, height: size.height, style: style),
+      ]);
+    } on Object catch (error) {
+      debugPrint('Doxa: cannot insert a page: $error');
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.insertNotePageFailed)),
+      );
     }
   }
 

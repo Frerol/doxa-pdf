@@ -490,6 +490,20 @@ void main() {
 
 final class _ThrowingTextEngine implements PdfEngine {
   @override
+  Future<DocumentInfo> insertPages(
+    DocumentHandle document,
+    int index,
+    List<NotePage> pages,
+  ) => _inner.insertPages(document, index, pages);
+
+  @override
+  Future<DocumentInfo> deletePages(
+    DocumentHandle document,
+    int index,
+    int count,
+  ) => _inner.deletePages(document, index, count);
+
+  @override
   Future<void> addFont(String family, Uint8List bytes) =>
       throw UnimplementedError();
 

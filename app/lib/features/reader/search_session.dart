@@ -44,9 +44,11 @@ final class SearchSession {
 
   /// The snippets of the results list (FR-TEXT-003), kept while search is
   /// open: page text does not depend on the query.
-  late final snippets = SearchSnippets(
-    (page) => reader.engine.pageText(reader.document, page),
-  );
+  SearchSnippets get snippets => _snippets;
+  late SearchSnippets _snippets = _newSnippets();
+
+  SearchSnippets _newSnippets() =>
+      SearchSnippets((page) => reader.engine.pageText(reader.document, page));
 
   /// Where the results list was scrolled, so it opens there again; a new
   /// search starts it at the top.
@@ -187,6 +189,13 @@ final class SearchSession {
   void _cancel() {
     unawaited(_subscription?.cancel());
     _subscription = null;
+  }
+
+  /// Searches again after pages were inserted or removed: hits and
+  /// snippets are kept by page.
+  void pagesChanged() {
+    _snippets = _newSnippets();
+    if (_query case final query? when _active) start(query);
   }
 
   /// Stops searching and removes the highlights.

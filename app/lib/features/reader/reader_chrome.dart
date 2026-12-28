@@ -633,7 +633,14 @@ String saveRefusalText(AppLocalizations l10n, SaveRefusal refusal) =>
     };
 
 /// What the reader's ⋮ menu does with the document's annotations (#279).
-enum ReaderSaveAction { save, saveCopy, autosave, exportAnnotations, print }
+enum ReaderSaveAction {
+  save,
+  saveCopy,
+  autosave,
+  insertNotePage,
+  exportAnnotations,
+  print,
+}
 
 /// The reader's save controls (FR-SAVE-001, FR-SAVE-005, #279): a Save
 /// button while changes wait for a save by hand, and the ⋮ menu with
@@ -698,6 +705,11 @@ class ReaderSaveActions extends StatelessWidget {
                   value: ReaderSaveAction.autosave,
                   checked: on,
                   child: Text(l10n.annotationAutosave),
+                ),
+                const PopupMenuDivider(),
+                PopupMenuItem(
+                  value: ReaderSaveAction.insertNotePage,
+                  child: Text('${l10n.insertNotePage}…'),
                 ),
                 if (canExport || canPrint) const PopupMenuDivider(),
                 if (canExport)

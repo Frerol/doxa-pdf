@@ -465,5 +465,12 @@
   "textBoxFontSerif": "Com serifa",
   "textBoxFontMono": "Monoespaçada",
   "textBoxSystemFonts": "Fontes do sistema",
-  "textBoxFontMissing": "Não disponível neste dispositivo"
+  "textBoxFontMissing": "Não disponível neste dispositivo",
+  "insertNotePage": "Inserir página de anotação",
+  "notePageBlank": "Em branco",
+  "notePageRuled": "Pautada",
+  "notePageGrid": "Quadriculada",
+  "notePageDotted": "Pontilhada",
+  "notePageHint": "Arraste uma página até o local desejado ou toque para inseri-la após a página {pageLabel}",
+  "insertNotePageFailed": "Não foi possível inserir a página"
 }

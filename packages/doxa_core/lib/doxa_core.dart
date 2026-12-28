@@ -18,6 +18,7 @@ export 'src/font_metrics.dart';
 export 'src/geometry.dart';
 export 'src/markup_merge.dart';
 export 'src/markup_selection.dart';
+export 'src/note_page.dart';
 export 'src/outline_item.dart';
 export 'src/page_transform.dart';
 export 'src/pdf_affine.dart';

@@ -1681,5 +1681,38 @@
   "textBoxFontMissing": "Not on this device",
   "@textBoxFontMissing": {
     "description": "Status shown below the name of an unavailable font."
+  },
+  "insertNotePage": "Insert note page",
+  "@insertNotePage": {
+    "description": "Action that opens or hides the note page styles."
+  },
+  "notePageBlank": "Blank",
+  "@notePageBlank": {
+    "description": "Name of the blank note page style."
+  },
+  "notePageRuled": "Ruled",
+  "@notePageRuled": {
+    "description": "Name of the ruled note page style."
+  },
+  "notePageGrid": "Grid",
+  "@notePageGrid": {
+    "description": "Name of the grid note page style."
+  },
+  "notePageDotted": "Dotted",
+  "@notePageDotted": {
+    "description": "Name of the dotted note page style."
+  },
+  "notePageHint": "Drag a page into place, or tap to add it after page {pageLabel}",
+  "@notePageHint": {
+    "description": "Instructions for dragging or tapping a note page style in the thumbnail grid.",
+    "placeholders": {
+      "pageLabel": {
+        "type": "String"
+      }
+    }
+  },
+  "insertNotePageFailed": "Could not insert the page",
+  "@insertNotePageFailed": {
+    "description": "Error shown when inserting a note page fails."
   }
 }

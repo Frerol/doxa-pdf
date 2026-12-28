@@ -38,6 +38,8 @@ final class DocumentSaver {
     required Iterable<int> changedPages,
     bool Function(Pointer<fpdf_document_t__>)? verifyOutline,
     bool removeSecurity = false,
+    int? expectedPageCount,
+    bool Function(Pointer<fpdf_document_t__>)? verifyLabels,
   }) {
     final target = File(path).absolute;
     final temp = File(
@@ -66,6 +68,8 @@ final class DocumentSaver {
           removeSecurity ? null : password,
           changedPages,
           verifyOutline,
+          expectedPageCount,
+          verifyLabels,
         );
         if (problem != null) {
           return SaveFailed(SaveFailure.verifyFailed, problem);
@@ -153,6 +157,8 @@ final class DocumentSaver {
     String? password,
     Iterable<int> changedPages,
     bool Function(Pointer<fpdf_document_t__>)? verifyOutline,
+    int? expectedPageCount,
+    bool Function(Pointer<fpdf_document_t__>)? verifyLabels,
   ) {
     final nativePath = path.toNativeUtf8().cast<Char>();
     final pass = password?.toNativeUtf8().cast<Char>() ?? nullptr.cast<Char>();
@@ -168,7 +174,7 @@ final class DocumentSaver {
           '${_pdf.FPDF_GetLastError()})';
     }
     try {
-      final pages = _pdf.FPDF_GetPageCount(edit);
+      final pages = expectedPageCount ?? _pdf.FPDF_GetPageCount(edit);
       if (_pdf.FPDF_GetPageCount(copy) != pages) {
         return 'The saved file has ${_pdf.FPDF_GetPageCount(copy)} pages, '
             'not $pages';
@@ -183,6 +189,9 @@ final class DocumentSaver {
       }
       if (verifyOutline != null && !verifyOutline(copy)) {
         return 'The saved file has a different outline';
+      }
+      if (verifyLabels != null && !verifyLabels(copy)) {
+        return 'The saved file has different page labels';
       }
       return null;
     } on PdfEngineException catch (error) {

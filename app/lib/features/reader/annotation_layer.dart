@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -35,6 +36,19 @@ final class DocumentAnnotations {
   final _loads = <int, Future<void>>{};
   final _loaded = <int>{};
 
+  /// Counts page changes: what was read before one is for old indexes.
+  int _epoch = 0;
+  Completer<void>? _held;
+
+  /// Makes [load] wait until [release]: while the engine's pages change,
+  /// the indexes here and there differ.
+  void hold() => _held ??= Completer<void>();
+
+  void release() {
+    _held?.complete();
+    _held = null;
+  }
+
   /// Called with the pages whose annotations changed.
   void Function(Set<int> pages)? onChanged;
 
@@ -50,12 +64,19 @@ final class DocumentAnnotations {
 
   /// Loads the annotations of [page] once. A damaged page has none.
   Future<void> load(int page) => _loads[page] ??= () async {
+    final epoch = _epoch;
+    while (_held != null) {
+      await _held!.future;
+    }
+    // The page this was asked for may be another one now.
+    if (epoch != _epoch) return;
     List<Annotation> annotations;
     try {
       annotations = await _engine.annotations(_document, page);
     } on PdfEngineException {
       annotations = const [];
     }
+    if (epoch != _epoch) return;
     // A command may have added to the page while it loaded.
     final known = _store.page(page);
     final fresh = [
@@ -78,7 +99,27 @@ final class DocumentAnnotations {
   /// Applies [command] (an edit or its undo) to what the reader draws.
   void apply(AnnotationCommand command) {
     _store.apply(command);
+    if (movesPages(command)) _movePages(command);
     onChanged?.call(command.pageIndexes);
+  }
+
+  void _movePages(AnnotationCommand command) {
+    _epoch++;
+    var loaded = {..._loaded};
+    for (final step in commandSteps(command)) {
+      loaded = {
+        for (final page in loaded) ?shiftPage(step, page),
+        // A new page has no annotations to load.
+        if (step case InsertPages(:final index, :final pages))
+          for (var i = 0; i < pages.length; i++) index + i,
+      };
+    }
+    _loaded
+      ..clear()
+      ..addAll(loaded);
+    _loads
+      ..clear()
+      ..addAll({for (final page in loaded) page: Future.value()});
   }
 }
 
