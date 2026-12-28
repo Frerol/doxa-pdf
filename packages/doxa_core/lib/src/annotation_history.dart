@@ -42,6 +42,10 @@ final class AnnotationHistory {
   }
 
   bool get canUndo => _group == null && _undo.isNotEmpty;
+
+  /// The next step that undo would take, without moving the history.
+  AnnotationCommand? get nextUndo => canUndo ? _undo.last.command : null;
+
   bool get canRedo => _group == null && _redo.isNotEmpty;
 
   /// Whether the tracked changes differ from the last saved revision.

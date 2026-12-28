@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:doxa_core/doxa_core.dart';
+import 'package:doxa_engine/doxa_engine.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 import '../../src/icons/tabler_icons.g.dart';
+import 'annotation_session.dart';
 import 'note_page_strip.dart';
 import 'reader_controller.dart';
 import 'thumbnail_painter.dart';
@@ -19,9 +22,11 @@ class ThumbnailGrid extends StatefulWidget {
     required this.controller,
     this.onInsertNotePage,
     this.pagesChanged,
+    this.session,
   });
 
   final ReaderController controller;
+  final AnnotationSession? session;
 
   /// Inserts at the given zero-based index, or at the end for pageCount.
   final Future<void> Function(int index, NotePageStyle style)? onInsertNotePage;
@@ -34,6 +39,19 @@ class ThumbnailGrid extends StatefulWidget {
 }
 
 class _ThumbnailGridState extends State<ThumbnailGrid> {
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+  final _selected = <int>{};
+  bool _editingPages = false;
+  _GridLayout? _layout;
+  double? _pendingScrollOffset;
+  int _pageEpoch = 0;
+
+  bool get _selecting => _selected.isNotEmpty;
+  bool get _busy =>
+      _pendingInsert != null ||
+      _editingPages ||
+      (widget.session?.changingPages.value ?? false);
+
   final _viewport = GlobalKey();
   ScrollController? _scroll;
   late int _currentPage;
@@ -48,6 +66,18 @@ class _ThumbnailGridState extends State<ThumbnailGrid> {
   Timer? _autoScroll;
   Offset? _pointer;
 
+  void _sessionChanged() => setState(() {});
+
+  void _listenToSession(AnnotationSession? session, {required bool listen}) {
+    for (final changes in [session?.historyChanges, session?.changingPages]) {
+      if (listen) {
+        changes?.addListener(_sessionChanged);
+      } else {
+        changes?.removeListener(_sessionChanged);
+      }
+    }
+  }
+
   ReaderController get _controller => widget.controller;
 
   @override
@@ -57,11 +87,17 @@ class _ThumbnailGridState extends State<ThumbnailGrid> {
     _pageCount = _controller.info.pageCount;
     _pageLabel = _controller.info.pageLabels.elementAtOrNull(_currentPage);
     widget.pagesChanged?.addListener(_pagesChanged);
+    _listenToSession(widget.session, listen: true);
   }
 
   @override
   void didUpdateWidget(ThumbnailGrid oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.session != widget.session) {
+      _listenToSession(oldWidget.session, listen: false);
+      _listenToSession(widget.session, listen: true);
+      _selected.clear();
+    }
     if (oldWidget.pagesChanged != widget.pagesChanged) {
       oldWidget.pagesChanged?.removeListener(_pagesChanged);
       widget.pagesChanged?.addListener(_pagesChanged);
@@ -71,6 +107,7 @@ class _ThumbnailGridState extends State<ThumbnailGrid> {
   @override
   void dispose() {
     widget.pagesChanged?.removeListener(_pagesChanged);
+    _listenToSession(widget.session, listen: false);
     _highlightTimer?.cancel();
     _autoScroll?.cancel();
     _scroll?.dispose();
@@ -82,7 +119,22 @@ class _ThumbnailGridState extends State<ThumbnailGrid> {
     final newCount = info.pageCount;
     final readerPage = _controller.currentPage;
     final insertion = _pendingInsert;
-    if (insertion != null && newCount == _pageCount + 1) {
+    final destination = _controller.pageChangeDestination;
+    if (destination != null) {
+      _currentPage = destination(_currentPage);
+      final layout = _layout;
+      final scroll = _scroll;
+      if (layout != null && scroll != null && scroll.hasClients) {
+        final offset = _pendingScrollOffset ?? scroll.offset;
+        final row = math.max(
+          0,
+          ((offset - _GridLayout.spacing) / layout.rowStride).floor(),
+        );
+        final firstPage = math.min(row * layout.columns, _pageCount - 1);
+        final newRow = destination(firstPage) ~/ layout.columns;
+        _pendingScrollOffset = offset + (newRow - row) * layout.rowStride;
+      }
+    } else if (insertion != null && newCount == _pageCount + 1) {
       if (insertion <= _currentPage) _currentPage++;
     } else {
       final label = _pageLabel;
@@ -98,12 +150,102 @@ class _ThumbnailGridState extends State<ThumbnailGrid> {
     _pageCount = newCount;
     _currentPage = _currentPage.clamp(0, math.max(0, newCount - 1));
     _pageLabel = info.pageLabels.elementAtOrNull(_currentPage);
+    _pageEpoch++;
+    _selected.clear();
+    _highlightTimer?.cancel();
+    _highlight = null;
+    _revealHighlight = false;
     setState(() {});
+  }
+
+  void _togglePage(int page) {
+    if (_busy || widget.session == null) return;
+    setState(() {
+      if (!_selected.add(page)) _selected.remove(page);
+      _pointer = null;
+    });
+    _updateAutoScroll();
+  }
+
+  void _endSelection() {
+    if (_selecting && !_busy) setState(_selected.clear);
+  }
+
+  void _message(String message, {SnackBarAction? action}) {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    _messenger.currentState
+      ?..removeCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          action: action,
+          // One with an action would otherwise cover the last row for good.
+          persist: false,
+          duration: Duration(seconds: action == null ? 4 : 8),
+        ),
+      );
+  }
+
+  Future<void> _remove() async {
+    final session = widget.session;
+    if (_busy || session == null || !_selecting) return;
+    final selection = Set<int>.of(_selected);
+    if (selection.length >= _pageCount) return;
+    final strings = AppLocalizations.of(context);
+    setState(() => _editingPages = true);
+    _messenger.currentState?.removeCurrentSnackBar();
+    try {
+      final revision = await session.removeOriginalPages(selection);
+      if (!mounted) return;
+      _selected.clear();
+      _message(
+        strings.pagesRemoved(selection.length),
+        action: SnackBarAction(
+          label: strings.toolUndo,
+          onPressed: () => _undo(revision: revision),
+        ),
+      );
+    } on Object catch (error) {
+      final message = switch (error) {
+        PdfEngineException(
+          kind: EngineErrorKind.unsupportedEdit,
+          message: 'Encrypted page labels',
+        ) =>
+          strings.removePagesEncrypted,
+        FileSystemException(:final osError?)
+            when osError.errorCode == 28 || osError.errorCode == 112 =>
+          strings.removePagesNoSpace,
+        PdfEngineException(kind: EngineErrorKind.noSpace) =>
+          strings.removePagesNoSpace,
+        _ => strings.removePagesFailed,
+      };
+      _message(message);
+    } finally {
+      if (mounted) setState(() => _editingPages = false);
+    }
+  }
+
+  Future<void> _undo({int? revision}) async {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    final session = widget.session;
+    if (_busy || session == null || !session.canUndoPages) return;
+    final strings = AppLocalizations.of(context);
+    setState(() => _editingPages = true);
+    _messenger.currentState?.removeCurrentSnackBar();
+    try {
+      await session.undoPages(revision: revision);
+    } on Object {
+      _message(strings.undoPagesFailed);
+    } finally {
+      if (mounted) setState(() => _editingPages = false);
+    }
   }
 
   Future<void> _insert(int index, NotePageStyle style) async {
     final insert = widget.onInsertNotePage;
-    if (insert == null || _pendingInsert != null) return;
+    if (insert == null || _busy || _selecting) return;
+    final strings = AppLocalizations.of(context);
+    final epoch = _pageEpoch;
     final oldCount = _pageCount;
     _highlightTimer?.cancel();
     setState(() {
@@ -114,16 +256,18 @@ class _ThumbnailGridState extends State<ThumbnailGrid> {
     try {
       await insert(index, style);
       if (!mounted) return;
-      _pagesChanged();
-      if (_pageCount > oldCount && index < _pageCount) {
+      if (_pageEpoch == epoch) _pagesChanged();
+      if (_pageEpoch == epoch + 1 &&
+          _pageCount == oldCount + 1 &&
+          index < _pageCount) {
         _highlight = index;
         _revealHighlight = true;
         _highlightTimer = Timer(const Duration(seconds: 1), () {
           setState(() => _highlight = null);
         });
       }
-    } catch (_) {
-      // The caller reports insertion failures.
+    } on Object {
+      _message(strings.insertNotePageFailed);
     } finally {
       if (mounted) setState(() => _pendingInsert = null);
     }
@@ -209,36 +353,89 @@ class _ThumbnailGridState extends State<ThumbnailGrid> {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final editable = widget.onInsertNotePage != null;
-    final busy = _pendingInsert != null;
-    return Scaffold(
-      appBar: AppBar(
-        leading: const BackButton(),
-        title: Text(strings.thumbnails),
-        actions: [
-          if (editable)
-            IconButton(
-              tooltip: strings.insertNotePage,
-              isSelected: _showStyles,
-              onPressed: () => setState(() => _showStyles = !_showStyles),
-              icon: const Icon(TablerIcons.filePlus),
+    final busy = _busy;
+    final selecting = _selecting;
+    return PopScope<int>(
+      canPop: !selecting && !busy,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _endSelection();
+      },
+      child: ScaffoldMessenger(
+        key: _messenger,
+        child: Scaffold(
+          appBar: AppBar(
+            leading: selecting
+                ? IconButton(
+                    tooltip: strings.selectionClose,
+                    onPressed: busy ? null : _endSelection,
+                    icon: const Icon(TablerIcons.x),
+                  )
+                : busy
+                ? IconButton(
+                    tooltip: MaterialLocalizations.of(context)
+                        .backButtonTooltip,
+                    onPressed: null,
+                    icon: const BackButtonIcon(),
+                  )
+                : const BackButton(),
+            title: Text(
+              selecting
+                  ? strings.pagesSelected(_selected.length)
+                  : strings.thumbnails,
             ),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            if (editable && _showStyles)
-              NotePageStrip(
-                afterPage: _pageCount == 0
-                    ? null
-                    : _controller.pageLabel(_currentPage),
-                enabled: !busy,
-                onInsert: (style) =>
-                    _insert(math.min(_currentPage + 1, _pageCount), style),
-              ),
-            if (editable && busy) const LinearProgressIndicator(minHeight: 2),
-            Expanded(child: LayoutBuilder(builder: _buildGrid)),
-          ],
+            actions: [
+              if (selecting)
+                IconButton(
+                  tooltip: strings.removePages,
+                  onPressed: busy || _selected.length >= _pageCount
+                      ? null
+                      : _remove,
+                  icon: const Icon(TablerIcons.trash),
+                )
+              else ...[
+                if (widget.session case final session?)
+                  IconButton(
+                    tooltip: strings.toolUndo,
+                    onPressed: !busy && session.canUndoPages ? _undo : null,
+                    icon: const Icon(TablerIcons.arrowBackUp),
+                  ),
+                if (editable)
+                  IconButton(
+                    tooltip: strings.insertNotePage,
+                    isSelected: _showStyles,
+                    onPressed: busy
+                        ? null
+                        : () => setState(() => _showStyles = !_showStyles),
+                    icon: const Icon(TablerIcons.filePlus),
+                  ),
+              ],
+            ],
+          ),
+          body: SafeArea(
+            child: Column(
+              children: [
+                if (editable && _showStyles)
+                  Offstage(
+                    offstage: selecting,
+                    child: ExcludeFocus(
+                      excluding: selecting,
+                      child: NotePageStrip(
+                        afterPage: _pageCount == 0
+                            ? null
+                            : _controller.pageLabel(_currentPage),
+                        enabled: !busy && !selecting,
+                        onInsert: (style) => _insert(
+                          math.min(_currentPage + 1, _pageCount),
+                          style,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (busy) const LinearProgressIndicator(minHeight: 2),
+                Expanded(child: LayoutBuilder(builder: _buildGrid)),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -246,7 +443,7 @@ class _ThumbnailGridState extends State<ThumbnailGrid> {
 
   Widget _buildGrid(BuildContext context, BoxConstraints constraints) {
     final theme = Theme.of(context);
-    final layout = _GridLayout(constraints.maxWidth);
+    final layout = _layout = _GridLayout(constraints.maxWidth);
     final rows = (_pageCount / layout.columns).ceil();
     final maxOffset = math.max(
       0.0,
@@ -258,6 +455,18 @@ class _ThumbnailGridState extends State<ThumbnailGrid> {
         maxOffset,
       ),
     );
+    if (_pendingScrollOffset != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !scroll.hasClients) return;
+        final offset = _pendingScrollOffset;
+        if (offset == null) return;
+        _pendingScrollOffset = null;
+        final target = offset.clamp(0.0, scroll.position.maxScrollExtent);
+        if (scroll.offset != target) scroll.jumpTo(target);
+      });
+    }
+    final epoch = _pageEpoch;
+    final strings = AppLocalizations.of(context);
     final highlight = _highlight;
     if (highlight != null && _revealHighlight) {
       _revealHighlight = false;
@@ -278,42 +487,94 @@ class _ThumbnailGridState extends State<ThumbnailGrid> {
       itemCount: _pageCount,
       itemBuilder: (context, page) {
         final size = _controller.info.pageSize(page);
-        final selected = page == _currentPage;
-        return Ink(
-          color: page == highlight ? theme.colorScheme.primaryContainer : null,
-          child: InkWell(
-            // Until the insertion ends, this index may be of another page.
-            onTap: _pendingInsert != null
-                ? null
-                : () => Navigator.of(context).pop(page),
-            child: Column(
-              children: [
-                Expanded(
-                  child: Center(
-                    child: AspectRatio(
-                      aspectRatio: size.width > 0 && size.height > 0
-                          ? size.width / size.height
-                          : 0.77,
-                      child: ColoredBox(
-                        color: const Color(0xFFFFFFFF),
-                        child: CustomPaint(
-                          painter: ThumbnailPainter(_controller, page),
-                          child: const SizedBox.expand(),
+        final current = page == _currentPage;
+        final selected = _selected.contains(page);
+        final label = _controller.pageLabel(page);
+        final scheme = theme.colorScheme;
+        void tap() {
+          if (_busy || epoch != _pageEpoch) return;
+          if (_selecting) {
+            _togglePage(page);
+          } else {
+            Navigator.of(context).pop(page);
+          }
+        }
+
+        final longPress = _busy || widget.session == null
+            ? null
+            : () {
+                if (epoch == _pageEpoch) _togglePage(page);
+              };
+        return Semantics(
+          label: label,
+          button: true,
+          enabled: !_busy,
+          selected: _selecting ? selected : null,
+          onTap: _busy ? null : tap,
+          onLongPress: longPress,
+          onLongPressHint: longPress == null
+              ? null
+              : strings.togglePageSelection,
+          excludeSemantics: true,
+          child: Ink(
+            color: page == highlight ? scheme.primaryContainer : null,
+            child: InkWell(
+              onTap: _busy ? null : tap,
+              // Consume a held touch in the read-only grid so release cannot
+              // turn it into a page-opening tap.
+              onLongPress: _busy ? null : longPress ?? () {},
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Column(
+                    children: [
+                      Expanded(
+                        child: Center(
+                          child: AspectRatio(
+                            aspectRatio: size.width > 0 && size.height > 0
+                                ? size.width / size.height
+                                : 0.77,
+                            child: ColoredBox(
+                              color: const Color(0xFFFFFFFF),
+                              child: CustomPaint(
+                                painter: ThumbnailPainter(_controller, page),
+                                child: const SizedBox.expand(),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: current ? scheme.primary : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (selected)
+                    IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border.all(color: scheme.primary, width: 3),
+                        ),
+                        child: Align(
+                          alignment: AlignmentDirectional.topEnd,
+                          child: ColoredBox(
+                            color: scheme.primary,
+                            child: Icon(
+                              TablerIcons.check,
+                              color: scheme.onPrimary,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _controller.pageLabel(page),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: selected ? theme.colorScheme.primary : null,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -322,9 +583,9 @@ class _ThumbnailGridState extends State<ThumbnailGrid> {
     if (widget.onInsertNotePage == null) return grid;
     final mark = _insertion(_pointer, layout);
     return DragTarget<NotePageStyle>(
-      onWillAcceptWithDetails: (_) => _pendingInsert == null,
+      onWillAcceptWithDetails: (_) => !_busy && !_selecting,
       onMove: (details) {
-        if (_pendingInsert == null) _move(details.offset);
+        if (!_busy && !_selecting) _move(details.offset);
       },
       onLeave: (_) => _move(null),
       onAcceptWithDetails: (details) {

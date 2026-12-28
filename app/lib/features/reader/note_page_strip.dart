@@ -61,14 +61,17 @@ class NotePageStrip extends StatelessWidget {
                       button: true,
                       enabled: enabled,
                       onTap: enabled ? () => onInsert(key) : null,
-                      child: TextButton(
-                        onPressed: enabled ? () => onInsert(key) : null,
-                        child: Column(
-                          children: [
-                            _Sheet(style: key),
-                            const SizedBox(height: 4),
-                            Text(value),
-                          ],
+                      child: Tooltip(
+                        message: value,
+                        child: TextButton(
+                          onPressed: enabled ? () => onInsert(key) : null,
+                          child: Column(
+                            children: [
+                              _Sheet(style: key),
+                              const SizedBox(height: 4),
+                              Text(value),
+                            ],
+                          ),
                         ),
                       ),
                     ),

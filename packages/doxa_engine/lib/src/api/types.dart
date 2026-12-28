@@ -531,6 +531,9 @@ enum EngineErrorKind {
   /// the annotation is not one Doxa can create (FR-ANNO-002).
   unsupportedEdit,
 
+  /// The device has no space for a file the edit needs (ADR-0026).
+  noSpace,
+
   internal,
 }
 

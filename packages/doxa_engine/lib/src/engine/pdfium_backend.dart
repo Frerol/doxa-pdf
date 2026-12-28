@@ -701,8 +701,13 @@ final class PdfiumBackend implements EngineBackend {
           return true;
         },
       );
-      if (result case SaveFailed(:final detail)) {
-        throw PdfEngineException(EngineErrorKind.documentError, detail);
+      if (result case SaveFailed(:final reason, :final detail)) {
+        throw PdfEngineException(
+          reason == SaveFailure.noSpace
+              ? EngineErrorKind.noSpace
+              : EngineErrorKind.documentError,
+          detail,
+        );
       }
     } finally {
       if (candidate != null) _closeInstance(candidate);

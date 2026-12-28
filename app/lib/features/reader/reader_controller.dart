@@ -584,6 +584,10 @@ final class ReaderController {
   Listenable get pagesChanged => _pagesChanged;
   final _pagesChanged = ValueNotifier<int>(0);
 
+  /// Maps an old page to its new position during [pagesChanged] notifications.
+  int Function(int page)? get pageChangeDestination => _pageChangeDestination;
+  int Function(int page)? _pageChangeDestination;
+
   /// Shows the document with other pages (FR-NOTE-005): [info] describes
   /// them, and [shift] gives where each old page is now, or null if it is
   /// gone. The reading position and the jump history follow their pages;
@@ -648,7 +652,12 @@ final class ReaderController {
       _changed();
     }
     history.value++;
-    _pagesChanged.value++;
+    _pageChangeDestination = destination;
+    try {
+      _pagesChanged.value++;
+    } finally {
+      _pageChangeDestination = null;
+    }
     annotationsChanged.value++;
     if (_loadingAll != null) {
       _loadingAll = null;

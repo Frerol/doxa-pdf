@@ -1658,18 +1658,19 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   Future<void> _openThumbnails(ReaderController controller) async {
-    final session = controller.annotationSession;
     await _finishInput();
-    if (!mounted) return;
+    if (!mounted || !identical(controller, _controller)) return;
+    final session = controller.annotationSession;
     final page = await Navigator.of(context).push<int>(
       MaterialPageRoute(
         builder: (context) => ThumbnailGrid(
           controller: controller,
           pagesChanged: controller.pagesChanged,
+          session: session,
           onInsertNotePage: session == null
               ? null
               : (index, style) =>
-                    _insertNotePage(context, controller, session, index, style),
+                    _insertNotePage(controller, session, index, style),
         ),
       ),
     );
@@ -1681,25 +1682,15 @@ class _ReaderPageState extends State<ReaderPage> {
   /// Inserts a page in [style] at [index], as large as the page before it,
   /// as that is the one it continues (FR-NOTE-005).
   Future<void> _insertNotePage(
-    BuildContext context,
     ReaderController controller,
     AnnotationSession session,
     int index,
     NotePageStyle style,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final l10n = AppLocalizations.of(context);
+  ) {
     final size = controller.info.pageSize(index == 0 ? 0 : index - 1);
-    try {
-      await session.insertNotePages(index, [
-        NotePage(width: size.width, height: size.height, style: style),
-      ]);
-    } on Object catch (error) {
-      debugPrint('Doxa: cannot insert a page: $error');
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.insertNotePageFailed)),
-      );
-    }
+    return session.insertNotePages(index, [
+      NotePage(width: size.width, height: size.height, style: style),
+    ]);
   }
 
   /// The page with the side panel: beside it on wide screens, over it on

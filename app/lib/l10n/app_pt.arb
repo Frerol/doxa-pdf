@@ -498,5 +498,13 @@
   "ocrRemoveAction": "Remover",
   "ocrRemoved": "Texto reconhecido removido.",
   "ocrRemoveFailed": "Não foi possível remover o texto reconhecido.",
-  "markupNoTextRecognise": "Esta página não tem texto para marcar. Reconheça o texto dela, ou use o modo Retângulo do marca-texto inteligente ou a caneta marca-texto."
+  "markupNoTextRecognise": "Esta página não tem texto para marcar. Reconheça o texto dela, ou use o modo Retângulo do marca-texto inteligente ou a caneta marca-texto.",
+  "pagesSelected": "{count, plural, =1{1 página selecionada} other{{count} páginas selecionadas}}",
+  "removePages": "Remover páginas",
+  "togglePageSelection": "Alternar seleção da página",
+  "pagesRemoved": "{count, plural, =1{1 página removida} other{{count} páginas removidas}}",
+  "removePagesEncrypted": "Nenhuma página removida. Este PDF é criptografado e tem numeração própria de páginas.",
+  "removePagesNoSpace": "Nenhuma página removida. Não há espaço para guardar uma cópia para desfazer.",
+  "removePagesFailed": "Nenhuma página removida.",
+  "undoPagesFailed": "Não foi possível desfazer a alteração nas páginas."
 }

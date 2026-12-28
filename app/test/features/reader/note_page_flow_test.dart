@@ -19,6 +19,7 @@ import 'package:doxa_pdf/l10n/gen/app_localizations.dart';
 import 'package:drift/drift.dart'
     show DatabaseConnection, Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -55,7 +56,12 @@ void main() {
   Future<
     ({AnnotationSession session, AnnotationTools tools, FakePdfEngine engine})
   >
-  open(WidgetTester tester, {ReadingPosition? position, bool? restore}) async {
+  open(
+    WidgetTester tester, {
+    ReadingPosition? position,
+    bool? restore,
+    List<FakePage> pages = const [FakePage(), FakePage(), FakePage()],
+  }) async {
     tester.view
       ..physicalSize = const Size(1280, 800)
       ..devicePixelRatio = 1;
@@ -67,15 +73,10 @@ void main() {
         displayName: 'Book.pdf',
       ),
     ))!;
-    final engine =
-        FakePdfEngine({
-            _source.path: const FakeDocument(
-              pages: [FakePage(), FakePage(), FakePage()],
-            ),
-          })
-          ..writePageCopy = (path) async {
-            await File(path).writeAsString('undo');
-          };
+    final engine = FakePdfEngine({_source.path: FakeDocument(pages: pages)})
+      ..writePageCopy = (path) async {
+        await File(path).writeAsString('undo');
+      };
     final tools = AnnotationTools();
     await tester.runAsync(tools.fonts.load);
     addTearDown(tools.dispose);
@@ -139,6 +140,269 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   }
+
+  Finder barButton(String tooltip) => find.byWidgetPredicate(
+    (widget) => widget is IconButton && widget.tooltip == tooltip,
+  );
+
+  final remove = barButton('Remove pages');
+  final undo = barButton('Undo');
+  final undoMessage = find.widgetWithText(SnackBarAction, 'Undo');
+
+  Future<void> openGrid(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('Thumbnails'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ThumbnailGrid), findsOneWidget);
+  }
+
+  Future<void> select(WidgetTester tester, String label) async {
+    await tester.longPress(find.text(label));
+    await tester.pump();
+  }
+
+  // Drift and the undo copy use real IO. Advance the widget clock only
+  // enough to deliver callbacks, leaving the snackbar and autosave timers alone.
+  Future<void> finishPageAction(WidgetTester tester) async {
+    final progress = find.byType(LinearProgressIndicator);
+    for (var i = 0; i < 200 && progress.evaluate().isNotEmpty; i++) {
+      await tester.runAsync(() => Future<void>(() {}));
+      await tester.pump();
+    }
+    expect(progress, findsNothing);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('FR-UTIL-002 selection has accessible toggles and keeps the grid '
+      'open when cleared', (tester) async {
+    await open(tester);
+    await openGrid(tester);
+    await tester.tap(find.byTooltip('Insert note page'));
+    await tester.pumpAndSettle();
+    final first = find.text('1');
+    final data = tester.getSemantics(first).getSemanticsData();
+    expect(data.hasAction(SemanticsAction.longPress), isTrue);
+    expect(
+      tester.getSemantics(first).hintOverrides?.onLongPressHint,
+      'Toggle page selection',
+    );
+
+    await select(tester, '1');
+    expect(find.text('1 page selected'), findsOneWidget);
+    expect(
+      tester.getSemantics(first).flagsCollection.isSelected.toBoolOrNull(),
+      isTrue,
+    );
+    expect(find.text('Blank'), findsNothing);
+    expect(find.byTooltip('Insert note page'), findsNothing);
+    await tester.tap(find.text('2'));
+    await tester.pump();
+    expect(find.text('2 pages selected'), findsOneWidget);
+    await select(tester, '3');
+    expect(tester.widget<IconButton>(remove).onPressed, isNull);
+    await select(tester, '3');
+    expect(tester.widget<IconButton>(remove).onPressed, isNotNull);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ThumbnailGrid), findsOneWidget);
+    expect(remove, findsNothing);
+    expect(find.text('Blank'), findsOneWidget);
+
+    await select(tester, '1');
+    await tester.tap(find.byTooltip('Clear selection'));
+    await tester.pump();
+    expect(remove, findsNothing);
+    await select(tester, '1');
+    await tester.tap(first);
+    await tester.pump();
+    expect(remove, findsNothing);
+    expect(find.text('Blank'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets(
+    'FR-UTIL-002 the grid removes pages and the message restores them',
+    (tester) async {
+      final (:session, tools: _, :engine) = await open(
+        tester,
+        position: (page: 1, x: 0.5, y: 0.5, zoom: 0),
+        pages: const [
+          FakePage(label: 'i'),
+          FakePage(label: 'ii'),
+          FakePage(label: 'iii'),
+        ],
+      );
+      await openGrid(tester);
+      final survivor = find.text('iii');
+      Color? labelColor(Finder label) =>
+          tester.widget<Text>(label).style?.color;
+      final currentColor = labelColor(find.text('ii'));
+      expect(labelColor(survivor), isNot(currentColor));
+      final copy = engine.writePageCopy!;
+      final allowCopy = Completer<void>();
+      engine.writePageCopy = (path) async {
+        await allowCopy.future;
+        await copy(path);
+      };
+      expect(tester.widget<IconButton>(undo).onPressed, isNull);
+      await select(tester, 'ii');
+      await tester.tap(find.text('i'));
+      await tester.pump();
+      await tester.tap(remove);
+      await tester.pump();
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      await tester.tap(survivor);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.text('2 pages selected'), findsOneWidget);
+      expect(session.pageCount, 3);
+
+      allowCopy.complete();
+      await finishPageAction(tester);
+      expect(find.text('2 pages removed'), findsOneWidget);
+      expect(find.text('ii'), findsNothing);
+      expect(labelColor(survivor), currentColor);
+      expect(tester.widget<IconButton>(undo).onPressed, isNotNull);
+      await tester.tap(undoMessage);
+      await tester.pump();
+      await finishPageAction(tester);
+      expect(session.pageCount, 3);
+      expect(find.text('ii'), findsOneWidget);
+      expect(find.text('i'), findsOneWidget);
+      expect(labelColor(survivor), currentColor);
+      expect(tester.widget<IconButton>(undo).onPressed, isNull);
+      await close(tester);
+    },
+  );
+
+  testWidgets('FR-UTIL-002 message Undo works during a new selection, and the '
+      'message goes away by itself', (tester) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    await openGrid(tester);
+    await select(tester, '3');
+    await tester.tap(remove);
+    await tester.pump();
+    await finishPageAction(tester);
+    await select(tester, '1');
+    await tester.tap(undoMessage);
+    await tester.pump();
+    await finishPageAction(tester);
+    expect(session.pageCount, 3);
+    // The new selection had the page numbers from before the undo.
+    expect(remove, findsNothing);
+
+    await select(tester, '3');
+    await tester.tap(remove);
+    await tester.pump();
+    await finishPageAction(tester);
+    expect(undoMessage, findsOneWidget);
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(undoMessage, findsNothing);
+    await settle(tester);
+    await close(tester);
+  });
+
+  testWidgets('FR-UTIL-002 stale message Undo leaves a newer page step alone', (
+    tester,
+  ) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    await openGrid(tester);
+    await select(tester, '3');
+    await tester.tap(remove);
+    await tester.pump();
+    await finishPageAction(tester);
+    expect(find.text('1 page removed'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Insert note page'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Blank'));
+    await tester.pump();
+    await finishPageAction(tester);
+    expect(session.pageCount, 3);
+    await tester.tap(undoMessage);
+    await tester.pump();
+    await finishPageAction(tester);
+    expect(session.pageCount, 3);
+
+    await tester.tap(undo);
+    await tester.pump();
+    await finishPageAction(tester);
+    expect(session.pageCount, 2);
+    await close(tester);
+  });
+
+  testWidgets('FR-UTIL-002 grid Undo cannot take a markup over a page step', (
+    tester,
+  ) async {
+    final (:session, tools: _, engine: _) = await open(tester);
+    await openGrid(tester);
+    await tester.tap(find.byTooltip('Insert note page'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Blank'));
+    await tester.pump();
+    await finishPageAction(tester);
+    expect(tester.widget<IconButton>(undo).onPressed, isNotNull);
+    final annotation = TextMarkup(
+      id: 'highlight',
+      pageIndex: 0,
+      kind: MarkupKind.highlight,
+      quads: [PdfQuad.fromRect(const PdfRect(10, 10, 20, 20))],
+    );
+    await tester.runAsync(() => session.apply(AddAnnotations([annotation])));
+    await tester.pumpAndSettle();
+    expect(tester.widget<IconButton>(undo).onPressed, isNull);
+    expect(session.annotations.page(0).keys, contains(annotation.id));
+    await close(tester);
+  });
+
+  testWidgets(
+    'FR-UTIL-002 failed removal keeps the selection and reports space',
+    (tester) async {
+      final (:session, tools: _, :engine) = await open(tester);
+      engine.writePageCopy = (_) async => throw const PdfEngineException(
+        EngineErrorKind.noSpace,
+        'Cannot write copy',
+      );
+      await openGrid(tester);
+      await select(tester, '2');
+      await tester.tap(remove);
+      await tester.pump();
+      await finishPageAction(tester);
+      expect(find.text('1 page selected'), findsOneWidget);
+      expect(tester.widget<IconButton>(remove).onPressed, isNotNull);
+      expect(find.textContaining('not enough space'), findsOneWidget);
+      expect(undoMessage, findsNothing);
+      expect(session.pageCount, 3);
+      await close(tester);
+    },
+  );
+
+  testWidgets(
+    'FR-UTIL-002 a failed undo reports the failure and keeps the step',
+    (tester) async {
+      final (:session, tools: _, :engine) = await open(tester);
+      late String copyPath;
+      final copy = engine.writePageCopy!;
+      engine.writePageCopy = (path) {
+        copyPath = path;
+        return copy(path);
+      };
+      await openGrid(tester);
+      await select(tester, '3');
+      await tester.tap(remove);
+      await tester.pump();
+      await finishPageAction(tester);
+      await tester.runAsync(() => File(copyPath).delete());
+
+      await tester.tap(undoMessage);
+      await tester.pump();
+      await finishPageAction(tester);
+      expect(find.text('Could not undo the page change.'), findsOneWidget);
+      expect(session.pageCount, 2);
+      expect(tester.widget<IconButton>(undo).onPressed, isNotNull);
+      await close(tester);
+    },
+  );
 
   testWidgets('FR-UTIL-002 removing the reading page shows the next survivor', (
     tester,
