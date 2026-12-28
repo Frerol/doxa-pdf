@@ -31,6 +31,16 @@ final class AnnotationHistory {
   List<AnnotationCommand>? _group;
   int _groupDepth = 0;
 
+  /// Commands retained on either side of the current revision.
+  Iterable<AnnotationCommand> get retainedCommands sync* {
+    for (final step in _undo) {
+      yield step.command;
+    }
+    for (final step in _redo) {
+      yield step.command;
+    }
+  }
+
   bool get canUndo => _group == null && _undo.isNotEmpty;
   bool get canRedo => _group == null && _redo.isNotEmpty;
 

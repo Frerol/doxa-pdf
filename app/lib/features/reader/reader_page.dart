@@ -983,6 +983,7 @@ class _ReaderPageState extends State<ReaderPage> {
       final platform = DoxaPlatform();
       final host = _host = _SessionHost()..state = this;
       final fonts = widget.tools?.fonts;
+      var replayMovedPages = false;
       final session = AnnotationSession(
         library: library,
         documentId: id,
@@ -1018,12 +1019,16 @@ class _ReaderPageState extends State<ReaderPage> {
         onSaveRefused: (refusal) =>
             host.state?._onSaveRefused(refusal) ?? false,
         onOutlineRefused: () => host.state?._showOutlineRefused(),
-        onPagesChanged: (info, shift) {
-          controller.changePages(info, shift);
+        onPagesChanged: (info, shift, removedOriginalPages) {
+          replayMovedPages = true;
+          controller.changePages(
+            info,
+            shift,
+            removedOriginalPages: removedOriginalPages,
+          );
           host.state?._onPagesChanged();
         },
       );
-      final filePages = controller.info.pageCount;
       if (journal != null) {
         final l10n = AppLocalizations.of(context);
         final restore = await showDialog<bool>(
@@ -1057,7 +1062,7 @@ class _ReaderPageState extends State<ReaderPage> {
           // The saved position already counted the restored pages.
           final pages = controller.info.pageCount;
           if (widget.initialPosition case final saved?
-              when pages != filePages && saved.page < pages) {
+              when replayMovedPages && saved.page < pages) {
             controller.goToPage(saved.page);
           }
           if (skipped != 0) {

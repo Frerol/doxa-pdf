@@ -31,6 +31,7 @@ void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   late LibraryDatabase db;
   late LibraryRepository library;
+  late Directory directory;
 
   setUp(() async {
     db = LibraryDatabase(
@@ -40,10 +41,14 @@ void main() {
       ),
     );
     await db.select(db.documents).get();
-    library = LibraryRepository(db);
+    directory = await Directory.systemTemp.createTemp('doxa-page-flow-');
+    library = LibraryRepository(db, pageCopiesDirectory: directory);
   });
 
-  tearDown(() => db.close());
+  tearDown(() async {
+    await db.close();
+    await directory.delete(recursive: true);
+  });
 
   /// The reader on a book of three pages, with a session that takes
   /// annotations.
@@ -62,11 +67,15 @@ void main() {
         displayName: 'Book.pdf',
       ),
     ))!;
-    final engine = FakePdfEngine({
-      _source.path: const FakeDocument(
-        pages: [FakePage(), FakePage(), FakePage()],
-      ),
-    });
+    final engine =
+        FakePdfEngine({
+            _source.path: const FakeDocument(
+              pages: [FakePage(), FakePage(), FakePage()],
+            ),
+          })
+          ..writePageCopy = (path) async {
+            await File(path).writeAsString('undo');
+          };
     final tools = AnnotationTools();
     await tester.runAsync(tools.fonts.load);
     addTearDown(tools.dispose);
@@ -130,6 +139,38 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   }
+
+  testWidgets('FR-UTIL-002 removing the reading page shows the next survivor', (
+    tester,
+  ) async {
+    final (:session, tools: _, engine: _) = await open(
+      tester,
+      position: (page: 1, x: 0.5, y: 0.5, zoom: 0),
+    );
+    Future<void> change(Future<void> Function() action) async {
+      var done = false;
+      final changing = action().whenComplete(() => done = true);
+      while (!done) {
+        // Drift and the copy use real IO, while reader callbacks use the
+        // widget clock. Let both queues run to the operation's completion.
+        await tester.runAsync(() => Future<void>(() {}));
+        await tester.pump();
+      }
+      await changing;
+      await tester.pumpAndSettle();
+    }
+
+    final reader = readerOf(tester);
+    expect(reader.currentPage, 1);
+    await change(() => session.removeOriginalPages({1}));
+    expect(reader.info.pageCount, 2);
+    expect(reader.currentPage, 1);
+    await change(session.undo);
+    expect(reader.currentPage, 2);
+    await change(() => session.removeOriginalPages({2}));
+    expect(reader.currentPage, 1);
+    await close(tester);
+  });
 
   testWidgets(
     'FR-NOTE-005 a page from the thumbnails goes after the current one, '

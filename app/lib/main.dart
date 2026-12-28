@@ -45,14 +45,19 @@ Future<void> main() async {
       ? null
       : DictionaryLibrary('$dataDirectory/dictionaries');
   unawaited(dictionaries?.load());
+  final library = dataDirectory == null
+      ? null
+      : LibraryRepository(
+          LibraryDatabase.inDirectory(dataDirectory),
+          pageCopiesDirectory: Directory('$dataDirectory/page-undo'),
+        );
+  unawaited(library?.cleanPageCopies(atLaunch: true));
   runApp(
     DoxaApp(
       settings: settings,
       dictionaries: dictionaries,
       dictionaryLookup: dictionaries == null ? null : IsolateDictionaryLookup(),
-      library: dataDirectory == null
-          ? null
-          : LibraryRepository(LibraryDatabase.inDirectory(dataDirectory)),
+      library: library,
       thumbnails: dataDirectory == null
           ? null
           : ThumbnailStore('$dataDirectory/thumbnails'),

@@ -96,6 +96,9 @@ final class FakePdfEngine implements PdfEngine {
 
   /// Overrides [saveResult] with a save that can write to the test filesystem.
   Future<SaveResult> Function(DocumentHandle document, String path)? saveFile;
+
+  /// Optionally writes a marker for the in-memory copy, or fails the write.
+  Future<void> Function(String path)? writePageCopy;
   final _pageCopies =
       <String, (FakeDocument, Map<int, List<Annotation>>, Map<int, String>)>{};
   final _open = <int, FakeDocument>{};
@@ -268,10 +271,10 @@ final class FakePdfEngine implements PdfEngine {
       metadata: before.metadata,
       signatureCount: before.signatureCount,
     );
-    final info = _changePages(
-      document,
-      RemoveOriginalPagesEdit(indexes, copyPath),
-    );
+    final edit = RemoveOriginalPagesEdit(indexes, copyPath);
+    PageSplice(edit, before.pages.length);
+    await writePageCopy?.call(copyPath);
+    final info = _changePages(document, edit);
     _pageCopies[copyPath] = (copy, annotations, bases);
     _pendingOutlines.remove(document.id);
     return info;
