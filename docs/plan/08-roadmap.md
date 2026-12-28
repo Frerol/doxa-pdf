@@ -30,7 +30,7 @@ Exit: open and read large textbooks and articles on the reference tablet within 
 MARK-001..005, 008..010, 012, 013 · INK-001..009, 011, 012 · TEXT-005..007 · VIEW-023 · ANNO-001, 002, 006, 009 · SAVE-001..003, 005 · FILE-010 · SET-003.
 Exit: a student can highlight and handwrite through a whole chapter with the S Pen, without data loss; annotations interoperate with all [interop targets](11-mvp.md#1-target).
 
-## M3 — Alpha 3: Notes & review (scope complete, release in preparation)
+## M3 — Alpha 3: Notes & review ✓
 FILE-008 · TEXT-003 · MARK-006, 007, 011, 014 · INK-010 · NOTE-001..007, 013, 014 · ANNO-003..005, 008 · BOOK-001, 003 · SAVE-006, 007.
 Exit: review panel, color labels, bookmarks, Markdown export, note pages and shapes complete the study workflow.
 - The note tool, hidden from the tool row in alpha 2 because notes did not work yet (#209), is offered again (done in #302).

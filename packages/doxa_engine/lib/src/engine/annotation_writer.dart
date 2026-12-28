@@ -21,7 +21,8 @@ typedef _Page = Pointer<fpdf_page_t__>;
 /// ADR-0008 decides. Must only be used from the engine isolate, and never
 /// on an instance that is rendered with `FPDF_ANNOT`.
 ///
-/// - Text markup is written without `/AP`; every tested reader draws it.
+/// - Text markup is written without `/AP`, and readers draw it, except
+///   lines on turned text (ADR-0025) and area highlights (ADR-0024).
 /// - Ink gets an appearance built from page objects, appended after every
 ///   other setter: `FPDFAnnot_SetBorder` deletes an existing appearance,
 ///   and `FPDFAnnot_SetColor` fails once one exists.
