@@ -167,7 +167,7 @@ Android-only and becomes 1.0.0; desktop specifics land in M5 (Linux, 1.1.0) and 
 | ID | Requirement | Pri | MS |
 |---|---|---|---|
 | FR-UTIL-001 | OCR scanned pages to add an invisible text layer (Tesseract), enabling search and markup. | M | M4 |
-| FR-UTIL-002 | Page organization: rotate, delete, reorder, duplicate, insert (blank page, image or pages of another PDF), extract, merge, split, crop, and edit page labels. Annotations move with their pages. Page-label writing has no PDFium API (R19). | M | M4 |
+| FR-UTIL-002 | Page organization: remove and rotate (alpha 4), reorder and duplicate (alpha 5) pages from the thumbnail grid. Annotations move with their pages. Blank pages are FR-NOTE-005; the rest is FR-UTIL-012. | M | M4 |
 | FR-UTIL-003 | Fill AcroForm fields; save filled values. | C | later |
 | FR-UTIL-004 | Handwritten signature saved for reuse and placed as a stamp. | C | later |
 | FR-UTIL-005 | Images → PDF; camera document scan with edge detection (A). | C | later |
@@ -177,6 +177,7 @@ Android-only and becomes 1.0.0; desktop specifics land in M5 (Linux, 1.1.0) and 
 | FR-UTIL-009 | New PDF: blank, from a web page, or combined from several documents and images. | C | later |
 | FR-UTIL-010 | Redaction: permanently remove selected text, images and areas (not just cover them). | C | later |
 | FR-UTIL-011 | Save a compressed copy or a password-protected copy. | C | later |
+| FR-UTIL-012 | More page organization: insert an image or pages of another PDF, extract, merge, split, crop, and edit page labels. Annotations move with their pages. Page-label writing has no PDFium API (R19). Split from FR-UTIL-002 (maintainer decision 2026-12-28). | C | later |
 
 ### 1.12 E-books, catalogs & cloud (LIB), later
 Planned after the Android, Linux and Windows apps are complete. Each area starts with an ADR; the order is decided then.

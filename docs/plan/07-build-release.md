@@ -55,7 +55,7 @@ Platform notes:
 
   | Stage | Versions | Meaning |
   |---|---|---|
-  | Alpha | `1.0.0-alpha.1` … `1.0.0-alpha.4` | Early development: incomplete features, may be unstable. One alpha per MVP milestone (M1–M4, [roadmap](08-roadmap.md)); fixes to an alpha are `1.0.0-alpha.1.1`, `alpha.1.2`… |
+  | Alpha | `1.0.0-alpha.1` … `1.0.0-alpha.5` | Early development: incomplete features, may be unstable. One alpha per MVP milestone, two in M4 ([roadmap](08-roadmap.md)); fixes to an alpha are `1.0.0-alpha.1.1`, `alpha.1.2`… |
   | Beta | `1.0.0-beta.1`, `beta.2`… | Every MVP feature is in; testing and fixes only |
   | Release candidate | `1.0.0-rc.1`, `rc.2`… | Candidate for release, no known critical (S1) problems |
   | Stable | `1.0.0` | First official release |
