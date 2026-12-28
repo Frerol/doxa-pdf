@@ -1321,7 +1321,7 @@ final class PdfiumBackend implements EngineBackend {
   }
 
   @override
-  int writeOcr(
+  OcrEdit writeOcr(
     int documentId,
     List<OcrPage> pages,
     Uint8List fontBytes,
@@ -1362,100 +1362,25 @@ final class PdfiumBackend implements EngineBackend {
         );
       }
     }
-    if (pages.isEmpty ||
-        pages.every((p) => p.words.every((w) => w.text.trim().isEmpty))) {
-      return 0;
-    }
-    final document = _document(documentId);
-    int? writtenPage;
-    var newFont = false;
-    final count = _editOcr(document, (edit, changed) {
-      final existing = _ocr.findFont(
-        edit,
-        bytes: fontBytes,
-        hint: document.ocrFontPage,
-      );
-      newFont = existing == null;
-      final font = existing?.font ?? _ocr.loadFont(edit, fontBytes);
-      var removed = false;
-      try {
-        final FontMetrics metrics;
-        try {
-          metrics = FontMetrics.parse(fontBytes);
-        } on FormatException {
-          ocrFailure('Invalid OCR font');
-        }
-        for (final batch in pages) {
-          _ocr.onPage(edit, batch.pageIndex, (page) {
-            final previous = replaceInvisible
-                ? _ocr.invisibleObjects(page)
-                : const <OcrObject>[];
-            if (!_ocr.write(edit, page, font, metrics, batch)) return;
-            removed |= _ocr.remove(page, objectsToRemove: previous);
-            _ocr.generate(page);
-            changed.add(batch.pageIndex);
-            writtenPage ??= batch.pageIndex;
-          });
-        }
-      } finally {
-        if (existing == null) {
-          _pdf.FPDFFont_Close(font);
-        } else {
-          _pdf.FPDF_ClosePage(existing.page);
-        }
-      }
-      return removed;
-    });
-    if (newFont && writtenPage != null) document.ocrFontPage = writtenPage;
-    if (count > 0) document.ocrRevision++;
-    return count;
+    final hasWords = pages.any(
+      (page) => page.words.any((word) => word.text.trim().isNotEmpty),
+    );
+    return _OcrEdit(
+      this,
+      _document(documentId),
+      hasWords
+          ? (edit) => edit.write(pages, fontBytes, replaceInvisible)
+          : null,
+    );
   }
 
   @override
-  int removeOcr(int documentId) {
-    final document = _document(documentId);
-    final count = _editOcr(document, (edit, changed) {
-      for (var i = 0; i < pageCount(documentId); i++) {
-        _ocr.onPage(edit, i, (page) {
-          if (!_ocr.remove(page)) return;
-          _ocr.generate(page);
-          changed.add(i);
-        });
-      }
-      return changed.isNotEmpty;
-    });
-    document.ocrRemovalEpoch++;
-    document.ocrRevision++;
-    document.ocrFontPage = null;
-    return count;
-  }
-
-  int _editOcr(_Document document, bool Function(_DocPtr, Set<int>) mutate) {
-    final snapshot = _snapshot(document);
-    if (snapshot == null) ocrFailure('Cannot snapshot document for OCR');
-    final edit = _load(MemorySource(snapshot), document.password);
-    if (edit == null) ocrFailure('Cannot stage OCR batch');
-    var committed = false;
-    try {
-      final changed = <int>{};
-      final removed = mutate(edit.doc, changed);
-      if (changed.isEmpty) return 0;
-      final bytes = saver.snapshot(edit.doc);
-      if (bytes == null) ocrFailure('Cannot publish OCR text');
-      final render = _load(MemorySource(bytes), document.password);
-      if (render == null) ocrFailure('Cannot reopen OCR text');
-      _replaceInstances(document, edit, render);
-      committed = true;
-      for (final index in changed) {
-        document.texts.remove(index);
-      }
-      document.ocrChangedPages.addAll(changed);
-      document.removedSinceLoad |= removed;
-      return changed.length;
-    } finally {
-      if (!committed) _closeInstance(edit);
-    }
-  }
+  OcrEdit removeOcr(int documentId) => _OcrEdit(
+    this,
+    _document(documentId),
+    (edit) => edit.remove(),
+    removes: true,
+  );
 
   @override
   RenderedPixels render(RenderRequest request) {
@@ -1585,6 +1510,141 @@ final class PdfiumBackend implements EngineBackend {
 bool _isHighSurrogate(int code) => code >= 0xD800 && code <= 0xDBFF;
 bool _isLowSurrogate(int code) => code >= 0xDC00 && code <= 0xDFFF;
 bool _isSurrogate(int code) => code >= 0xD800 && code <= 0xDFFF;
+
+/// A copy of the document whose recognised text changes in turns. What is
+/// native lives in fields, because dropping a generator between two turns
+/// does not run its `finally` blocks.
+final class _OcrEdit implements OcrEdit {
+  _OcrEdit(
+    this._backend,
+    this._document,
+    Iterable<void> Function(_OcrEdit)? mutate, {
+    this.removes = false,
+  }) {
+    _turns = mutate == null ? null : _run(mutate).iterator;
+  }
+
+  /// Pages looked at per turn for the font of earlier words.
+  static const _fontPagesPerTurn = 25;
+
+  final PdfiumBackend _backend;
+  final _Document _document;
+
+  /// Whether this takes out all of Doxa's recognised text.
+  final bool removes;
+  late final Iterator<void>? _turns;
+  final _changed = <int>{};
+  bool _removed = false;
+
+  _Instance? _staged;
+  _PagePtr? _fontPage;
+  Pointer<fpdf_font_t__>? _newFont;
+
+  OcrText get _ocr => _backend._ocr;
+  _DocPtr get _doc => _staged!.doc;
+
+  @override
+  int? step() => _turns?.moveNext() ?? false ? null : _changed.length;
+
+  Iterable<void> _run(Iterable<void> Function(_OcrEdit) mutate) sync* {
+    final snapshot = _backend._snapshot(_document);
+    if (snapshot == null) ocrFailure('Cannot snapshot document for OCR');
+    _staged = _backend._load(MemorySource(snapshot), _document.password);
+    if (_staged == null) ocrFailure('Cannot stage OCR batch');
+    yield null;
+    yield* mutate(this);
+    _closeFont();
+    if (_changed.isNotEmpty) _publish();
+    if (removes) {
+      _document
+        ..ocrRemovalEpoch += 1
+        ..ocrFontPage = null;
+    }
+    if (removes || _changed.isNotEmpty) _document.ocrRevision++;
+  }
+
+  Iterable<void> write(
+    List<OcrPage> pages,
+    Uint8List fontBytes,
+    bool replaceInvisible,
+  ) sync* {
+    final FontMetrics metrics;
+    try {
+      metrics = FontMetrics.parse(fontBytes);
+    } on FormatException {
+      ocrFailure('Invalid OCR font');
+    }
+    final hint = _document.ocrFontPage;
+    final count = _backend._pdf.FPDF_GetPageCount(_doc);
+    ({_PagePtr page, Pointer<fpdf_font_t__> font})? existing;
+    if (hint != null) existing = _ocr.fontOn(_doc, hint, bytes: fontBytes);
+    for (var i = 0; existing == null && i < count; i++) {
+      existing = _ocr.fontOn(_doc, i, bytes: fontBytes);
+      if (existing == null && i % _fontPagesPerTurn == _fontPagesPerTurn - 1) {
+        yield null;
+      }
+    }
+    _fontPage = existing?.page;
+    final font = existing?.font ?? (_newFont = _ocr.loadFont(_doc, fontBytes));
+    for (final batch in pages) {
+      _ocr.onPage(_doc, batch.pageIndex, (page) {
+        final previous = replaceInvisible
+            ? _ocr.invisibleObjects(page)
+            : const <OcrObject>[];
+        if (!_ocr.write(_doc, page, font, metrics, batch)) return;
+        _removed |= _ocr.remove(page, objectsToRemove: previous);
+        _ocr.generate(page);
+        _changed.add(batch.pageIndex);
+      });
+      yield null;
+    }
+  }
+
+  Iterable<void> remove() sync* {
+    final count = _backend._pdf.FPDF_GetPageCount(_doc);
+    for (var i = 0; i < count; i++) {
+      _ocr.onPage(_doc, i, (page) {
+        if (!_ocr.remove(page)) return;
+        _ocr.generate(page);
+        _changed.add(i);
+        _removed = true;
+      });
+      yield null;
+    }
+  }
+
+  void _publish() {
+    final bytes = _backend.saver.snapshot(_doc);
+    if (bytes == null) ocrFailure('Cannot publish OCR text');
+    final render = _backend._load(MemorySource(bytes), _document.password);
+    if (render == null) ocrFailure('Cannot reopen OCR text');
+    _backend._replaceInstances(_document, _staged!, render);
+    _staged = null;
+    _changed.forEach(_document.texts.remove);
+    _document
+      ..ocrChangedPages.addAll(_changed)
+      ..removedSinceLoad |= _removed;
+    if (_wroteFont) _document.ocrFontPage = _changed.first;
+  }
+
+  bool _wroteFont = false;
+
+  void _closeFont() {
+    if (_newFont case final font?) {
+      _backend._pdf.FPDFFont_Close(font);
+      _wroteFont = true;
+    }
+    if (_fontPage case final page?) _backend._pdf.FPDF_ClosePage(page);
+    _newFont = _fontPage = null;
+  }
+
+  @override
+  void close() {
+    _closeFont();
+    if (_staged case final staged?) _backend._closeInstance(staged);
+    _staged = null;
+  }
+}
 
 final class _Document {
   _Document(this.render, this.buffer, this.source, this.password);

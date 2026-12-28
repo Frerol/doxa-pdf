@@ -32,13 +32,13 @@ abstract interface class EngineBackend {
 
   OcrPageStatus classifyOcrPage(int documentId, int pageIndex);
   Iterator<RenderedPixels?> renderForOcr(int documentId, int pageIndex);
-  int writeOcr(
+  OcrEdit writeOcr(
     int documentId,
     List<OcrPage> pages,
     Uint8List fontBytes,
     bool replaceInvisible,
   );
-  int removeOcr(int documentId);
+  OcrEdit removeOcr(int documentId);
 
   void addFont(String family, Uint8List bytes);
 
@@ -59,6 +59,18 @@ abstract interface class EngineBackend {
 
   /// Closes every document and releases the library.
   void dispose();
+}
+
+/// Writes or removes recognised text on a staged copy of the document, a page
+/// or so per turn: in a large document one page can take a quarter of a
+/// second, and visible renders run between them. The last turn publishes the
+/// copy, so nothing may change the document before it.
+abstract interface class OcrEdit {
+  /// The number of changed pages after the last turn, null before it.
+  int? step();
+
+  /// Drops a copy that was not published.
+  void close();
 }
 
 /// Advances one page per turn so visible renders can run between pages.

@@ -250,6 +250,41 @@ void main() {
     expect((await engine.pageText(doc, 1)).text, isEmpty);
   });
 
+  test('#414 an annotation added and a save asked for while text is being '
+      'written keep both', () async {
+    final source = File('${dir.path}/busy.pdf')
+      ..writeAsBytesSync(_pdf([for (var i = 0; i < 4; i++) (0, _art)]));
+    final doc = await open(FileSource(source.path));
+    final pages = [for (var i = 0; i < 4; i++) await batch(doc, i)];
+    final box = (await engine.pageDetails(doc, 0)).cropBox;
+    // Sent together, so the others arrive before the second page.
+    final writing = engine.writeOcr(doc, pages, font);
+    final adding = engine.addAnnotations(doc, [
+      InkAnnotation(
+        id: DoxaMarker.newId(),
+        pageIndex: 0,
+        strokes: [
+          InkStroke([
+            PdfPoint(box.left + 5, box.bottom + 5),
+            PdfPoint(box.left + 50, box.bottom + 50),
+          ]),
+        ],
+        width: 2,
+        byDoxa: true,
+      ),
+    ]);
+    final saving = engine.save(doc, source.path);
+    expect(await writing, 4);
+    await adding;
+    expect(await saving, isA<Saved>());
+
+    final saved = await open(FileSource(source.path));
+    expect(await engine.annotations(saved, 0), hasLength(1));
+    for (var i = 0; i < 4; i++) {
+      expect((await engine.pageText(saved, i)).text, 'ação');
+    }
+  });
+
   test('FR-UTIL-001 removes only marked text after reopen', () async {
     final path = '${dir.path}/output.pdf';
     final doc = await open(
