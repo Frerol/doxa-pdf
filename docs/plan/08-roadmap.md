@@ -17,7 +17,7 @@ Goal: prove the risky parts before building features. **Done:** every spike is G
 - `pdfium_ffi` bindings and binary fetching on Android (Linux too, as the CI/test host).
 - **Spike A (rendering):** engine isolate + tiles + annotations-off rendering on a large textbook. Decide the foreign-annotation layer (→ ADR-0005). *Outcome:* two PDFium instances per file (render / edit).
 - **Spike B (ink):** S Pen pressure/tilt/buttons in Flutter on the reference tablet, plus a latency measurement. Decide whether the native front-buffer path is needed (→ ADR-0006). *Outcome:* not needed, pure Flutter at 5–7 ms.
-- **Spike C (write):** create a highlight and an ink annotation with our own appearance streams, save incrementally via SAF, verify in Acrobat, a commercial Android reader, pdf.js and Okular. *Outcome:* incremental save is unusable, so the MVP uses full saves and AP-less markup (→ ADR-0008); Acrobat is still to be checked (R4).
+- **Spike C (write):** create a highlight and an ink annotation with our own appearance streams, save incrementally via SAF, verify in Acrobat, a commercial Android reader, pdf.js and Okular. *Outcome:* incremental save is unusable, so the MVP uses full saves and AP-less markup (→ ADR-0008). Acrobat was checked later, on 2026-11-29 (R4).
 - **Spike D (OCR):** Tesseract on Android. Check speed per page on the reference tablet, model size, and writing an invisible text layer with PDFium (→ ADR-0007). *Outcome:* Tesseract4Android in a Kotlin worker, ≤ 2.6 s per page.
 
 Exit: a spike report for each with go/no-go; ADRs recorded; [risks](09-risks.md) updated.
@@ -38,8 +38,8 @@ Exit: review panel, color labels, bookmarks, Markdown export, note pages and sha
 - NOTE-013 and 014 (more shapes, arrow tips) were added on 2026-12-27 at the maintainer's request.
 
 ## M4 — Alphas 4 and 5: OCR + pages, then betas and release candidates → 1.0.0
-- **Alpha 4:** UTIL-001 · NFR-PERF-009 · removing ([#397](https://github.com/Frerol/doxa-pdf/issues/397)) and rotating pages (UTIL-002).
-- **Alpha 5** (split off on 2026-12-28, maintainer decision): use without a stylus ([#268](https://github.com/Frerol/doxa-pdf/issues/268)), reordering and duplicating pages (UTIL-002), more OCR languages ([#415](https://github.com/Frerol/doxa-pdf/issues/415)).
+- **Alpha 4** ✓ (published 2026-12-29): UTIL-001 · NFR-PERF-009 · removing ([#397](https://github.com/Frerol/doxa-pdf/issues/397)) and rotating pages (UTIL-002).
+- **Alpha 5** (split off on 2026-12-28, maintainer decision): use without a stylus ([#268](https://github.com/Frerol/doxa-pdf/issues/268)), reordering and duplicating pages (UTIL-002), more OCR languages ([#415](https://github.com/Frerol/doxa-pdf/issues/415)), the interface in Spanish, French and German (NFR-UX-006, [#437](https://github.com/Frerol/doxa-pdf/issues/437); moved here from M7 on 2026-12-29, maintainer decision).
 - **Then** the betas (NOTE-012 page flaps, performance and interop sweep, feedback fixes) and release candidates.
 
 Exit: the [MVP exit criteria](11-mvp.md#5-mvp-exit-criteria) are met and **1.0.0** is released.
@@ -50,11 +50,10 @@ Desktop layouts (expanded size class, side panels), keyboard shortcuts, FILE-009
 ## M6 — 1.2.0 Windows
 Windows Ink/pen input, file associations, MSIX/Inno installer, code signing.
 
-## M7 — 1.3.0 Stores, accessibility & languages
-SET-004, 005 · NFR-UX-006 · accessibility audit · store listings (Google Play, F-Droid, Flathub, winget) · [success criteria](01-vision-and-scope.md#7-success-criteria) met.
-- **More interface languages** (maintainer decision 2026-11-27): Spanish, French, German and European Portuguese (pt-PT, separate from pt-BR),
-  translated by the community on a translation platform such as Weblate. An ADR picks the platform before any work starts. The store listings
-  are translated into the same languages.
+## M7 — 1.3.0 Stores & accessibility
+SET-004, 005 · accessibility audit · store listings (Google Play, F-Droid, Flathub, winget) · [success criteria](01-vision-and-scope.md#7-success-criteria) met.
+- **Other interface languages**, European Portuguese (pt-PT) among them, come from the community (maintainer decision 2026-12-29), on a translation
+  platform such as Weblate. An ADR picks the platform first. The store listings are translated into the languages of the interface.
 
 ## Later candidates (order to be decided with the community)
 1. Annotation sync via user-owned storage (FR-UTIL-006).

@@ -8,7 +8,7 @@
   <a href="https://github.com/Frerol/doxa-pdf/actions/workflows/ci.yml"><img src="https://github.com/Frerol/doxa-pdf/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-7048E8" alt="License: GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/platforms-Android%20%C2%B7%20Linux%20%C2%B7%20Windows-2BAE66" alt="Platforms: Android, Linux, Windows">
-  <img src="https://img.shields.io/badge/status-M4%20alpha%204%20OCR%20%26%20pages-F08C00" alt="Status: M4, alpha 4 OCR and pages">
+  <img src="https://img.shields.io/badge/status-M4%20alpha%205%20no%20stylus%20%26%20pages-F08C00" alt="Status: M4, alpha 5 use without a stylus and pages">
 </p>
 
 # Doxa PDF
@@ -18,8 +18,9 @@ It is built around two things: **marking up text** (highlight, underline, squigg
 the page with a pen** (low-latency, pressure-sensitive ink with palm rejection). Everything is stored as
 standard PDF annotations, so your notes open in any reader. It runs offline, has no telemetry, no ads and no paywall.
 
-> **Status: M4, building alpha 4 (OCR, removing and rotating pages).** The latest public alpha, [`1.0.0-alpha.3`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.3),
-> adds notes, shapes, stamps, note pages and review tools to the text markup and pen of [`1.0.0-alpha.2`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.2)
+> **Status: M4, building alpha 5 (use without a stylus, moving and duplicating pages, more languages for OCR and the interface).** The latest public alpha,
+> [`1.0.0-alpha.4`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.4), adds OCR and removing and rotating pages to the notes, shapes, stamps, note pages
+> and review tools of [`1.0.0-alpha.3`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.3), the text markup and pen of [`1.0.0-alpha.2`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.2)
 > and the reader of [`1.0.0-alpha.1`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.1). The **Android MVP** continues as public alphas, then betas, on the way to 1.0.0
 > ([MVP](docs/plan/11-mvp.md)). The engineering plan lives in [`docs/`](docs/README.md).
 
@@ -32,8 +33,8 @@ standard PDF annotations, so your notes open in any reader. It runs offline, has
 
 ## Feature set (1.x)
 
-The **Scans & pages** row comes with alphas 4 and 5 and after 1.0.0, except printing.
-Everything else in the table works on Android in the code on `main`; Linux and Windows builds come after 1.0.0.
+Everything in the table works on Android, except in the **Scans & pages** row: moving and duplicating pages come with alpha 5, merging and
+splitting after 1.0.0. Linux and Windows builds come after 1.0.0.
 
 | Area | Highlights |
 |---|---|
@@ -41,7 +42,7 @@ Everything else in the table works on Android in the code on `main`; Linux and W
 | Mark up text | Highlight, underline, strikeout, squiggly with a quick color palette; notes attached to highlights |
 | Pen | Pressure-sensitive ink, highlighter pen, stroke and pixel eraser, lasso select/move, stylus-only mode with palm rejection, undo/redo |
 | Notes | Sticky notes, text boxes, shapes, stamps, blank, ruled, grid or dotted note pages inserted between pages |
-| Scans & pages | On-device OCR for scanned pages, page organization (rotate, reorder, insert, merge, split), printing |
+| Scans & pages | On-device OCR for scanned pages, page organization (remove, rotate, insert, reorder, merge, split), printing |
 | Review | Annotation panel filtered by color/type/author, colour labels, bookmarks, editable table of contents, export to Markdown or plain text |
 | Platform | File associations, "Open with", recents and favorites, light/dark themes, i18n, accessibility |
 

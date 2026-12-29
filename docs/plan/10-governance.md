@@ -26,4 +26,4 @@
 ## 5. Community
 - [CONTRIBUTING.md](../../CONTRIBUTING.md), [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md), [SECURITY.md](../../SECURITY.md).
 - GitHub Discussions for questions and ideas. Issues are for actionable bugs and features.
-- Translations: ARB files in the repo first; a hosted platform (for example Weblate's free libre plan) once strings stabilize.
+- Translations: English, Brazilian Portuguese, Spanish, French and German are kept in the repo as ARB files (the last three from alpha 5). Other languages come from the community, on a hosted platform (for example Weblate's free libre plan) once strings stabilize ([roadmap M7](08-roadmap.md#m7--130-stores--accessibility)).

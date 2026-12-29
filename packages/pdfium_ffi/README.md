@@ -14,7 +14,7 @@ The binaries are **not committed**. `tools/fetch_pdfium.sh` downloads the releas
 | `include/` | `tool/ffigen.dart` |
 | `linux-x64/lib/libpdfium.so` | `dart test` on Linux (found automatically by `openPdfium()`) |
 | `jniLibs/<abi>/libpdfium.so` | the Android build (`app/android/app/build.gradle.kts`) |
-| `licenses/` | third-party notices (to be shown in the app's About screen) |
+| `licenses/` | third-party notices (shown on the app's licences page) |
 
 `openPdfium()` also honours `DOXA_PDFIUM_LIBRARY=/path/to/libpdfium.so`.
 
