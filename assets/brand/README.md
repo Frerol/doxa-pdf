@@ -10,8 +10,10 @@ A fuller branding will come later ([UX §5](../../docs/plan/05-ux-design.md#5-vi
 | `doxa-icon.svg` | App icon on the dark background |
 | `doxa-icon-light.svg` | App icon on a light background |
 | `doxa-glyph.svg` | Transparent glyph for docs, the website and splash screens |
-| `doxa-adaptive-foreground.svg` | Android adaptive icon foreground, scaled into the 66/108 safe zone |
-| `doxa-glyph-mono.svg` | Single colour, for Android 13+ themed icons and notifications |
+| `doxa-android-foreground.svg` | Android app icon: the book with the delta, on Doxa purple |
+| `doxa-android-mono.svg` | Android 13+ themed icon: only the delta |
+| `doxa-adaptive-foreground.svg` | Android splash, scaled into its circle |
+| `doxa-glyph-mono.svg` | Single colour glyph |
 | `banner.png` | README header (1280×320) |
 | `social-preview.png` | GitHub social preview (1280×640) |
 
@@ -23,6 +25,10 @@ A fuller branding will come later ([UX §5](../../docs/plan/05-ux-design.md#5-vi
 | Orange | `#F08C00` |
 | Ink (background) | `#161A23` |
 | Paper (light background) | `#F5F6FA` |
+
+The Android app icon (maintainer decision 2026-12-28) is a closed book, with the
+delta in the same colour order. On the dark cover the colours are lighter:
+`#DF618D`, `#2FBF71`, `#9F84F0` and `#FFA425`. The book was designed by the maintainer.
 
 Keep the colour order (magenta → green → purple → orange) and the hard cuts. Do not add gradients, outlines or effects.
 The wordmark in the PNGs is set in Noto Sans (SIL Open Font License 1.1).
@@ -42,6 +48,12 @@ The font file is not distributed. To regenerate the five brand SVGs, run
 root with fontTools installed. The generator verifies the font hash, extracts
 and normalises the delta, and applies the colour cuts.
 
+The delta of the Android icon comes from another font: GFS Neohellenic Regular,
+version 1.0, glyph `U+03B4`, drawn in the perspective of the book.
+SIL Open Font License 1.1, `Copyright (c) 2007, Greek Font Society
+(www.greekfontsociety.org | gfs@greekfontsociety.org), with Reserved Font Name
+'GFS Neohellenic'`. Its two SVGs are edited by hand, not by the generator.
+
 ## Generated app assets
 
 Run `tools/generate_android_icons.sh` from the repository root with `rsvg-convert`
@@ -49,13 +61,12 @@ from the librsvg command-line tools installed. All generated PNGs come from the
 original Doxa SVGs in this directory and are GPL-3.0-or-later.
 
 - [Android resources](../../app/android/app/src/main/res/) use
-  `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}` for the launcher PNGs. Legacy icons
-  use `doxa-icon.svg` at 48, 72, 96, 144 and 192 px, with a circular clip for
-  the round variant. The adaptive foreground uses
-  `doxa-adaptive-foreground.svg` at 108, 162, 216, 324 and 432 px. The
-  monochrome layer uses `doxa-glyph-mono.svg` at the same sizes with the
-  same centering transform and scale. Both sit over the Ink colour resource.
-- The same transparent foreground is rendered to `drawable-*/doxa_splash.png`
+  `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}` for the launcher PNGs. The
+  adaptive foreground uses `doxa-android-foreground.svg` and the monochrome
+  layer `doxa-android-mono.svg`, at 108, 162, 216, 324 and 432 px, over the
+  purple colour resource. The book stays inside the circle that every launcher
+  shows. Legacy icons, at 48, 72, 96, 144 and 192 px, show the same on a tile.
+- `doxa-adaptive-foreground.svg` is rendered to `drawable-*/doxa_splash.png`
   at 288, 432, 576, 864 and 1152 px. At 288 dp, the artwork fits inside the
   192 dp circle for an [Android splash icon without an icon background](https://developer.android.com/develop/ui/views/launch/splash-screen#dimensions).
   The system splash and the launch window both use Ink in light and dark modes.

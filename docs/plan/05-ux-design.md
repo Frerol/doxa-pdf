@@ -69,7 +69,8 @@ Default desktop shortcuts: `H` highlight, `U` underline, `P` pen, `E` eraser, `L
 - Default palette for study markup, chosen for legibility under multiply blend and tuned for color-vision deficiencies: yellow, green, blue, pink, orange, purple. Users can relabel colors (for example "Definition", "Exam", "Doubt"), and the labels drive review-panel filtering.
 - App icon and brand assets are original. The icon is the italic lowercase delta (δ, for δόξα) of EB Garamond (weight 600),
   in four colours, magenta → green → purple → orange, with hard cuts (#78). Sources are in [`assets/brand/`](../../assets/brand/)
-  (dark, light, transparent, Android adaptive foreground, single-colour), rebuilt by `tools/generate_brand_glyph.py`.
+  (dark, light, transparent, splash, single-colour), rebuilt by `tools/generate_brand_glyph.py`. On Android the app icon is a closed
+  book on Doxa purple, with a GFS Neohellenic delta in the same four colours on its dark cover (maintainer decision 2026-12-28).
 
 ### The Doxa look (maintainer decision 2026-11-26, #80)
 
