@@ -67,9 +67,10 @@ Default desktop shortcuts: `H` highlight, `U` underline, `P` pen, `E` eraser, `L
 
 - Material 3 with a **Doxa purple seed color** (`#7048E8`) and dynamic color on Android 12+.
 - Default palette for study markup, chosen for legibility under multiply blend and tuned for color-vision deficiencies: yellow, green, blue, pink, orange, purple. Users can relabel colors (for example "Definition", "Exam", "Doubt"), and the labels drive review-panel filtering.
-- App icon and brand assets are original. The icon is the italic lowercase delta (δ, for δόξα) of EB Garamond (weight 600),
-  in four colours, magenta → green → purple → orange, with hard cuts (#78). Sources are in [`assets/brand/`](../../assets/brand/)
-  (dark, light, transparent, Android adaptive foreground, single-colour), rebuilt by `tools/generate_brand_glyph.py`.
+- App icon and brand assets are original (maintainer decision 2026-12-28). The Android icon is a closed book on Doxa purple, with a delta
+  (δ, for δόξα) of GFS Neohellenic on its dark cover, in four colours, magenta → green → purple → orange, with hard cuts. The splash
+  and the app itself show the delta alone; the README shows the book with the whole word δοξα. Sources are in
+  [`assets/brand/`](../../assets/brand/); `tools/generate_android_icons.sh` renders them.
 
 ### The Doxa look (maintainer decision 2026-11-26, #80)
 

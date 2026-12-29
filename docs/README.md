@@ -1,4 +1,4 @@
-<img src="../assets/brand/doxa-glyph.svg" alt="" width="72" align="right">
+<img src="../assets/brand/doxa-book.svg" alt="" width="96" align="right">
 
 # Doxa PDF — Engineering Plan
 

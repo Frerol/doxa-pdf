@@ -2,4 +2,5 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
     <color name="doxa_ink">#161A23</color>
+    <color name="doxa_purple">#7048E8</color>
 </resources>
