@@ -75,7 +75,7 @@ flowchart TB
 | Navigation | Flutter's `Navigator` | "Open file" intents arrive through `doxa_platform`. go_router was planned, but nothing has needed it so far |
 | Local DB | drift (SQLite) | Library, progress, open tabs, bookmarks, presets, colour labels, stamps, journal |
 | Settings | A typed `AppSettings` in `settings.json`, not shared_preferences | Readable before the database opens |
-| i18n | `flutter_localizations` + ARB + `intl` | en, pt-BR, es, fr, de, pt-PT at 1.0.0 |
+| i18n | `flutter_localizations` + ARB + `intl` | en, pt-BR, es, fr, de at 1.0.0 |
 | Logging | `debugPrint` for now | A rotating local file that the user can attach to bug reports is planned, not built |
 
 ## 4. Engine worker and rendering pipeline

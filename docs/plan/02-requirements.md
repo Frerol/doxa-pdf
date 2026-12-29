@@ -231,7 +231,7 @@ Reference devices are defined in [QA §4](06-quality-assurance.md#4-performance-
 | NFR-UX-003 | Screen reader labels for all controls (TalkBack, Narrator, Orca); page text exposed for reading where feasible. |
 | NFR-UX-004 | Minimum touch target 48 dp; contrast meets WCAG 2.1 AA; respects OS text scale. |
 | NFR-UX-005 | Localization through ARB files; English and pt-BR complete at 1.0.0; RTL-ready layouts. |
-| NFR-UX-006 | By 1.0.0 the interface is also complete in Spanish, French, German and European Portuguese (pt-PT, separate from pt-BR), from alpha 5 on. Who translates and reviews them is decided in [#437](https://github.com/Frerol/doxa-pdf/issues/437). |
+| NFR-UX-006 | By 1.0.0 the interface is also complete in Spanish, French and German, translated within the project from alpha 5 on ([#437](https://github.com/Frerol/doxa-pdf/issues/437)). Other languages, such as European Portuguese (pt-PT), come from the community ([roadmap M7](08-roadmap.md#m7--130-stores--accessibility)). |
 
 ### 2.5 Security & privacy (SEC)
 | ID | Requirement |
