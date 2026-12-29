@@ -38,7 +38,7 @@ Exit: review panel, color labels, bookmarks, Markdown export, note pages and sha
 - NOTE-013 and 014 (more shapes, arrow tips) were added on 2026-12-27 at the maintainer's request.
 
 ## M4 — Alphas 4 and 5: OCR + pages, then betas and release candidates → 1.0.0
-- **Alpha 4:** UTIL-001 · NFR-PERF-009 · removing ([#397](https://github.com/Frerol/doxa-pdf/issues/397)) and rotating pages (UTIL-002).
+- **Alpha 4** ✓ (published 2026-12-29): UTIL-001 · NFR-PERF-009 · removing ([#397](https://github.com/Frerol/doxa-pdf/issues/397)) and rotating pages (UTIL-002).
 - **Alpha 5** (split off on 2026-12-28, maintainer decision): use without a stylus ([#268](https://github.com/Frerol/doxa-pdf/issues/268)), reordering and duplicating pages (UTIL-002), more OCR languages ([#415](https://github.com/Frerol/doxa-pdf/issues/415)).
 - **Then** the betas (NOTE-012 page flaps, performance and interop sweep, feedback fixes) and release candidates.
 

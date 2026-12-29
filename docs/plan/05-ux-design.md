@@ -303,7 +303,7 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
   - **Area highlight (FR-MARK-009, #202):** a "Rectangle" mode in the text highlighter's style panel. With it on, dragging draws a highlight
     rectangle, for figures and scanned pages; the tool row gets no new tool.
   - **No text on the page (FR-TEXT-007, #203):** a text markup tool used on a page without a text layer says so and points to the rectangle
-    mode and the highlighter pen (and to OCR once it comes in alpha 4).
+    mode and the highlighter pen (and to recognising its text, FR-UTIL-001).
   - **Author name (FR-ANNO-006, #204):** a field in Settings, empty by default; new annotations carry it in `/T` once it is filled.
   - **Default tool behaviours (FR-SET-003):** fixed, with no setting for now: the tool stays on, a finger never
     annotates, and the pressure curve is each preset's pen type. Autosave is a setting, for the app and per document (#279).
