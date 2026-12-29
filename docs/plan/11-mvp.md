@@ -69,6 +69,7 @@ Split from alpha 4 so that what is ready and the fixes reach users sooner (maint
 | Without a stylus | Annotating with a finger on phones and tablets that have no pen, and layouts that fit phones ([#268](https://github.com/Frerol/doxa-pdf/issues/268)) |
 | Pages | **Reorder** and **duplicate** pages in the thumbnail grid |
 | OCR | More languages, downloaded when the user asks ([#415](https://github.com/Frerol/doxa-pdf/issues/415)) |
+| Interface languages | Spanish, French, German and European Portuguese, besides English and Brazilian Portuguese ([#437](https://github.com/Frerol/doxa-pdf/issues/437), maintainer decision 2026-12-29) |
 
 ### Betas, release candidates and 1.0.0
 Alpha 5 completes the MVP's features. From then on no new features enter 1.0.0:

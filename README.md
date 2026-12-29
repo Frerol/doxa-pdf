@@ -18,7 +18,7 @@ It is built around two things: **marking up text** (highlight, underline, squigg
 the page with a pen** (low-latency, pressure-sensitive ink with palm rejection). Everything is stored as
 standard PDF annotations, so your notes open in any reader. It runs offline, has no telemetry, no ads and no paywall.
 
-> **Status: M4, building alpha 5 (use without a stylus, moving and duplicating pages, more OCR languages).** The latest public alpha,
+> **Status: M4, building alpha 5 (use without a stylus, moving and duplicating pages, more languages for OCR and the interface).** The latest public alpha,
 > [`1.0.0-alpha.4`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.4), adds OCR and removing and rotating pages to the notes, shapes, stamps, note pages
 > and review tools of [`1.0.0-alpha.3`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.3), the text markup and pen of [`1.0.0-alpha.2`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.2)
 > and the reader of [`1.0.0-alpha.1`](https://github.com/Frerol/doxa-pdf/releases/tag/v1.0.0-alpha.1). The **Android MVP** continues as public alphas, then betas, on the way to 1.0.0
