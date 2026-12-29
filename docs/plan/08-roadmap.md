@@ -17,7 +17,7 @@ Goal: prove the risky parts before building features. **Done:** every spike is G
 - `pdfium_ffi` bindings and binary fetching on Android (Linux too, as the CI/test host).
 - **Spike A (rendering):** engine isolate + tiles + annotations-off rendering on a large textbook. Decide the foreign-annotation layer (→ ADR-0005). *Outcome:* two PDFium instances per file (render / edit).
 - **Spike B (ink):** S Pen pressure/tilt/buttons in Flutter on the reference tablet, plus a latency measurement. Decide whether the native front-buffer path is needed (→ ADR-0006). *Outcome:* not needed, pure Flutter at 5–7 ms.
-- **Spike C (write):** create a highlight and an ink annotation with our own appearance streams, save incrementally via SAF, verify in Acrobat, a commercial Android reader, pdf.js and Okular. *Outcome:* incremental save is unusable, so the MVP uses full saves and AP-less markup (→ ADR-0008); Acrobat is still to be checked (R4).
+- **Spike C (write):** create a highlight and an ink annotation with our own appearance streams, save incrementally via SAF, verify in Acrobat, a commercial Android reader, pdf.js and Okular. *Outcome:* incremental save is unusable, so the MVP uses full saves and AP-less markup (→ ADR-0008). Acrobat was checked later, on 2026-11-29 (R4).
 - **Spike D (OCR):** Tesseract on Android. Check speed per page on the reference tablet, model size, and writing an invisible text layer with PDFium (→ ADR-0007). *Outcome:* Tesseract4Android in a Kotlin worker, ≤ 2.6 s per page.
 
 Exit: a spike report for each with go/no-go; ADRs recorded; [risks](09-risks.md) updated.

@@ -78,6 +78,7 @@ Platform notes:
   release, upload the packs listed in `tools/dictionary_packs.json` and the catalogue written by `tools/build_dictionary_catalog.py --out`
   to the draft release as `dictionaries.json`, then download the assets and run `tools/build_dictionary_catalog.py --check` on them before
   publishing. The app fetches the catalogue from the release that matches its version, so every release needs one, even when the packs did not change.
+  The download in the app can only be tried once the release is published: a draft has no public files.
 - Release flow for alphas and betas: tag, signed release draft, the manual checklist on the reference tablet (stylus, interop, upgrade from the previous version), then publish.
   For 1.0.0 and every later minor or major release: freeze, release candidates (`v1.1.0-rc.1`…) until one passes the checklist, then the final tag, then store submissions.
 - Reproducibility: pinned toolchain plus lockfiles. Release artifacts ship with SHA-256 checksums and an SBOM (CycloneDX).

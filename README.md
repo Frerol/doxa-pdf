@@ -33,8 +33,8 @@ standard PDF annotations, so your notes open in any reader. It runs offline, has
 
 ## Feature set (1.x)
 
-The **Scans & pages** row comes with alphas 4 and 5 and after 1.0.0, except printing.
-Everything else in the table works on Android in the code on `main`; Linux and Windows builds come after 1.0.0.
+Everything in the table works on Android, except in the **Scans & pages** row: moving and duplicating pages come with alpha 5, merging and
+splitting after 1.0.0. Linux and Windows builds come after 1.0.0.
 
 | Area | Highlights |
 |---|---|
@@ -42,7 +42,7 @@ Everything else in the table works on Android in the code on `main`; Linux and W
 | Mark up text | Highlight, underline, strikeout, squiggly with a quick color palette; notes attached to highlights |
 | Pen | Pressure-sensitive ink, highlighter pen, stroke and pixel eraser, lasso select/move, stylus-only mode with palm rejection, undo/redo |
 | Notes | Sticky notes, text boxes, shapes, stamps, blank, ruled, grid or dotted note pages inserted between pages |
-| Scans & pages | On-device OCR for scanned pages, page organization (rotate, reorder, insert, merge, split), printing |
+| Scans & pages | On-device OCR for scanned pages, page organization (remove, rotate, insert, reorder, merge, split), printing |
 | Review | Annotation panel filtered by color/type/author, colour labels, bookmarks, editable table of contents, export to Markdown or plain text |
 | Platform | File associations, "Open with", recents and favorites, light/dark themes, i18n, accessibility |
 

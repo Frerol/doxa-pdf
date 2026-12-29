@@ -16,7 +16,7 @@ and v0.4 is `alpha.4`.
 | Minimum Android | **Android 10 (API 29)** |
 | Typical documents | **Large textbooks** (hundreds of pages, 50 MB+), **scientific articles** (two columns, formulas), **scanned material** (frequent) |
 | Distribution | Signed APKs on GitHub Releases (also installable through Obtainium) |
-| UI languages | **Portuguese (pt-BR) and English** from the first alpha |
+| UI languages | **Portuguese (pt-BR) and English** from the first alpha; Spanish, French and German from alpha 5 |
 | Interop targets | Acrobat Reader, a widely used commercial Android reader, Firefox (pdf.js), Chrome, Okular. Checks with pdf.js, Poppler and MuPDF are to be automated in CI ([QA §1](06-quality-assurance.md#1-test-pyramid)); manual checks on Acrobat and that Android reader before each pre-release |
 
 ## 2. Interaction model
@@ -24,7 +24,7 @@ and v0.4 is `alpha.4`.
 - **The S Pen always writes** with the current pen (or erases with the eraser end/side button). No mode switch is needed.
 - **Fingers read**: scroll, zoom, tap and select text, and never annotate with a drag (changed 2026-11-28, [UX §7](05-ux-design.md)); a finger tap places a note or a stamp.
 - **The toolbar starts at the top**, below the app bar, and stays visible while annotating; on tablets it can be docked to any edge.
-- Devices without a stylus cannot draw yet: drawing with a finger there is [#268](https://github.com/Frerol/doxa-pdf/issues/268), in M4.
+- Devices without a stylus cannot draw yet: drawing with a finger there is [#268](https://github.com/Frerol/doxa-pdf/issues/268), in alpha 5.
 
 ## 3. Alphas and scope
 

@@ -26,7 +26,7 @@ doxa-pdf/
 │   ├── pdfium_ffi/            # ffigen-generated bindings + native library loading/bundling
 │   ├── doxa_ink/              # Stroke model, smoothing, pressure → outline geometry, hit testing, erasing
 │   ├── doxa_dict/             # Pure Dart offline dictionaries: StarDict parsing, index, lookup (ADR-0009)
-│   └── doxa_platform/         # Plugin: SAF/file access, folders, intents, printing, dictionary imports (Android)
+│   └── doxa_platform/         # Plugin: SAF/file access, folders, intents, printing, dictionary imports, text recognition (Android)
 ├── tools/                     # Scripts: fetch/verify PDFium, test corpus, release helpers
 ├── test_corpus/               # Small, license-cleared PDFs used in tests (large corpus fetched on demand)
 └── docs/
@@ -104,7 +104,7 @@ sequenceDiagram
   (markup, ink, notes, shapes) are drawn by Flutter as vectors from the domain model. Edits then show up instantly, with no tile re-render
   (NFR-PERF-005). Foreign annotations are baked into the tiles by a separate **read-only render instance** of the document, in which Doxa's own
   annotations are hidden in memory ([ADR-0005](../adr/0005-rendering-pipeline-and-foreign-annotations.md), [Spike A](../spikes/A-rendering.md)).
-- **Night/sepia** modes are applied as color filters on page tiles only. Annotation colors are kept, with an optional "adapt annotation colors" setting.
+- **Night/sepia** modes are applied as color filters on page tiles only. Doxa's annotations keep their own colours, adapted on screen to how dark the page is (FR-VIEW-023).
 - Long operations (search, text extraction, export) are chunked per page and yield, so render requests can interleave.
 
 ## 5. Annotation data flow
@@ -123,10 +123,14 @@ flowchart LR
 ```
 
 - **Commands** are small, serializable and invertible (`AddAnnotations`, `UpdateAnnotation`, `DeleteAnnotations`, `MoveAnnotations`,
-  `ReorderAnnotations`, `EraseStrokeSegments`, `SetOutline`, `InsertPages`, `RemovePages`, and `CommandGroup` for several as one step).
+  `ReorderAnnotations`, `EraseStrokeSegments`, `SetOutline`, `InsertPages`, `RemovePages`, `RemoveOriginalPages`,
+  `RestoreOriginalPages`, `RotatePages`, and `CommandGroup` for several as one step).
   The history, the crash journal and the engine sync all consume the same command objects.
 - **Page commands** ([ADR-0019](../adr/0019-note-pages.md)) shift everything kept by page: annotations, outline, bookmarks, reading position,
   history, search and tiles. They go to the engine first, unlike other commands, because the reader cannot show a page the engine does not have.
+  Removing original pages is undone from a copy of the document ([ADR-0026](../adr/0026-removing-pages.md)). `RotatePages` shifts nothing: what is on a page turns with it.
+- **Recognised text** ([ADR-0027](../adr/0027-ocr-jobs.md)) is not a command: it has no undo step and is not in the journal. An `OcrJob` of the
+  `AnnotationSession` renders each page in the engine, reads it through `doxa_platform` and writes the words in batches of 20 pages.
 - **The outline** is written by Doxa after PDFium's full save ([ADR-0018](../adr/0018-writing-the-outline.md)).
 - **Identity**: every annotation gets a stable `/NM` (UUID) so commands target it across reloads. Missing `/NM` values on foreign annotations are assigned in memory and only written when that annotation is edited.
 - **Unknown keys are preserved.** Edits patch specific keys and never rebuild foreign annotations from scratch (FR-ANNO-002).
@@ -154,7 +158,9 @@ so Doxa can re-edit strokes losslessly while other readers still display the app
 | Data | Where | Notes |
 |---|---|---|
 | Annotations | Inside the PDF | Source of truth |
+| Recognised text | Inside the PDF | Invisible text with a `DoxaOCR` mark, so that it can be removed again ([ADR-0027](../adr/0027-ocr-jobs.md)) |
 | Unsaved operations | `journal_sessions`, `journal_entries` tables | Replayed on crash recovery, cleared after a successful save |
+| Copies to undo page removals | `page-undo/` in the app's data folder | One full copy per removal, deleted when neither the undo history nor the journal needs it ([ADR-0026](../adr/0026-removing-pages.md)) |
 | Library: recents, favorites, progress, last view state | `documents` table | Keyed by **document identity** (below) |
 | Library folders, open tabs | `folders`, `open_tabs` tables | |
 | Bookmarks | `bookmarks` table | By document and page; they follow inserted and removed pages. Writing them as outline entries is not built |

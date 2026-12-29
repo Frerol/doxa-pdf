@@ -38,7 +38,7 @@ Move opens Doxa's own folder picker: the library folders on the same storage, th
 | **Expanded** (large tablets, desktop) | Tabs row, annotation toolbar **fixed at the top**, a **side panel docked on the left** (bookmarks, contents, annotations) and a full-screen thumbnail grid (§7). |
 
 ### Annotation toolbar (all sizes)
-`[Smart highlighter] [Underline] [Strikeout] [Squiggly] [Pen] [Highlighter pen] [Shapes] [Eraser] [Select] [Lasso] [Note] [Text box] [Stamp] | [Undo] [Redo] | [Hide ⌃]`
+`[Smart highlighter] [Underline] [Strikeout] [Squiggly] [Pen] [Highlighter pen] [Shapes] [Eraser] [Move and select] [Lasso] [Note] [Text box] [Stamp] | [Undo] [Redo] | [Hide ⌃]`
 
 The tools and their behaviour are in §7, "Annotation toolbar (maintainer decisions 2026-11-28)".
 
@@ -51,7 +51,7 @@ The tools and their behaviour are in §7, "Annotation toolbar (maintainer decisi
 
 | Scenario | Touch | Stylus | Mouse/keyboard |
 |---|---|---|---|
-| Scroll/zoom | Drag / pinch | — (the stylus never pans) | Wheel / Ctrl+wheel |
+| Scroll/zoom | Drag / pinch | Drag with the **Move and select** tool; no other tool pans | Wheel / Ctrl+wheel |
 | Select text | Long-press, then handles | Long-press or side button | Click-drag |
 | Look up a word | Select it → **Dictionary** (popup; bottom sheet on phones) | Same | Select → Dictionary (context menu) |
 | Highlight (tool active) | Select text → menu (a finger never annotates) | Drag over text | Drag |
@@ -247,7 +247,7 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
 - **Position:** the tool row sits under the app bar by default. On medium and expanded widths a handle at its end drags it to the **top,
   bottom, left or right** edge, with drop zones shown while dragging; on a side edge it becomes a vertical rail. The edge is remembered.
   Phones keep the row at the top (§7 "Phones").
-- **Tools, in order:** smart highlighter, underline, strikeout, squiggly, pen, highlighter pen, shapes, eraser, select, lasso, note, text box, stamp; then undo
+- **Tools, in order:** smart highlighter, underline, strikeout, squiggly, pen, highlighter pen, shapes, eraser, move and select, lasso, note, text box, stamp; then undo
   and redo; then a button that folds the row away. Every markup type is its own button, none hide in a submenu.
   - **A finger never annotates** (maintainer decision 2026-11-28): with any tool it scrolls, zooms and selects text, and the
     selection menu marks the text. The stylus (and the mouse on desktop) annotates, so there is no stylus-only switch.
@@ -285,7 +285,7 @@ with its own icons (Tabler Icons and our own tool glyphs, ADR-0014), colours and
   **a finger and the stylus with any tool** (maintainer decision 2026-12-27); a tap or a stroke outside the box lets the selection go. The pen's default first preset is blue.
 - **Lasso (FR-INK-008):** a box with handles to move, resize and **rotate**, and a pop-up with style (colour, width, opacity, line style and fill where supported), copy, delete, and
   **bring forward / send back**. Maintainer decisions (2026-11-29):
-  - The lasso selects **ink only** (pen and highlighter pen strokes; notes and text boxes when they come). Text markup belongs to its text
+  - The lasso selects ink, shapes, notes, text boxes and stamps, never text markup. Text markup belongs to its text
     and stays edited by tapping it (its menu).
   - **Paste:** after copying, a long press of the stylus on an empty spot with the lasso shows "Paste"; the copy lands there, selected, on
     any page or in another open document.
@@ -362,7 +362,7 @@ Every answer to #228's questionnaire was its recommended option, except where th
   the docked panel (maintainer decision, 2026-12-10).
   A row's icon and ink keep their real colour; when it has less than 3:1 contrast with the panel (black ink at night, a pale yellow by day),
   they get a thin outline in the panel's text colour. The filter chips' swatches are always outlined (maintainer decision, 2026-12-10).
-- **Colour labels (FR-MARK-011):** edited in Settings › Annotations › "Colour labels" and by a long press on a swatch in a style panel; the
+- **Colour labels (FR-MARK-011):** edited in Settings › Annotating › "Colour labels" and by a long press on a swatch in a style panel; the
   label shows under the swatch. The markup and selection menus show the label of their colour in a small tag above the bar, at its start,
   so the bar stays as wide as without it (maintainer decision 2026-12-12, after trying it on the tablet).
 - **Show or hide all annotations (FR-ANNO-004):** a "Hide annotations" switch in View options. Doxa's annotations stop being drawn and the

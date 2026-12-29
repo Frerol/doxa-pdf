@@ -60,12 +60,12 @@ Android-only and becomes 1.0.0; desktop specifics land in M5 (Linux, 1.1.0) and 
 | FR-TEXT-004 | Text selection with handles (touch) and drag (mouse); copy to clipboard. | M | M1 |
 | FR-TEXT-005 | Selection follows reading order across columns and continues across a page boundary. | M | M2 |
 | FR-TEXT-006 | Selection context actions: highlight, underline, strikeout, copy, search, share, define/translate via OS. | M | M2 |
-| FR-TEXT-007 | Clear feedback when a page has no text layer (scanned) and markup is unavailable; later points to OCR. | M | M2 |
+| FR-TEXT-007 | Clear feedback when a page has no text layer (scanned) and markup is unavailable, pointing to OCR (FR-UTIL-001). | M | M2 |
 | FR-TEXT-008 | Look up the selected word or short phrase in built-in **offline dictionaries**: a popup shows the definitions of every enabled dictionary, with no network access ([ADR-0009](../adr/0009-offline-dictionary.md)). | M | M1 |
 | FR-TEXT-009 | Import dictionaries in StarDict format (`.ifo` + `.idx`/`.idx.gz` + `.dict`/`.dict.dz`, optional `.syn`) from a file, folder or `.zip`; list, enable/disable, reorder and remove them. | M | M1 |
 | FR-TEXT-010 | Lookup tolerates real text: trims surrounding punctuation, falls back to case- and diacritic-insensitive matches, follows synonym entries, and suggests close headwords when nothing matches. | S | M1 |
 | FR-TEXT-011 | In-app translation of the selection or the whole document. Needs an ADR (online service vs. free offline models; never a proprietary SDK). Until then, FR-TEXT-006 hands off to an OS translator. | C | later |
-| FR-TEXT-012 | Getting a dictionary is guided: with none installed, the lookup popup explains the feature and offers **Get dictionaries** (a project page with ready-to-import StarDict packs built by Doxa from free sources) and **Import file**; dictionary `.zip` packs also open through "Open with" and are imported and enabled in one step ([UX §9](05-ux-design.md#9-getting-a-dictionary)). | M | M1 |
+| FR-TEXT-012 | Getting a dictionary is guided: with none installed, the lookup popup explains the feature and offers **Get dictionaries** (the packs built by Doxa from free sources, downloaded in the app, [ADR-0010](../adr/0010-dictionary-downloads-in-app.md)) and **Import file**; dictionary `.zip` packs also open through "Open with" and are imported and enabled in one step ([UX §9](05-ux-design.md#9-getting-a-dictionary)). | M | M1 |
 
 ### 1.4 Text markup (MARK), Tier 1
 | ID | Requirement | Pri | MS |
@@ -204,7 +204,7 @@ Reference devices are defined in [QA §4](06-quality-assurance.md#4-performance-
 | NFR-PERF-006 | Memory stays stable across repeated open/close cycles of a document. The tile cache is bounded, released when the app goes to the background, and trimmed on memory pressure. Reference measurement (Galaxy Tab S10 FE, 8 GB, `college-physics.pdf`, 1275 pages): ~670 MB total PSS with the book open and ~430 MB after closing it, stable across cycles. |
 | NFR-PERF-007 | Search over a 1000-page text document streams first results within 1 s and stays cancellable. |
 | NFR-PERF-008 | Saving annotations on a 100 MB file takes ≤ 2 s. In the MVP this is a full save ([ADR-0008](../adr/0008-annotation-save-strategy.md)); Spike C measured 272 ms for a 155 MB file on the reference tablet. |
-| NFR-PERF-009 | OCR runs in the background without affecting reading/ink performance, is cancellable, and processes a typical text page in ≤ 5 s on the reference tablet. Spike D measured at most 2.6 s per dense page ([ADR-0007](../adr/0007-ocr-integration.md)). |
+| NFR-PERF-009 | OCR runs in the background without affecting reading/ink performance, is cancellable, and processes a typical text page in ≤ 5 s on the reference tablet. The app takes about 2.2 s for a page of 400 words and 5.3 s for a very dense one of 1,000, with no dropped frames while scrolling and writing (#414; battery not measured yet). |
 
 ### 2.2 Reliability & data integrity (REL)
 | ID | Requirement |

@@ -36,15 +36,15 @@ and a C API covering rendering, text, annotations, forms, page objects and savin
 | Save | `FPDF_SaveAsCopy` **full save** (flags 0), streamed to a temp file | `FPDF_INCREMENTAL` is unusable: it rewrites loaded objects and corrupts xref-stream files ([Spike C](../spikes/C-annotation-write.md)). Own incremental writer post-MVP |
 | Insert note pages | `FPDFPage_New` + path objects for the pattern, `FPDFPage_Delete` for undo | Both instances reload from an in-memory copy, so an insertion costs one full save and two loads ([ADR-0019](../adr/0019-note-pages.md)) |
 | Print | `FPDF_SaveAsCopy` to a temp file, with or without annotations | Android's print dialog, through `doxa_platform` |
-| Page organization (alpha 4) | `FPDF_ImportPages`, `FPDFPage_SetRotation`, `FPDFPage_Delete`, `FPDF_MovePages` | — |
+| Remove and rotate pages | `FPDFPage_Delete`, `FPDFPage_SetRotation` | A removal is undone by loading a full copy saved before it, because `FPDF_ImportPages` loses link and outline destinations ([ADR-0026](../adr/0026-removing-pages.md)). Moving and duplicating pages: alpha 5 (#431) |
 | Forms (later) | `FPDFDOC_InitFormFillEnvironment`, `FORM_*` | — |
-| OCR text layer (alpha 4) | Invisible text objects (`FPDFPageObj_CreateTextObj`, render mode 3) fitted to each word box, written on a copy of the document one page per turn, so that the pages on screen render meanwhile (#414) | Tesseract4Android runs in a Kotlin worker ([ADR-0007](../adr/0007-ocr-integration.md), [Spike D](../spikes/D-ocr.md)) |
+| OCR text layer | Invisible text objects (`FPDFPageObj_CreateTextObj`, render mode 3) fitted to each word box, written on a copy of the document one page per turn, so that the pages on screen render meanwhile (#414) | Tesseract4Android runs in a Kotlin worker ([ADR-0007](../adr/0007-ocr-integration.md), [Spike D](../spikes/D-ocr.md)). Each word has a `DoxaOCR` mark, so that only Doxa's text is removed ([ADR-0027](../adr/0027-ocr-jobs.md)) |
 | Encryption / compression (later) | Not supported for writing | Add qpdf (Apache-2.0) behind the same engine interface |
 | Content editing (future) | `FPDFPage_*`/`FPDFPageObj_*`/`FPDFText_*` object APIs | Feasible for objects; text reflow is hard. Revisit via ADR |
 
 ## 4. Writing annotations
 
-> **Updated by [Spike C](../spikes/C-annotation-write.md) / [ADR-0008](../adr/0008-annotation-save-strategy.md):** in the MVP, text markup is written **without** `/AP`, ink gets an AP built from page objects (`FPDFAnnot_AppendObject`, after all dictionary setters), and saves are full saves. The hand-written appearance-stream writer described below is the target for the post-MVP incremental writer.
+> **Updated by [Spike C](../spikes/C-annotation-write.md) / [ADR-0008](../adr/0008-annotation-save-strategy.md):** in the MVP, text markup is written **without** `/AP`, ink gets an AP built from page objects (`FPDFAnnot_AppendObject`, after all dictionary setters), and saves are full saves. The list below says which types have an appearance today. An appearance for every type is left to the post-MVP incremental writer.
 
 Each Doxa-created annotation carries the ownership marker of [ADR-0005](../adr/0005-rendering-pipeline-and-foreign-annotations.md) §5:
 an `/NM` of `doxa:` plus a UUID v4, and the private key `/DoxaVersion` with the text value `1` (`DoxaMarker` in `doxa_core`). Both
@@ -71,7 +71,7 @@ Interop is checked by rendering the saved output with other readers' engines (pd
 
 ## 5. Engine interface
 
-Implemented in `packages/doxa_engine` (issue #46). Annotation reading arrived in #140, editing in #141 and saving in #142; outline writing, print copies and page changes in M3.
+Implemented in `packages/doxa_engine` (issue #46). Annotation reading arrived in #140, editing in #141 and saving in #142; outline writing, print copies and note pages in M3; removing and rotating pages and recognised text in M4.
 The source of truth is `lib/src/api/pdf_engine.dart`; this is its shape:
 
 ```dart
@@ -83,7 +83,10 @@ abstract interface class PdfEngine {
   Future<List<OutlineNode>> outline(DocumentHandle document);
   Future<void> setOutline(DocumentHandle document, List<OutlineEntry>? entries);  // written at the next save (ADR-0018)
   Future<DocumentInfo> insertPages(DocumentHandle document, int index, List<NotePage> pages);   // both instances (ADR-0019)
-  Future<DocumentInfo> deletePages(DocumentHandle document, int index, int count);
+  Future<DocumentInfo> deletePages(DocumentHandle document, int index, int count);              // undoes an insertion
+  Future<DocumentInfo> removeOriginalPages(DocumentHandle document, Iterable<int> indexes, String copyPath); // ADR-0026
+  Future<DocumentInfo> restoreOriginalPages(DocumentHandle document, String copyPath);
+  Future<DocumentInfo> rotatePages(DocumentHandle document, Map<int, int> rotations);           // absolute degrees
   Future<List<PageLink>> pageLinks(DocumentHandle document, int pageIndex);
 
   Future<RenderResult> render(RenderRequest request, {CancelToken? cancel}); // RGBA bitmap | RenderSkipped
@@ -96,6 +99,11 @@ abstract interface class PdfEngine {
   Future<Annotation> updateAnnotation(DocumentHandle document, Annotation annotation); // rebuilds Doxa's, patches others'
   Future<void> deleteAnnotations(DocumentHandle document, int pageIndex, List<String> ids); // with their popups
   Future<void> reorderAnnotations(...);                           // bring forward, send back
+  Future<OcrRenderResult> renderForOcr(...);                      // recognised text (ADR-0027)
+  Future<OcrPageStatus> classifyOcrPage(DocumentHandle document, int pageIndex); // which text the page already has
+  Future<int> writeOcr(...);                                      // a batch of pages, all or none
+  Future<int> removeOcr(DocumentHandle document);                 // only what Doxa wrote
+  Future<bool?> hasOcr(DocumentHandle document, {CancelToken? cancel});
   Future<SaveResult> writePrintCopy(...);                         // with or without annotations
   Future<SaveResult> save(DocumentHandle document, String path); // full save → temp → verify → rename (ADR-0008)
   Future<int> signatureCount(DocumentHandle document);            // a save breaks signatures: warn first
