@@ -9,7 +9,8 @@ A fuller branding will come later ([UX §5](../../docs/plan/05-ux-design.md#5-vi
 |---|---|
 | `doxa-icon.svg` | App icon on the dark background |
 | `doxa-icon-light.svg` | App icon on a light background |
-| `doxa-glyph.svg` | Transparent glyph for docs, the website and splash screens |
+| `doxa-glyph.svg` | Transparent glyph inside the app |
+| `doxa-book.svg` | The book with the whole word δοξα, for 64 px and up: README, docs and the PNGs below |
 | `doxa-android-foreground.svg` | Android app icon: the book with the delta, on Doxa purple |
 | `doxa-android-mono.svg` | Android 13+ themed icon: only the delta |
 | `doxa-adaptive-foreground.svg` | Android splash, scaled into its circle |
@@ -29,6 +30,7 @@ A fuller branding will come later ([UX §5](../../docs/plan/05-ux-design.md#5-vi
 The Android app icon (maintainer decision 2026-12-28) is a closed book, with the
 delta in the same colour order. On the dark cover the colours are lighter:
 `#DF618D`, `#2FBF71`, `#9F84F0` and `#FFA425`. The book was designed by the maintainer.
+`doxa-book.svg` has the same cover with one colour per letter; the letters touch on purpose.
 
 Keep the colour order (magenta → green → purple → orange) and the hard cuts. Do not add gradients, outlines or effects.
 The wordmark in the PNGs is set in Noto Sans (SIL Open Font License 1.1).
@@ -48,11 +50,11 @@ The font file is not distributed. To regenerate the five brand SVGs, run
 root with fontTools installed. The generator verifies the font hash, extracts
 and normalises the delta, and applies the colour cuts.
 
-The delta of the Android icon comes from another font: GFS Neohellenic Regular,
-version 1.0, glyph `U+03B4`, drawn in the perspective of the book.
+The letters of the book come from another font: GFS Neohellenic Regular,
+version 1.0, glyphs `U+03B4`, `U+03BF`, `U+03BE` and `U+03B1`, drawn in the perspective of the book.
 SIL Open Font License 1.1, `Copyright (c) 2007, Greek Font Society
 (www.greekfontsociety.org | gfs@greekfontsociety.org), with Reserved Font Name
-'GFS Neohellenic'`. Its two SVGs are edited by hand, not by the generator.
+'GFS Neohellenic'`. The three book SVGs are edited by hand, not by the generator.
 
 ## Generated app assets
 
