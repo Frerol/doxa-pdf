@@ -38,10 +38,10 @@ for profile in mdpi:2 hdpi:3 xhdpi:4 xxhdpi:6 xxxhdpi:8; do
   render "$((108 * scale / 2))" "$mipmap/ic_launcher_foreground.png" "$brand/doxa-android-foreground.svg"
   render "$((108 * scale / 2))" "$mipmap/ic_launcher_monochrome.png" "$brand/doxa-android-mono.svg"
   # A transparent 288 dp canvas with artwork inside the 192 dp splash mask.
-  render "$((288 * scale / 2))" "$drawable/doxa_splash.png" "$brand/doxa-adaptive-foreground.svg"
+  render "$((288 * scale / 2))" "$drawable/doxa_splash.png" "$brand/doxa-android-splash.svg"
 done
 
 mkdir -p "$flutter_brand/2.0x" "$flutter_brand/3.0x"
-render 96 "$flutter_brand/doxa-glyph.png" "$brand/doxa-glyph.svg"
-render 192 "$flutter_brand/2.0x/doxa-glyph.png" "$brand/doxa-glyph.svg"
-render 288 "$flutter_brand/3.0x/doxa-glyph.png" "$brand/doxa-glyph.svg"
+render 96 "$flutter_brand/doxa-glyph.png" "$brand/doxa-delta.svg"
+render 192 "$flutter_brand/2.0x/doxa-glyph.png" "$brand/doxa-delta.svg"
+render 288 "$flutter_brand/3.0x/doxa-glyph.png" "$brand/doxa-delta.svg"

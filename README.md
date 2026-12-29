@@ -2,6 +2,8 @@
   <img src="assets/brand/banner.png" alt="Doxa PDF: the free PDF reader for studying" width="100%">
 </p>
 
+<p align="center"><a href="https://ko-fi.com/P2S82BD7LL"><img src="https://img.shields.io/badge/Ko--fi-Support%20the%20project-FF5E5B?logo=ko-fi&amp;logoColor=white" alt="Support the project on Ko-fi"></a></p>
+
 <p align="center">
   <a href="https://github.com/Frerol/doxa-pdf/actions/workflows/ci.yml"><img src="https://github.com/Frerol/doxa-pdf/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-7048E8" alt="License: GPL-3.0-or-later"></a>
